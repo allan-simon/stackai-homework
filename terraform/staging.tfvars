@@ -20,3 +20,43 @@ single_nat_gateway = true
 
 # Monitoring
 flow_log_retention_days = 14  # 2 weeks retention for staging
+
+# EKS Configuration
+enable_eks              = true
+eks_cluster_version     = "1.31"
+eks_log_retention_days  = 14
+
+# EKS Access Configuration
+eks_public_access_enabled = true
+eks_public_access_cidrs   = ["0.0.0.0/0"]  # Consider restricting to office IPs
+eks_api_access_cidrs      = ["0.0.0.0/0"]
+
+# EKS Cluster Logging
+eks_cluster_log_types = ["api", "audit", "authenticator", "controllerManager"]
+
+# EKS Addons
+enable_ebs_csi_driver = true
+enable_nodeport_access = false
+
+# EKS Node Groups
+# Staging: 2 t3.medium nodes with SPOT for cost optimization
+# Same rationale as dev - fault-tolerant architecture supports spot instances
+eks_node_groups = {
+  general = {
+    # Instance pool: All 2 vCPU, 4 GiB RAM instances
+    instance_types = ["t3.medium", "t3a.medium", "t2.medium"]
+    capacity_type  = "SPOT"
+    disk_size      = 40
+    desired_size   = 2
+    min_size       = 2
+    max_size       = 6
+    labels = {
+      role = "general"
+      lifecycle = "spot"
+    }
+    tags = {
+      NodeGroup = "general"
+      CapacityType = "SPOT"
+    }
+  }
+}

@@ -37,11 +37,15 @@ module "vpc" {
   }
 
   public_subnet_tags = {
-    Type = "public"
+    Type                                                          = "public"
+    "kubernetes.io/role/elb"                                      = "1"
+    "kubernetes.io/cluster/${var.project_name}-${var.environment}" = "shared"
   }
 
   private_subnet_tags = {
-    Type = "private"
+    Type                                                          = "private"
+    "kubernetes.io/role/internal-elb"                             = "1"
+    "kubernetes.io/cluster/${var.project_name}-${var.environment}" = "shared"
   }
 
   vpc_tags = {

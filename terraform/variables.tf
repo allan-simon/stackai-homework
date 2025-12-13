@@ -57,3 +57,90 @@ variable "flow_log_retention_days" {
   type        = number
   default     = 7
 }
+
+# EKS Configuration
+variable "enable_eks" {
+  description = "Enable EKS cluster creation"
+  type        = bool
+  default     = false
+}
+
+variable "eks_cluster_version" {
+  description = "Kubernetes version for EKS cluster"
+  type        = string
+  default     = "1.31"
+}
+
+variable "eks_public_access_enabled" {
+  description = "Enable public access to EKS cluster API endpoint"
+  type        = bool
+  default     = true
+}
+
+variable "eks_public_access_cidrs" {
+  description = "CIDR blocks allowed to access EKS public API endpoint"
+  type        = list(string)
+  default     = ["0.0.0.0/0"]
+}
+
+variable "eks_api_access_cidrs" {
+  description = "CIDR blocks allowed to access EKS API"
+  type        = list(string)
+  default     = ["0.0.0.0/0"]
+}
+
+variable "eks_cluster_log_types" {
+  description = "List of EKS cluster log types to enable"
+  type        = list(string)
+  default     = ["api", "audit", "authenticator", "controllerManager", "scheduler"]
+}
+
+variable "eks_log_retention_days" {
+  description = "EKS cluster logs retention in days"
+  type        = number
+  default     = 7
+}
+
+variable "eks_kms_key_arn" {
+  description = "ARN of KMS key for EKS cluster encryption (leave empty to skip encryption)"
+  type        = string
+  default     = ""
+}
+
+variable "enable_ebs_csi_driver" {
+  description = "Enable EBS CSI driver addon for persistent volumes"
+  type        = bool
+  default     = true
+}
+
+variable "enable_nodeport_access" {
+  description = "Enable NodePort access from within VPC"
+  type        = bool
+  default     = false
+}
+
+variable "eks_addon_versions" {
+  description = "Map of EKS addon versions"
+  type        = map(string)
+  default = {
+    "vpc-cni"            = "v1.18.1-eksbuild.3"
+    "coredns"            = "v1.11.1-eksbuild.9"
+    "kube-proxy"         = "v1.31.0-eksbuild.5"
+    "aws-ebs-csi-driver" = "v1.35.0-eksbuild.1"
+  }
+}
+
+variable "eks_node_groups" {
+  description = "Map of EKS node group configurations"
+  type = map(object({
+    instance_types = list(string)
+    capacity_type  = string
+    disk_size      = number
+    desired_size   = number
+    min_size       = number
+    max_size       = number
+    labels         = map(string)
+    tags           = map(string)
+  }))
+  default = {}
+}
