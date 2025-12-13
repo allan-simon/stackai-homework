@@ -1,0 +1,206 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: vectordb-raft
+  labels:
+    app: vectordb
+    component: raft-cluster
+spec:
+  # Service name for stable network identities
+  serviceName: vectordb-raft-headless
+
+  # 3 replicas for Raft consensus (provides fault tolerance)
+  # Raft requires odd number of nodes (3, 5, 7, etc.)
+  replicas: 3
+
+  # Pod management policy: Parallel for faster scaling
+  # OrderedReady ensures sequential pod creation (safer for Raft initialization)
+  podManagementPolicy: OrderedReady
+
+  selector:
+    matchLabels:
+      app: vectordb
+      component: raft-cluster
+
+  template:
+    metadata:
+      labels:
+        app: vectordb
+        component: raft-cluster
+    spec:
+      # Anti-affinity to spread pods across different nodes for HA
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app
+                  operator: In
+                  values:
+                  - vectordb
+                - key: component
+                  operator: In
+                  values:
+                  - raft-cluster
+              topologyKey: kubernetes.io/hostname
+
+      containers:
+      - name: vectordb
+        image: vectordb:latest
+        imagePullPolicy: IfNotPresent
+
+        ports:
+        - name: http
+          containerPort: 8000
+          protocol: TCP
+        - name: raft
+          containerPort: 7000
+          protocol: TCP
+
+        # Environment variables from ConfigMap
+        envFrom:
+        - configMapRef:
+            name: vectordb-config
+
+        # Additional environment variables for Raft cluster
+        env:
+        - name: POD_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        - name: POD_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        - name: RAFT_ENABLED
+          value: "true"
+        - name: RAFT_NODE_ID
+          value: "$(POD_NAME)"
+        # Raft cluster peers for discovery
+        # Format: node-id=host:port
+        - name: RAFT_PEERS
+          value: "vectordb-raft-0=vectordb-raft-0.vectordb-raft-headless:7000,vectordb-raft-1=vectordb-raft-1.vectordb-raft-headless:7000,vectordb-raft-2=vectordb-raft-2.vectordb-raft-headless:7000"
+
+        # Resource limits and requests
+        resources:
+          requests:
+            memory: "1Gi"
+            cpu: "500m"
+          limits:
+            memory: "2Gi"
+            cpu: "2000m"
+
+        # Health checks
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: http
+          initialDelaySeconds: 30
+          periodSeconds: 30
+          timeoutSeconds: 5
+          failureThreshold: 3
+
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: http
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+
+        # Volume mounts
+        volumeMounts:
+        - name: data
+          mountPath: /app/data
+        - name: raft-logs
+          mountPath: /app/raft-logs
+
+  # Volume claim templates - each pod gets its own PVC
+  volumeClaimTemplates:
+  - metadata:
+      name: data
+      labels:
+        app: vectordb
+        component: storage
+    spec:
+      accessModes:
+        - ReadWriteOnce
+      storageClassName: vectordb-ebs-gp3
+      resources:
+        requests:
+          storage: 20Gi
+
+  - metadata:
+      name: raft-logs
+      labels:
+        app: vectordb
+        component: raft-logs
+    spec:
+      accessModes:
+        - ReadWriteOnce
+      storageClassName: vectordb-ebs-gp3
+      resources:
+        requests:
+          storage: 10Gi
+
+---
+# Headless service for stable network identities in StatefulSet
+# Provides DNS entries: vectordb-raft-0.vectordb-raft-headless.default.svc.cluster.local
+apiVersion: v1
+kind: Service
+metadata:
+  name: vectordb-raft-headless
+  labels:
+    app: vectordb
+    component: raft-cluster
+spec:
+  # Headless service (no ClusterIP)
+  clusterIP: None
+
+  # Publish pod IPs in DNS (required for StatefulSet)
+  publishNotReadyAddresses: true
+
+  ports:
+  - name: http
+    port: 8000
+    targetPort: http
+    protocol: TCP
+  - name: raft
+    port: 7000
+    targetPort: raft
+    protocol: TCP
+
+  selector:
+    app: vectordb
+    component: raft-cluster
+
+---
+# Regular service for load-balanced access to the Raft cluster
+apiVersion: v1
+kind: Service
+metadata:
+  name: vectordb-raft
+  labels:
+    app: vectordb
+    component: raft-cluster
+spec:
+  type: ClusterIP
+
+  # Session affinity for sticky sessions (optional)
+  sessionAffinity: ClientIP
+  sessionAffinityConfig:
+    clientIP:
+      timeoutSeconds: 10800
+
+  ports:
+  - name: http
+    port: 80
+    targetPort: http
+    protocol: TCP
+
+  selector:
+    app: vectordb
+    component: raft-cluster

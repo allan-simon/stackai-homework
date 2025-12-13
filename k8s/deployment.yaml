@@ -6,7 +6,9 @@ metadata:
     app: vectordb
     component: api
 spec:
-  replicas: 3
+  # Single replica for standalone deployment with persistent storage
+  # For distributed setup with multiple replicas, use statefulset.yaml instead
+  replicas: 1
   selector:
     matchLabels:
       app: vectordb
@@ -67,7 +69,5 @@ spec:
       # Volumes
       volumes:
       - name: data
-        emptyDir: {}
-        # Note: For production with persistence, replace with PersistentVolumeClaim:
-        # persistentVolumeClaim:
-        #   claimName: vectordb-data
+        persistentVolumeClaim:
+          claimName: vectordb-data

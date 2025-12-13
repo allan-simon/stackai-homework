@@ -1,0 +1,58 @@
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: vectordb-ebs-gp3
+  labels:
+    app: vectordb
+    component: storage
+# AWS EBS CSI Driver provisioner
+provisioner: ebs.csi.aws.com
+# Reclaim policy: Retain to prevent accidental data loss
+# Delete the PVC will NOT automatically delete the underlying EBS volume
+reclaimPolicy: Retain
+# Allow volume expansion for future growth
+allowVolumeExpansion: true
+# Volume binding mode: WaitForFirstConsumer
+# This ensures the EBS volume is created in the same AZ as the pod
+volumeBindingMode: WaitForFirstConsumer
+parameters:
+  # Volume type: gp3 (General Purpose SSD, latest generation)
+  # gp3 provides better price/performance than gp2
+  # Default: 3,000 IOPS and 125 MB/s throughput
+  type: gp3
+
+  # Filesystem type for the volume
+  fsType: ext4
+
+  # Encryption: Always encrypt volumes at rest
+  encrypted: "true"
+
+  # Optional: Specify custom IOPS and throughput for larger volumes
+  # iops: "3000"
+  # throughput: "125"
+
+  # Optional: KMS key for encryption (if not specified, uses default EBS key)
+  # kmsKeyId: "arn:aws:kms:region:account:key/key-id"
+
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: vectordb-ebs-io2
+  labels:
+    app: vectordb
+    component: storage
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "false"
+provisioner: ebs.csi.aws.com
+reclaimPolicy: Retain
+allowVolumeExpansion: true
+volumeBindingMode: WaitForFirstConsumer
+parameters:
+  # io2: High-performance SSD for production workloads
+  # Use this for production environments requiring high IOPS
+  type: io2
+  fsType: ext4
+  encrypted: "true"
+  # io2 requires explicit IOPS specification
+  iops: "10000"
