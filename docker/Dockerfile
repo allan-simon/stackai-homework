@@ -5,14 +5,12 @@ RUN pip install uv
 
 WORKDIR /app
 
-# Copy dependency files
+# Copy dependency files and source code
 COPY pyproject.toml ./
+COPY src/ ./src/
 
 # Install dependencies with UV (10-100x faster than pip)
 RUN uv sync --frozen --no-dev || uv sync --no-dev
-
-# Copy source code
-COPY src/ ./src/
 
 # Create data directory for SQLite
 RUN mkdir -p /app/data
