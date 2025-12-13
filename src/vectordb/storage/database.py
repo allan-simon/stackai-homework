@@ -40,6 +40,9 @@ class Database:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
 
         async with aiosqlite.connect(self.db_path) as db:
+            # Enable WAL mode for concurrent access
+            await db.execute("PRAGMA journal_mode=WAL")
+
             # Enable foreign key constraints
             await db.execute("PRAGMA foreign_keys = ON")
 
@@ -82,8 +85,12 @@ class Database:
             await self.initialize()
 
         async with aiosqlite.connect(self.db_path) as conn:
+            # Enable WAL mode for concurrent access
+            await conn.execute("PRAGMA journal_mode=WAL")
+
             # Enable foreign key constraints
             await conn.execute("PRAGMA foreign_keys = ON")
+
             # Enable row factory for easier data access
             conn.row_factory = aiosqlite.Row
             yield conn
