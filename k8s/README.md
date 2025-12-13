@@ -4,10 +4,20 @@ This directory contains basic Kubernetes manifests for deploying the VectorDB ap
 
 ## Architecture
 
-The deployment consists of:
+This directory provides two deployment options:
+
+### Option 1: Standalone Deployment
 - **ConfigMap**: Application configuration (environment variables)
-- **Deployment**: 3 replicas of the FastAPI application
+- **StorageClass**: EBS storage classes (gp3 and io2)
+- **PersistentVolumeClaim**: 20Gi persistent storage for SQLite
+- **Deployment**: 1 replica with persistent storage
 - **Service**: ClusterIP service exposing the application on port 80
+
+### Option 2: Distributed Raft Cluster
+- **ConfigMap**: Application configuration
+- **StorageClass**: EBS storage classes
+- **StatefulSet**: 3-node Raft cluster with automatic PVCs
+- **Services**: Headless service for StatefulSet DNS + load-balanced service
 
 ## Prerequisites
 
@@ -45,14 +55,26 @@ spec:
 
 ### 3. Deploy to Kubernetes
 
-```bash
-# Apply all manifests
-kubectl apply -f k8s/
+**Option A: Standalone Deployment** (1 replica with persistent storage)
 
-# Or apply them individually in order
+```bash
+# Apply in order
+kubectl apply -f k8s/storageclass.yaml
+kubectl apply -f k8s/pvc.yaml
 kubectl apply -f k8s/configmap.yaml
 kubectl apply -f k8s/deployment.yaml
 kubectl apply -f k8s/service.yaml
+```
+
+**Option B: Distributed Raft Cluster** (3 replicas with HA)
+
+```bash
+# Apply storage and config first
+kubectl apply -f k8s/storageclass.yaml
+kubectl apply -f k8s/configmap.yaml
+
+# Deploy StatefulSet (includes services and automatic PVCs)
+kubectl apply -f k8s/statefulset.yaml
 ```
 
 ### 4. Verify Deployment
@@ -138,61 +160,82 @@ The deployment includes:
 
 ## Data Persistence
 
-### Current Setup (Development)
+### ✅ Production-Ready Persistent Storage
 
-The deployment uses `emptyDir` volumes, which means:
-- ✅ Simple setup, no additional resources
-- ❌ Data is lost when pod restarts
-- ❌ Not suitable for production
+The deployment now includes full persistent storage support:
 
-### Production Setup (TODO)
+**Standalone Deployment**:
+- Uses PersistentVolumeClaim (`vectordb-data`) with 20Gi storage
+- EBS gp3 volumes for cost-effective performance
+- `Retain` reclaim policy prevents accidental data loss
+- Single replica (ReadWriteOnce access mode)
 
-For production, you should use PersistentVolumeClaims:
+**StatefulSet (Raft Cluster)**:
+- Each pod gets dedicated PVC automatically
+- 20Gi for database + 10Gi for Raft logs per pod
+- Volume claim templates handle PVC creation
+- Supports scaling to 5+ nodes (odd numbers for Raft quorum)
 
-1. Create a PVC manifest (`pvc.yaml`):
+### Storage Classes
 
-```yaml
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: vectordb-data
-spec:
-  accessModes:
-    - ReadWriteOnce
-  resources:
-    requests:
-      storage: 20Gi
-  storageClassName: gp3  # Use your cluster's storage class
-```
+Two storage classes are provided:
 
-2. Update the deployment to use the PVC:
+1. **vectordb-ebs-gp3** (Default)
+   - Cost-effective general-purpose SSD
+   - 3,000 IOPS, 125 MB/s throughput
+   - Suitable for most workloads
 
-```yaml
-volumes:
-- name: data
-  persistentVolumeClaim:
-    claimName: vectordb-data
-```
+2. **vectordb-ebs-io2** (High Performance)
+   - Provisioned IOPS SSD
+   - 10,000 IOPS for demanding workloads
+   - Use for production environments requiring high I/O
 
-3. Apply both:
+### Volume Expansion
+
+Volumes can be expanded without downtime:
 
 ```bash
-kubectl apply -f k8s/pvc.yaml
-kubectl apply -f k8s/deployment.yaml
+# Edit PVC to increase size
+kubectl edit pvc vectordb-data
+
+# Change storage: 20Gi to storage: 50Gi
+# Kubernetes will automatically resize the volume
 ```
 
-**Note**: With PVC, only 1 replica can mount the volume (ReadWriteOnce). For multi-replica setup with persistence, you'll need a distributed storage solution or a StatefulSet.
+### Viewing Persistent Storage
+
+```bash
+# List PVCs
+kubectl get pvc
+
+# List PVs
+kubectl get pv
+
+# Check EBS volumes in AWS
+aws ec2 describe-volumes --filters "Name=tag:kubernetes.io/created-for/pvc/name,Values=vectordb-data"
+```
 
 ## Scaling
 
-### Manual Scaling
+### Standalone Deployment
+
+⚠️ Cannot scale beyond 1 replica (uses ReadWriteOnce volume):
 
 ```bash
-# Scale to 5 replicas
-kubectl scale deployment/vectordb --replicas=5
+# This will cause issues - multiple pods can't mount the same RWO volume
+kubectl scale deployment/vectordb --replicas=3  # DON'T DO THIS
+```
 
-# Scale down to 1 replica
-kubectl scale deployment/vectordb --replicas=1
+### StatefulSet Raft Cluster
+
+✅ Scale to odd numbers (3, 5, 7) for Raft quorum:
+
+```bash
+# Scale to 5 nodes
+kubectl scale statefulset vectordb-raft --replicas=5
+
+# Each new pod automatically gets its own PVC
+kubectl get pvc -l app=vectordb
 ```
 
 ### Auto-scaling (TODO)
@@ -281,13 +324,14 @@ kubectl delete configmap vectordb-config
 
 ## Next Steps
 
-1. **Add Ingress** - Expose the service externally with an Ingress controller
-2. **Add PVC** - Use PersistentVolumeClaims for data persistence
-3. **Add HPA** - Implement auto-scaling based on CPU/memory
+1. **Add Ingress** - Expose the service externally with AWS ALB Ingress controller
+2. ✅ **PVC Support** - ~~Use PersistentVolumeClaims for data persistence~~ (DONE)
+3. **Add HPA** - Implement auto-scaling for read replicas
 4. **Create Helm Chart** - Package these manifests as a Helm chart for easier management
 5. **Add Secrets** - Move sensitive config to Kubernetes Secrets
 6. **Add Network Policies** - Implement network segmentation
-7. **Add Service Mesh** - Consider Istio or Linkerd for advanced traffic management
+7. **Add Monitoring** - Deploy Prometheus + Grafana for metrics
+8. **Add Backup CronJob** - Automated EBS snapshots for disaster recovery
 
 ## Related Documentation
 

@@ -1,0 +1,46 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vectordb-data
+  labels:
+    app: vectordb
+    component: storage
+spec:
+  # Access mode: ReadWriteOnce (RWO)
+  # EBS volumes only support single-node access
+  # For multi-node access, consider EFS or StatefulSet with per-pod PVCs
+  accessModes:
+    - ReadWriteOnce
+
+  # Storage class: Use gp3 for cost-effective performance
+  storageClassName: vectordb-ebs-gp3
+
+  # Storage request: 20Gi initial size
+  # This can be expanded later thanks to allowVolumeExpansion: true
+  resources:
+    requests:
+      storage: 20Gi
+
+  # Volume mode: Filesystem (default)
+  # The volume will be formatted with the filesystem specified in StorageClass
+  volumeMode: Filesystem
+
+---
+# PVC for production workloads (optional)
+# Uncomment this section if you need high-performance storage
+# apiVersion: v1
+# kind: PersistentVolumeClaim
+# metadata:
+#   name: vectordb-data-prod
+#   labels:
+#     app: vectordb
+#     component: storage
+#     environment: production
+# spec:
+#   accessModes:
+#     - ReadWriteOnce
+#   storageClassName: vectordb-ebs-io2
+#   resources:
+#     requests:
+#       storage: 50Gi
+#   volumeMode: Filesystem
