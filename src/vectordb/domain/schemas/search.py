@@ -1,0 +1,74 @@
+"""Pydantic schemas for Search API validation."""
+
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from .chunk import ChunkWithScore
+
+
+class SearchRequest(BaseModel):
+    """Schema for vector search requests.
+
+    Used to validate incoming POST requests for similarity search.
+    """
+
+    query_vector: list[float] = Field(
+        ..., min_length=1, description="Query vector for similarity search"
+    )
+    k: int = Field(default=10, gt=0, le=1000, description="Number of results to return (max 1000)")
+    filters: dict[str, Any] = Field(default_factory=dict, description="Optional metadata filters")
+    include_vectors: bool = Field(
+        default=False, description="Whether to include vectors in response (default: False)"
+    )
+
+    @field_validator("query_vector")
+    @classmethod
+    def validate_query_vector_values(cls, v: list[float]) -> list[float]:
+        """Validate that all vector elements are numeric."""
+        if not all(isinstance(x, (int, float)) for x in v):
+            raise ValueError("Query vector must contain only numeric values")
+        return v
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "query_vector": [0.1, 0.2, 0.3],  # Simplified for example
+                "k": 10,
+                "filters": {"author": "John Doe"},
+                "include_vectors": False,
+            }
+        }
+    )
+
+
+class SearchResponse(BaseModel):
+    """Schema for search responses.
+
+    Returns a list of chunks with similarity scores, ordered by relevance.
+    """
+
+    results: list[ChunkWithScore] = Field(..., description="Search results with similarity scores")
+    total: int = Field(..., ge=0, description="Total number of results returned")
+    query_dimension: int = Field(..., gt=0, description="Dimensionality of the query vector")
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "results": [
+                    {
+                        "chunk_id": "01JEMXM1SNZ8L0L0L0L0L0L0L0",
+                        "document_id": "01JEMXL9RMZ7K9K9K9K9K9K9K9",
+                        "library_id": "01JEMXK8QHZ6J8J8J8J8J8J8J8",
+                        "content": "FastAPI is a modern, fast web framework",
+                        "vector": [0.1, 0.2, 0.3],
+                        "metadata": {"chunk_index": 0},
+                        "created_at": "2024-12-13T10:35:30Z",
+                        "score": 0.95,
+                    }
+                ],
+                "total": 1,
+                "query_dimension": 768,
+            }
+        }
+    )
