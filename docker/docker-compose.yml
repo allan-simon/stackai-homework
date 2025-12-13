@@ -1,0 +1,32 @@
+version: '3.8'
+
+services:
+  vectordb:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: vectordb-api
+    ports:
+      - "8000:8000"
+    environment:
+      - ENVIRONMENT=development
+      - DEBUG=true
+      - API_HOST=0.0.0.0
+      - API_PORT=8000
+      - DATABASE_PATH=/app/data/vectordb.sqlite
+      - DATABASE_WAL_MODE=true
+      - LOG_LEVEL=INFO
+      - CORS_ORIGINS=*
+    volumes:
+      - vectordb-data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  vectordb-data:
+    driver: local
