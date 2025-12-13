@@ -73,7 +73,7 @@ class LibraryResponse(LibraryBase):
     like library_id, counts, and timestamps.
     """
 
-    library_id: str = Field(..., description="Unique library identifier (UUID7)")
+    library_id: str = Field(..., description="Unique library identifier (UUIDv7 format)")
     document_count: int = Field(default=0, ge=0, description="Number of documents in library")
     chunk_count: int = Field(default=0, ge=0, description="Number of chunks in library")
     created_at: datetime = Field(..., description="Library creation timestamp (UTC)")

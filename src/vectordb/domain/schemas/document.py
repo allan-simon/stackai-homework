@@ -21,7 +21,7 @@ class DocumentCreate(DocumentBase):
     Must specify which library the document belongs to.
     """
 
-    library_id: str = Field(..., description="ID of the library this document belongs to")
+    library_id: str = Field(..., description="Library ID this document belongs to (UUIDv7 format)")
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -67,10 +67,11 @@ class DocumentResponse(DocumentBase):
     like document_id, library_id, chunk_ids, and timestamps.
     """
 
-    document_id: str = Field(..., description="Unique document identifier (UUID7)")
-    library_id: str = Field(..., description="ID of the library this document belongs to")
+    document_id: str = Field(..., description="Unique document identifier (UUIDv7 format)")
+    library_id: str = Field(..., description="Library ID this document belongs to (UUIDv7 format)")
     chunk_ids: list[str] = Field(
-        default_factory=list, description="List of chunk IDs belonging to this document"
+        default_factory=list,
+        description="List of chunk IDs belonging to this document (UUIDv7 format)",
     )
     created_at: datetime = Field(..., description="Document creation timestamp (UTC)")
 

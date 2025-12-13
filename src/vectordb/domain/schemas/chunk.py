@@ -29,8 +29,8 @@ class ChunkCreate(ChunkBase):
     Must specify both the document and library the chunk belongs to.
     """
 
-    document_id: str = Field(..., description="ID of the document this chunk belongs to")
-    library_id: str = Field(..., description="ID of the library this chunk belongs to")
+    document_id: str = Field(..., description="Document ID this chunk belongs to (UUIDv7 format)")
+    library_id: str = Field(..., description="Library ID this chunk belongs to (UUIDv7 format)")
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -56,9 +56,9 @@ class ChunkResponse(ChunkBase):
     like chunk_id and timestamps.
     """
 
-    chunk_id: str = Field(..., description="Unique chunk identifier (UUID7)")
-    document_id: str = Field(..., description="ID of the document this chunk belongs to")
-    library_id: str = Field(..., description="ID of the library this chunk belongs to")
+    chunk_id: str = Field(..., description="Unique chunk identifier (UUIDv7 format)")
+    document_id: str = Field(..., description="Document ID this chunk belongs to (UUIDv7 format)")
+    library_id: str = Field(..., description="Library ID this chunk belongs to (UUIDv7 format)")
     created_at: datetime = Field(..., description="Chunk creation timestamp (UTC)")
 
     model_config = ConfigDict(
