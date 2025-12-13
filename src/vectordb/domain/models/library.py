@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Dict
+from typing import Any
 from uuid import uuid7
 
 
@@ -19,8 +19,8 @@ class Library:
     description: str
     vector_dimension: int
     index_type: str  # flat|ivf|hnsw
-    index_config: Dict[str, Any]
-    metadata: Dict[str, Any]
+    index_config: dict[str, Any]
+    metadata: dict[str, Any]
     document_count: int = 0
     chunk_count: int = 0
     created_at: datetime = field(default_factory=datetime.utcnow)
@@ -32,8 +32,8 @@ class Library:
         description: str,
         vector_dimension: int,
         index_type: str = "flat",
-        index_config: Dict[str, Any] | None = None,
-        metadata: Dict[str, Any] | None = None,
+        index_config: dict[str, Any] | None = None,
+        metadata: dict[str, Any] | None = None,
     ) -> "Library":
         """Create a new library with generated UUID.
 

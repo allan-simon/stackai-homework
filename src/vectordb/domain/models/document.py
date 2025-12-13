@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Dict, List
+from typing import Any
 from uuid import uuid7
 
 
@@ -18,8 +18,8 @@ class Document:
     library_id: str
     title: str
     content: str
-    metadata: Dict[str, Any]
-    chunk_ids: List[str]
+    metadata: dict[str, Any]
+    chunk_ids: list[str]
     created_at: datetime = field(default_factory=datetime.utcnow)
 
     @classmethod
@@ -28,7 +28,7 @@ class Document:
         library_id: str,
         title: str,
         content: str,
-        metadata: Dict[str, Any] | None = None,
+        metadata: dict[str, Any] | None = None,
     ) -> "Document":
         """Create a new document with generated UUID.
 

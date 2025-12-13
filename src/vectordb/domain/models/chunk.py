@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Dict, List
+from typing import Any
 from uuid import uuid7
 
 
@@ -18,8 +18,8 @@ class Chunk:
     document_id: str
     library_id: str
     content: str
-    vector: List[float]
-    metadata: Dict[str, Any]
+    vector: list[float]
+    metadata: dict[str, Any]
     created_at: datetime = field(default_factory=datetime.utcnow)
 
     @classmethod
@@ -28,8 +28,8 @@ class Chunk:
         document_id: str,
         library_id: str,
         content: str,
-        vector: List[float],
-        metadata: Dict[str, Any] | None = None,
+        vector: list[float],
+        metadata: dict[str, Any] | None = None,
     ) -> "Chunk":
         """Create a new chunk with generated UUID.
 
