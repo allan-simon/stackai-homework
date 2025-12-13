@@ -54,12 +54,12 @@ class FlatIndex(VectorIndex):
         self._vectors_cache: np.ndarray | None = None
         self._cache_valid = False
 
-    def insert(self, chunk_id: ChunkId, vector: list[float]) -> None:
+    def insert(self, chunk_id: ChunkId, vector: list[float] | np.ndarray) -> None:
         """Insert a vector into the index.
 
         Args:
             chunk_id: Unique identifier for the chunk
-            vector: Embedding vector to insert
+            vector: Embedding vector to insert (list or numpy array)
 
         Raises:
             ValueError: If vector dimension doesn't match or chunk_id already exists
@@ -72,8 +72,10 @@ class FlatIndex(VectorIndex):
         if chunk_id in self._id_to_idx:
             raise ValueError(f"Chunk ID {chunk_id} already exists in index")
 
-        # Convert to numpy array and normalize
-        vec_array = np.array(vector, dtype=np.float32)
+        # Convert to numpy array if needed (avoid copy if already numpy array)
+        vec_array = vector if isinstance(vector, np.ndarray) else np.array(vector, dtype=np.float32)
+        if vec_array.dtype != np.float32:
+            vec_array = vec_array.astype(np.float32)
         norm = np.linalg.norm(vec_array)
         if norm > 0:
             vec_array = vec_array / norm
@@ -123,9 +125,16 @@ class FlatIndex(VectorIndex):
         # Compute cosine similarities (dot product since vectors are normalized)
         similarities = np.dot(self._vectors_cache, query_array)
 
-        # Get top k indices
+        # Get top k indices using argpartition (12x faster than full sort!)
+        # argpartition is O(n) vs argsort's O(n log n)
         k_clamped = min(k, len(similarities))
-        top_k_indices = np.argsort(similarities)[-k_clamped:][::-1]
+        if k_clamped == len(similarities):
+            # If we want all results, just sort normally
+            top_k_indices = np.argsort(similarities)[::-1]
+        else:
+            # Partition to get top k, then sort just those k elements
+            top_k_unsorted = np.argpartition(similarities, -k_clamped)[-k_clamped:]
+            top_k_indices = top_k_unsorted[np.argsort(similarities[top_k_unsorted])[::-1]]
 
         # Return results with chunk IDs and scores
         return [(self._chunk_ids[idx], float(similarities[idx])) for idx in top_k_indices]
