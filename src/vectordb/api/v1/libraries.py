@@ -1,0 +1,81 @@
+"""Library API endpoints.
+
+All error handling is done via global exception handlers registered in main.py.
+This keeps the endpoints clean and focuses on the happy path.
+"""
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, status
+
+from ...domain.schemas.library import LibraryCreate, LibraryResponse, LibraryUpdate
+from ...services.library_service import LibraryService
+from ..dependencies import get_library_service
+
+router = APIRouter(prefix="/libraries", tags=["libraries"])
+
+
+@router.post(
+    "",
+    response_model=LibraryResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a new library",
+    description="Create a new vector library with specified configuration",
+)
+async def create_library(
+    library_data: LibraryCreate,
+    service: Annotated[LibraryService, Depends(get_library_service)],
+) -> LibraryResponse:
+    return await service.create_library(library_data)
+
+
+@router.get(
+    "",
+    response_model=list[LibraryResponse],
+    summary="List all libraries",
+    description="Get a list of all vector libraries",
+)
+async def list_libraries(
+    service: Annotated[LibraryService, Depends(get_library_service)],
+) -> list[LibraryResponse]:
+    return await service.list_libraries()
+
+
+@router.get(
+    "/{library_id}",
+    response_model=LibraryResponse,
+    summary="Get library by ID",
+    description="Retrieve a specific library by its ID",
+)
+async def get_library(
+    library_id: str,
+    service: Annotated[LibraryService, Depends(get_library_service)],
+) -> LibraryResponse:
+    return await service.get_library(library_id)
+
+
+@router.put(
+    "/{library_id}",
+    response_model=LibraryResponse,
+    summary="Update library",
+    description="Update an existing library (partial update supported)",
+)
+async def update_library(
+    library_id: str,
+    update_data: LibraryUpdate,
+    service: Annotated[LibraryService, Depends(get_library_service)],
+) -> LibraryResponse:
+    return await service.update_library(library_id, update_data)
+
+
+@router.delete(
+    "/{library_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete library",
+    description="Delete a library and all its associated documents and chunks",
+)
+async def delete_library(
+    library_id: str,
+    service: Annotated[LibraryService, Depends(get_library_service)],
+) -> None:
+    await service.delete_library(library_id)
