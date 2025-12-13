@@ -50,6 +50,16 @@ CREATE TABLE IF NOT EXISTS chunks (
     FOREIGN KEY (library_id) REFERENCES libraries(library_id) ON DELETE CASCADE
 );
 
+-- Index snapshots table for persistence
+CREATE TABLE IF NOT EXISTS index_snapshots (
+    library_id TEXT PRIMARY KEY,
+    index_type TEXT NOT NULL CHECK(index_type IN ('flat', 'ivf', 'hnsw')),
+    index_state BLOB NOT NULL,   -- Serialized index state (pickle)
+    version INTEGER NOT NULL,     -- Snapshot version for tracking
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (library_id) REFERENCES libraries(library_id) ON DELETE CASCADE
+);
+
 -- Indexes for better query performance
 CREATE INDEX IF NOT EXISTS idx_documents_library_id ON documents(library_id);
 CREATE INDEX IF NOT EXISTS idx_chunks_document_id ON chunks(document_id);
