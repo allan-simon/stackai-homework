@@ -1,7 +1,7 @@
 """Document domain model."""
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid7
 
@@ -22,7 +22,7 @@ class Document:
     content: str
     metadata: dict[str, Any]
     chunk_ids: list[ChunkId]
-    created_at: datetime = field(default_factory=datetime.utcnow)
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     @classmethod
     def create(
@@ -50,7 +50,7 @@ class Document:
             content=content,
             metadata=metadata or {},
             chunk_ids=[],
-            created_at=datetime.utcnow(),
+            created_at=datetime.now(UTC),
         )
 
     def add_chunk(self, chunk_id: ChunkId) -> None:

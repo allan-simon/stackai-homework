@@ -1,7 +1,7 @@
 """Library domain model."""
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid7
 
@@ -25,7 +25,7 @@ class Library:
     metadata: dict[str, Any]
     document_count: int = 0
     chunk_count: int = 0
-    created_at: datetime = field(default_factory=datetime.utcnow)
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     @classmethod
     def create(
@@ -60,7 +60,7 @@ class Library:
             metadata=metadata or {},
             document_count=0,
             chunk_count=0,
-            created_at=datetime.utcnow(),
+            created_at=datetime.now(UTC),
         )
 
     def validate_index_type(self) -> bool:

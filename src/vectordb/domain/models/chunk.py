@@ -1,7 +1,7 @@
 """Chunk domain model."""
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid7
 
@@ -22,7 +22,7 @@ class Chunk:
     content: str
     vector: list[float]
     metadata: dict[str, Any]
-    created_at: datetime = field(default_factory=datetime.utcnow)
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     @classmethod
     def create(
@@ -52,7 +52,7 @@ class Chunk:
             content=content,
             vector=vector,
             metadata=metadata or {},
-            created_at=datetime.utcnow(),
+            created_at=datetime.now(UTC),
         )
 
     def get_vector_dimension(self) -> int:
