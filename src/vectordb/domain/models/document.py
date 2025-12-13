@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Any
 from uuid import uuid7
 
-from ..types import DocumentId, LibraryId
+from ..types import ChunkId, DocumentId, LibraryId
 
 
 @dataclass
@@ -21,7 +21,7 @@ class Document:
     title: str
     content: str
     metadata: dict[str, Any]
-    chunk_ids: list[str]
+    chunk_ids: list[ChunkId]
     created_at: datetime = field(default_factory=datetime.utcnow)
 
     @classmethod
@@ -53,7 +53,7 @@ class Document:
             created_at=datetime.utcnow(),
         )
 
-    def add_chunk(self, chunk_id: str) -> None:
+    def add_chunk(self, chunk_id: ChunkId) -> None:
         """Add a chunk ID to this document.
 
         Args:
@@ -62,7 +62,7 @@ class Document:
         if chunk_id not in self.chunk_ids:
             self.chunk_ids.append(chunk_id)
 
-    def remove_chunk(self, chunk_id: str) -> None:
+    def remove_chunk(self, chunk_id: ChunkId) -> None:
         """Remove a chunk ID from this document.
 
         Args:
