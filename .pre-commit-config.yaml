@@ -22,7 +22,7 @@ repos:
         additional_dependencies:
           - types-requests
           - pydantic
-        args: [--ignore-missing-imports, --no-strict-optional]
+        args: [--ignore-missing-imports, --no-strict-optional, --explicit-package-bases]
 
   # Additional useful hooks
   - repo: https://github.com/pre-commit/pre-commit-hooks
