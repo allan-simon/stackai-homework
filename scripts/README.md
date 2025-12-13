@@ -7,42 +7,20 @@ This directory contains scripts for downloading and indexing Wikipedia articles 
 ### Available Scripts
 
 1. **`download_wikipedia_articles.py`** - Download individual articles via Wikipedia API
-2. **`download_cirrussearch_dump.py`** - Download and process bulk Wikipedia dumps
-3. **`index_wikipedia.py`** - Index Wikipedia articles into the Vector Database
-4. **`download_and_index_wikipedia.sh`** - Simple wrapper for common use cases
+2. **`index_wikipedia.py`** - Index Wikipedia articles into the Vector Database
+3. **`download_and_index_wikipedia.sh`** - Simple wrapper for common use cases
 
-### Available Data Sources
+### Data Source: Wikipedia API
 
-#### Wikipedia API
+The scripts use the Wikipedia API to fetch articles:
 - **Best for:** Small to medium datasets (up to ~1,000 articles)
-- **Pros:**
-  - Simple to use
-  - Always up-to-date
-  - Fetches exactly what you need
-- **Cons:**
-  - Rate limited
-  - Slower for large datasets
-  - One article at a time
+- **Always up-to-date** with current Wikipedia content
+- **Simple and reliable** - no large downloads required
+- **Rate limit friendly** with configurable delays
 
-#### CirrusSearch Dumps
-- **Best for:** Large datasets (millions of articles)
-- **Format:** NDJSON (newline-delimited JSON), gzip compressed
-- **Updated:** Weekly
-- **Size:** ~30-40 GB compressed for full English Wikipedia
-- **Pros:**
-  - Bulk download
-  - Fast for large datasets
-  - Contains expanded templates
-- **Cons:**
-  - Large file size
-  - Need to download full dump
-  - Updated weekly (not real-time)
-
-**Official Wikimedia Resources:**
+**Official Resources:**
+- [Wikipedia API Documentation](https://www.mediawiki.org/wiki/API:Main_page)
 - [Wikipedia Database Downloads](https://en.wikipedia.org/wiki/Wikipedia:Database_download)
-- [Wikimedia Dumps](https://dumps.wikimedia.org/backup-index.html)
-- [CirrusSearch Dumps](https://dumps.wikimedia.org/other/cirrussearch/current/)
-- [Data Dumps Format Documentation](https://meta.wikimedia.org/wiki/Data_dumps/Misc_dumps_format)
 
 ## Quick Start
 
@@ -113,37 +91,7 @@ python3 download_wikipedia_articles.py \
     --output wikipedia_100_articles.json
 ```
 
-### 2. Download CirrusSearch Dump (Bulk Data)
-
-Download and extract latest dump:
-
-```bash
-python3 download_cirrussearch_dump.py \
-    --type content \
-    --extract \
-    --max-articles 10000 \
-    --output-json wikipedia_bulk.json
-```
-
-Extract specific articles from dump:
-
-```bash
-python3 download_cirrussearch_dump.py \
-    --type content \
-    --extract \
-    --title-file ../data/article_lists/wikipedia_1000.txt \
-    --output-json wikipedia_1000_articles.json
-```
-
-**Note:** CirrusSearch dumps are large (30-40 GB compressed). Use `--max-size` to limit download:
-
-```bash
-python3 download_cirrussearch_dump.py \
-    --type content \
-    --max-size 5  # Max 5 GB
-```
-
-### 3. Index Articles into Vector Database
+### 2. Index Articles into Vector Database
 
 Index downloaded articles:
 
@@ -168,7 +116,7 @@ python3 index_wikipedia.py \
     --cohere-key YOUR_KEY
 ```
 
-### 4. Resume Interrupted Indexing
+### 3. Resume Interrupted Indexing
 
 The indexing script automatically saves progress to `wikipedia_indexing_progress.json`. If interrupted, simply rerun the same command and it will resume from the last checkpoint:
 
