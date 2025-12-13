@@ -31,8 +31,12 @@ class DocumentCreate(DocumentBase):
                 "content": "FastAPI is a modern, fast (high-performance) web framework...",
                 "metadata": {
                     "author": "John Doe",
-                    "source": "blog",
+                    "source_url": "https://example.com/blog/fastapi-intro",
+                    "source_type": "blog_post",
+                    "published_date": "2024-01-15",
+                    "language": "en",
                     "tags": ["python", "fastapi", "tutorial"],
+                    "word_count": 1250,
                 },
             }
         }
@@ -85,8 +89,12 @@ class DocumentResponse(DocumentBase):
                 "content": "FastAPI is a modern, fast (high-performance) web framework...",
                 "metadata": {
                     "author": "John Doe",
-                    "source": "blog",
+                    "source_url": "https://example.com/blog/fastapi-intro",
+                    "source_type": "blog_post",
+                    "published_date": "2024-01-15",
+                    "language": "en",
                     "tags": ["python", "fastapi", "tutorial"],
+                    "word_count": 1250,
                 },
                 "chunk_ids": [
                     "01JEMXM1SNZ8L0L0L0L0L0L0L0",

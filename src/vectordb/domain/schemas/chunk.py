@@ -43,6 +43,9 @@ class ChunkCreate(ChunkBase):
                     "chunk_index": 0,
                     "start_char": 0,
                     "end_char": 58,
+                    "section_title": "Introduction",
+                    "page_number": 1,
+                    "token_count": 12,
                 },
             }
         }
@@ -74,6 +77,9 @@ class ChunkResponse(ChunkBase):
                     "chunk_index": 0,
                     "start_char": 0,
                     "end_char": 58,
+                    "section_title": "Introduction",
+                    "page_number": 1,
+                    "token_count": 12,
                 },
                 "created_at": "2024-12-13T10:35:30Z",
             }
@@ -98,7 +104,11 @@ class ChunkWithScore(ChunkResponse):
                 "library_id": "01JEMXK8QHZ6J8J8J8J8J8J8J8",
                 "content": "FastAPI is a modern, fast (high-performance) web framework",
                 "vector": [0.1, 0.2, 0.3],
-                "metadata": {"chunk_index": 0},
+                "metadata": {
+                    "chunk_index": 0,
+                    "section_title": "Introduction",
+                    "page_number": 1,
+                },
                 "created_at": "2024-12-13T10:35:30Z",
                 "score": 0.95,
             }

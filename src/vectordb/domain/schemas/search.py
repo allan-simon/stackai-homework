@@ -35,7 +35,11 @@ class SearchRequest(BaseModel):
             "example": {
                 "query_vector": [0.1, 0.2, 0.3],  # Simplified for example
                 "k": 10,
-                "filters": {"author": "John Doe"},
+                "filters": {
+                    "author": "John Doe",
+                    "source_type": "blog_post",
+                    "language": "en",
+                },
                 "include_vectors": False,
             }
         }
@@ -62,7 +66,11 @@ class SearchResponse(BaseModel):
                         "library_id": "01JEMXK8QHZ6J8J8J8J8J8J8J8",
                         "content": "FastAPI is a modern, fast web framework",
                         "vector": [0.1, 0.2, 0.3],
-                        "metadata": {"chunk_index": 0},
+                        "metadata": {
+                            "chunk_index": 0,
+                            "section_title": "Introduction",
+                            "page_number": 1,
+                        },
                         "created_at": "2024-12-13T10:35:30Z",
                         "score": 0.95,
                     }

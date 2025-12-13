@@ -39,7 +39,13 @@ class LibraryCreate(LibraryBase):
                 "vector_dimension": 768,
                 "index_type": "hnsw",
                 "index_config": {"M": 16, "ef_construction": 200},
-                "metadata": {"source": "openai", "model": "text-embedding-3-small"},
+                "metadata": {
+                    "embedding_model": "text-embedding-3-small",
+                    "provider": "openai",
+                    "model_version": "v3",
+                    "cost_per_1k_tokens": 0.00002,
+                    "use_case": "product_search",
+                },
             }
         }
     )
@@ -88,7 +94,13 @@ class LibraryResponse(LibraryBase):
                 "vector_dimension": 768,
                 "index_type": "hnsw",
                 "index_config": {"M": 16, "ef_construction": 200},
-                "metadata": {"source": "openai", "model": "text-embedding-3-small"},
+                "metadata": {
+                    "embedding_model": "text-embedding-3-small",
+                    "provider": "openai",
+                    "model_version": "v3",
+                    "cost_per_1k_tokens": 0.00002,
+                    "use_case": "product_search",
+                },
                 "document_count": 42,
                 "chunk_count": 156,
                 "created_at": "2024-12-13T10:30:00Z",
