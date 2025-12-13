@@ -185,7 +185,11 @@ class WikipediaDownloader:
             List of article dictionaries
         """
         with open(list_file, "r", encoding="utf-8") as f:
-            titles = [line.strip() for line in f if line.strip()]
+            titles = [
+                line.strip()
+                for line in f
+                if line.strip() and not line.strip().startswith("#")
+            ]
 
         output_file = list_file.stem + "_articles.json"
         return self.download_articles(titles, output_file=Path(output_file))
