@@ -4,5 +4,6 @@ This module provides the base interface and implementations for vector indexes.
 """
 
 from .base import VectorIndex
+from .flat_index import FlatIndex
 
-__all__ = ["VectorIndex"]
+__all__ = ["VectorIndex", "FlatIndex"]
