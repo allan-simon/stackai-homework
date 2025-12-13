@@ -1,0 +1,1068 @@
+# Curated list of 1000 Wikipedia articles for comprehensive indexing
+# Categories: Science & Tech (350), History & Society (250), Arts & Culture (200),
+#             Mathematics & Logic (100), Philosophy & Religion (100)
+
+# SCIENCE & TECHNOLOGY (350)
+
+# Physics - Fundamental (50)
+Quantum mechanics
+General relativity
+Special relativity
+Quantum field theory
+Standard Model
+Particle physics
+String theory
+Loop quantum gravity
+Supersymmetry
+Quantum entanglement
+Wave-particle duality
+Uncertainty principle
+Schrödinger equation
+Dirac equation
+Maxwell's equations
+Newton's laws of motion
+Conservation of energy
+Conservation of momentum
+Thermodynamics
+Entropy
+Black hole
+Hawking radiation
+Wormhole
+Event horizon
+Singularity
+Dark matter
+Dark energy
+Cosmological constant
+Big Bang
+Cosmic microwave background
+Universe
+Multiverse
+Inflation (cosmology)
+Redshift
+Hubble's law
+Nuclear physics
+Nuclear fusion
+Nuclear fission
+Radioactive decay
+Quantum tunneling
+Superconductivity
+Bose-Einstein condensate
+Plasma physics
+Electromagnetic radiation
+Photon
+Electron
+Proton
+Neutron
+Quark
+Neutrino
+
+# Physics - Applied (25)
+Optics
+Laser
+Fiber optics
+Semiconductor
+Transistor
+Integrated circuit
+Photovoltaic effect
+Solar cell
+Electric motor
+Generator
+Transformer
+Capacitor
+Inductor
+Resistor
+Diode
+LED
+Radar
+Sonar
+Spectroscopy
+X-ray crystallography
+Nuclear magnetic resonance
+Mass spectrometry
+Particle accelerator
+Cyclotron
+Synchrotron
+
+# Chemistry (50)
+Periodic table
+Chemical element
+Atom
+Molecule
+Chemical bond
+Covalent bond
+Ionic bond
+Hydrogen bond
+Chemical reaction
+Oxidation
+Reduction
+Acid-base reaction
+Catalyst
+Enzyme
+Organic chemistry
+Inorganic chemistry
+Physical chemistry
+Analytical chemistry
+Biochemistry
+Polymer
+Protein
+DNA
+RNA
+Amino acid
+Nucleotide
+Carbohydrate
+Lipid
+Metabolism
+Photosynthesis
+Cellular respiration
+ATP
+Electrochemistry
+Battery
+Fuel cell
+Nanotechnology
+Nanoparticle
+Carbon nanotube
+Graphene
+Fullerene
+Chemical kinetics
+Thermochemistry
+Quantum chemistry
+Molecular orbital
+Crystal structure
+Phase transition
+Colloid
+Solution
+Solvent
+pH
+Buffer solution
+
+# Biology (75)
+Biology
+Cell biology
+Molecular biology
+Genetics
+Evolution
+Natural selection
+DNA
+RNA
+Gene
+Genome
+Human genome
+Protein
+Enzyme
+Cell
+Eukaryote
+Prokaryote
+Bacteria
+Archaea
+Virus
+Mitochondria
+Chloroplast
+Cell membrane
+Nucleus
+Ribosome
+Endoplasmic reticulum
+Golgi apparatus
+Cytoplasm
+Chromosome
+Gene expression
+Transcription
+Translation
+Mutation
+Genetic code
+Allele
+Phenotype
+Genotype
+Heredity
+Mendelian inheritance
+Population genetics
+Phylogenetics
+Taxonomy
+Species
+Biodiversity
+Ecology
+Ecosystem
+Food chain
+Symbiosis
+Parasitism
+Predation
+Competition
+Adaptation
+Speciation
+Extinction
+Neuroscience
+Neuron
+Synapse
+Brain
+Nervous system
+Action potential
+Neurotransmitter
+Immunology
+Immune system
+Antibody
+Antigen
+T cell
+B cell
+Cytokine
+Developmental biology
+Stem cell
+Embryology
+Microbiology
+Botany
+Zoology
+Anatomy
+Physiology
+
+# Computer Science & AI (75)
+Computer science
+Algorithm
+Data structure
+Computational complexity theory
+P versus NP problem
+Turing machine
+Computability theory
+Computer architecture
+Operating system
+Compiler
+Programming language
+Python (programming language)
+Java (programming language)
+C (programming language)
+JavaScript
+Database
+SQL
+NoSQL
+Distributed computing
+Cloud computing
+Parallel computing
+Concurrency
+Mutex
+Semaphore
+Deadlock
+Artificial intelligence
+Machine learning
+Deep learning
+Neural network
+Convolutional neural network
+Recurrent neural network
+Transformer (machine learning)
+Attention mechanism
+Backpropagation
+Gradient descent
+Supervised learning
+Unsupervised learning
+Reinforcement learning
+Q-learning
+Natural language processing
+Computer vision
+Image recognition
+Object detection
+Speech recognition
+Expert system
+Knowledge representation
+Bayesian network
+Markov chain
+Hidden Markov model
+Random forest
+Decision tree
+Support vector machine
+K-nearest neighbors
+Clustering
+K-means
+Principal component analysis
+Dimensionality reduction
+Data mining
+Big data
+MapReduce
+Hadoop
+Apache Spark
+Computer network
+Internet
+World Wide Web
+HTTP
+TCP/IP
+Router
+Network topology
+Cryptography
+Encryption
+Public-key cryptography
+RSA (cryptosystem)
+Blockchain
+Bitcoin
+Quantum computing
+Qubit
+
+# Engineering & Technology (75)
+Engineering
+Mechanical engineering
+Electrical engineering
+Civil engineering
+Chemical engineering
+Aerospace engineering
+Robotics
+Robot
+Industrial robot
+Autonomous vehicle
+Drone
+Control theory
+PID controller
+Feedback
+Cybernetics
+Systems engineering
+Signal processing
+Digital signal processing
+Fourier transform
+Laplace transform
+Z-transform
+Filter (signal processing)
+Convolution
+Sampling
+Analog-to-digital converter
+Telecommunication
+Radio
+Television
+Satellite
+GPS
+Mobile phone
+5G
+Antenna
+Modulation
+Amplitude modulation
+Frequency modulation
+Phase modulation
+Internet of Things
+Embedded system
+Microcontroller
+Microprocessor
+FPGA
+ASIC
+VLSI
+Moore's law
+Renewable energy
+Solar energy
+Wind power
+Hydroelectricity
+Geothermal energy
+Biomass
+Energy storage
+Lithium-ion battery
+Supercapacitor
+Hydrogen fuel
+Nuclear power
+Nuclear reactor
+Thorium
+Fusion power
+ITER
+3D printing
+Additive manufacturing
+CNC machining
+Automation
+Assembly line
+Six Sigma
+Lean manufacturing
+Supply chain
+Logistics
+Quality control
+Materials science
+Composite material
+Alloy
+Steel
+Aluminum
+Titanium
+Carbon fiber
+
+# HISTORY & SOCIETY (250)
+
+# Ancient History (40)
+History
+Prehistory
+Stone Age
+Bronze Age
+Iron Age
+Neolithic Revolution
+Ancient Egypt
+Pharaoh
+Pyramid
+Sphinx
+Mesopotamia
+Sumer
+Babylon
+Hammurabi
+Assyria
+Ancient Greece
+Athens
+Sparta
+Pericles
+Alexander the Great
+Ancient Rome
+Roman Empire
+Roman Republic
+Julius Caesar
+Augustus
+Byzantine Empire
+Justinian I
+Persian Empire
+Cyrus the Great
+Indus Valley Civilization
+Ancient China
+Qin Shi Huang
+Han dynasty
+Maya civilization
+Inca Empire
+Aztec Empire
+Angkor Wat
+Silk Road
+Phoenicia
+Carthage
+
+# Medieval & Renaissance (30)
+Middle Ages
+Feudalism
+Crusades
+Black Death
+Holy Roman Empire
+Charlemagne
+Viking
+Norman conquest of England
+Magna Carta
+Hundred Years' War
+Joan of Arc
+Genghis Khan
+Mongol Empire
+Ming dynasty
+Ottoman Empire
+Suleiman the Magnificent
+Renaissance
+Italian Renaissance
+Humanism
+Protestant Reformation
+Martin Luther
+Counter-Reformation
+Age of Discovery
+Christopher Columbus
+Vasco da Gama
+Ferdinand Magellan
+Spanish Empire
+Conquistador
+Columbian exchange
+Printing press
+
+# Modern History (60)
+Scientific Revolution
+Galileo Galilei
+Isaac Newton
+Nicolaus Copernicus
+Johannes Kepler
+Age of Enlightenment
+Voltaire
+Jean-Jacques Rousseau
+Industrial Revolution
+Steam engine
+James Watt
+Factory system
+Capitalism
+Socialism
+Karl Marx
+American Revolution
+George Washington
+Thomas Jefferson
+Declaration of Independence
+United States Constitution
+French Revolution
+Napoleon
+Napoleonic Wars
+Latin American wars of independence
+Simón Bolívar
+Victorian era
+British Empire
+Colonialism
+Imperialism
+Scramble for Africa
+World War I
+Trench warfare
+Treaty of Versailles
+Russian Revolution
+Vladimir Lenin
+Soviet Union
+Joseph Stalin
+Interwar period
+Great Depression
+World War II
+Adolf Hitler
+Nazi Germany
+The Holocaust
+Winston Churchill
+Franklin D. Roosevelt
+Battle of Stalingrad
+D-Day
+Atomic bombings of Hiroshima and Nagasaki
+Cold War
+NATO
+Warsaw Pact
+Korean War
+Vietnam War
+Space Race
+Cuban Missile Crisis
+Berlin Wall
+Dissolution of the Soviet Union
+
+# Contemporary History (40)
+Information Age
+Digital Revolution
+Personal computer
+Steve Jobs
+Bill Gates
+Internet
+World Wide Web
+Tim Berners-Lee
+Google
+Amazon.com
+Facebook
+Social media
+Smartphone
+iPhone
+European Union
+Globalization
+War on Terror
+September 11 attacks
+Iraq War
+Arab Spring
+COVID-19 pandemic
+Climate change
+Global warming
+Renewable energy
+Artificial intelligence
+SpaceX
+Mars colonization
+CRISPR
+Human genome project
+Brexit
+Russo-Ukrainian War
+Middle East conflicts
+Israel-Palestine conflict
+Terrorism
+Economic inequality
+Cryptocurrency
+Metaverse
+Virtual reality
+Augmented reality
+Gene therapy
+
+# Sociology & Political Science (40)
+Sociology
+Society
+Culture
+Social structure
+Social class
+Social mobility
+Stratification
+Inequality
+Poverty
+Wealth
+Middle class
+Working class
+Bourgeoisie
+Proletariat
+Social change
+Modernization
+Urbanization
+Migration
+Immigration
+Multiculturalism
+Ethnicity
+Race
+Racism
+Discrimination
+Social justice
+Human rights
+Civil rights movement
+Martin Luther King Jr.
+Feminism
+Gender equality
+LGBTQ rights
+Democracy
+Republic
+Monarchy
+Dictatorship
+Totalitarianism
+Political philosophy
+Liberalism
+Conservatism
+Libertarianism
+
+# Economics (40)
+Economics
+Microeconomics
+Macroeconomics
+Supply and demand
+Market economy
+Free market
+Laissez-faire
+Keynesian economics
+Monetary policy
+Fiscal policy
+Central bank
+Federal Reserve
+Interest rate
+Inflation
+Deflation
+Recession
+Depression
+GDP
+Economic growth
+Trade
+International trade
+Comparative advantage
+Globalization
+Stock market
+Investment
+Portfolio
+Derivative
+Option
+Futures contract
+Hedge fund
+Private equity
+Venture capital
+Startup
+Entrepreneurship
+Innovation
+Creative destruction
+Monopoly
+Oligopoly
+Perfect competition
+Game theory
+Nash equilibrium
+
+# ARTS & CULTURE (200)
+
+# Visual Arts (50)
+Art
+Fine art
+Painting
+Drawing
+Sculpture
+Photography
+Architecture
+Gothic architecture
+Renaissance architecture
+Baroque architecture
+Neoclassical architecture
+Modern architecture
+Bauhaus
+Art Nouveau
+Impressionism
+Post-Impressionism
+Expressionism
+Cubism
+Surrealism
+Abstract expressionism
+Pop art
+Minimalism
+Contemporary art
+Leonardo da Vinci
+Michelangelo
+Raphael
+Rembrandt
+Vincent van Gogh
+Pablo Picasso
+Salvador Dalí
+Frida Kahlo
+Andy Warhol
+Claude Monet
+Paul Cézanne
+Henri Matisse
+Wassily Kandinsky
+Jackson Pollock
+Mark Rothko
+Frank Lloyd Wright
+Le Corbusier
+Zaha Hadid
+Design
+Graphic design
+Industrial design
+Fashion design
+Typography
+Color theory
+Perspective
+Composition
+Aesthetics
+Art history
+
+# Literature (50)
+Literature
+Fiction
+Novel
+Short story
+Poetry
+Epic poetry
+Lyric poetry
+Drama
+Tragedy
+Comedy
+Prose
+Narrative
+Plot
+Character
+Theme
+Symbolism
+Metaphor
+Allegory
+Irony
+William Shakespeare
+Hamlet
+Macbeth
+Romeo and Juliet
+Homer
+Iliad
+Odyssey
+Dante Alighieri
+Divine Comedy
+Miguel de Cervantes
+Don Quixote
+Johann Wolfgang von Goethe
+Faust
+Leo Tolstoy
+War and Peace
+Fyodor Dostoevsky
+Crime and Punishment
+Charles Dickens
+Jane Austen
+Mark Twain
+James Joyce
+Ulysses
+Franz Kafka
+The Metamorphosis
+Virginia Woolf
+Gabriel García Márquez
+Jorge Luis Borges
+Science fiction
+Isaac Asimov
+Arthur C. Clarke
+Fantasy
+J. R. R. Tolkien
+
+# Music (50)
+Music
+Music theory
+Musical notation
+Pitch
+Rhythm
+Melody
+Harmony
+Chord
+Scale
+Key
+Tonality
+Atonality
+Classical music
+Baroque music
+Classical period
+Romantic music
+Symphony
+Concerto
+Sonata
+Opera
+Chamber music
+Johann Sebastian Bach
+Wolfgang Amadeus Mozart
+Ludwig van Beethoven
+Symphony No. 9
+Richard Wagner
+Pyotr Ilyich Tchaikovsky
+Igor Stravinsky
+The Rite of Spring
+Jazz
+Blues
+Rock music
+Pop music
+Hip hop music
+Electronic music
+Folk music
+Country music
+Gospel music
+Reggae
+Soul music
+Funk
+Disco
+Punk rock
+Heavy metal
+Alternative rock
+Indie rock
+Musical instrument
+Piano
+Violin
+Guitar
+Drum
+Orchestra
+Conducting
+
+# Film & Theater (30)
+Film
+Cinema
+Silent film
+Sound film
+Black and white
+Color
+Director
+Actor
+Cinematography
+Editing
+Montage
+Mise-en-scène
+Film noir
+Western
+Science fiction film
+Documentary
+Animation
+Computer animation
+CGI
+Special effect
+Charlie Chaplin
+Alfred Hitchcock
+Stanley Kubrick
+Steven Spielberg
+Martin Scorsese
+Akira Kurosawa
+Theater
+Broadway theater
+Musical theater
+Playwright
+
+# Religion & Mythology (20)
+Religion
+Mythology
+Greek mythology
+Roman mythology
+Norse mythology
+Egyptian mythology
+Hinduism
+Buddhism
+Judaism
+Christianity
+Islam
+Taoism
+Confucianism
+Shinto
+Zoroastrianism
+Abrahamic religions
+Monotheism
+Polytheism
+Atheism
+Agnosticism
+
+# MATHEMATICS & LOGIC (100)
+
+# Pure Mathematics (50)
+Mathematics
+Number theory
+Prime number
+Fibonacci number
+Golden ratio
+Algebra
+Linear algebra
+Matrix
+Vector space
+Eigenvalue
+Abstract algebra
+Group theory
+Ring theory
+Field theory
+Calculus
+Derivative
+Integral
+Differential equation
+Partial differential equation
+Limit
+Continuity
+Series
+Fourier series
+Taylor series
+Geometry
+Euclidean geometry
+Non-Euclidean geometry
+Topology
+Manifold
+Knot theory
+Graph theory
+Combinatorics
+Probability theory
+Random variable
+Probability distribution
+Normal distribution
+Bayes' theorem
+Statistics
+Mean
+Median
+Standard deviation
+Variance
+Correlation
+Regression analysis
+Number
+Integer
+Rational number
+Irrational number
+Real number
+Complex number
+Set theory
+Infinity
+Cantor's theorem
+
+# Applied Mathematics (30)
+Mathematical analysis
+Real analysis
+Complex analysis
+Functional analysis
+Numerical analysis
+Optimization
+Linear programming
+Dynamic programming
+Control theory
+Chaos theory
+Fractal
+Mandelbrot set
+Cryptography
+Coding theory
+Error correction
+Information theory
+Shannon's theorem
+Game theory
+Mathematical physics
+Mathematical modeling
+Differential geometry
+Algebraic geometry
+Category theory
+Mathematical logic
+Proof theory
+Model theory
+Computability theory
+Recursion theory
+Lambda calculus
+Type theory
+
+# Famous Mathematicians (20)
+Euclid
+Archimedes
+Carl Friedrich Gauss
+Leonhard Euler
+Pierre de Fermat
+Blaise Pascal
+Isaac Newton
+Gottfried Wilhelm Leibniz
+Bernhard Riemann
+David Hilbert
+Henri Poincaré
+Emmy Noether
+Alan Turing
+Kurt Gödel
+John von Neumann
+Paul Erdős
+Andrew Wiles
+Terence Tao
+Grigori Perelman
+Maryam Mirzakhani
+
+# PHILOSOPHY & RELIGION (100)
+
+# Western Philosophy (50)
+Philosophy
+Metaphysics
+Epistemology
+Ethics
+Logic
+Aesthetics
+Political philosophy
+Philosophy of mind
+Philosophy of language
+Philosophy of science
+Ontology
+Idealism
+Materialism
+Dualism
+Monism
+Empiricism
+Rationalism
+Skepticism
+Pragmatism
+Existentialism
+Phenomenology
+Hermeneutics
+Structuralism
+Postmodernism
+Deconstruction
+Socrates
+Plato
+Aristotle
+Stoicism
+Epicureanism
+Augustine of Hippo
+Thomas Aquinas
+René Descartes
+Baruch Spinoza
+John Locke
+David Hume
+Immanuel Kant
+Georg Wilhelm Friedrich Hegel
+Arthur Schopenhauer
+Søren Kierkegaard
+Friedrich Nietzsche
+Bertrand Russell
+Ludwig Wittgenstein
+Martin Heidegger
+Jean-Paul Sartre
+Albert Camus
+Michel Foucault
+Jacques Derrida
+Jürgen Habermas
+
+# Eastern Philosophy (20)
+Eastern philosophy
+Indian philosophy
+Vedanta
+Yoga
+Buddha
+Gautama Buddha
+Nagarjuna
+Chinese philosophy
+Confucius
+Laozi
+Taoism
+Zhuangzi
+Mencius
+Zen
+Chan Buddhism
+Madhyamaka
+Yogacara
+Advaita Vedanta
+Samkhya
+Nyaya
+
+# Key Concepts (30)
+Consciousness
+Mind
+Self
+Identity
+Free will
+Determinism
+Causality
+Time
+Space
+Reality
+Truth
+Knowledge
+Belief
+Justification
+Perception
+Experience
+Reason
+Intuition
+Language
+Meaning
+Reference
+Intentionality
+Qualia
+Artificial intelligence philosophy
+Chinese room
+Turing test
+Philosophy of mathematics
+Foundations of mathematics
+Gödel's incompleteness theorems
+Continuum hypothesis
