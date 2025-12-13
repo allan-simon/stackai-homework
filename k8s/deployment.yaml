@@ -1,0 +1,73 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vectordb
+  labels:
+    app: vectordb
+    component: api
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: vectordb
+      component: api
+  template:
+    metadata:
+      labels:
+        app: vectordb
+        component: api
+    spec:
+      containers:
+      - name: vectordb
+        image: vectordb:latest
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 8000
+          protocol: TCP
+
+        # Environment variables from ConfigMap
+        envFrom:
+        - configMapRef:
+            name: vectordb-config
+
+        # Resource limits and requests
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "1Gi"
+            cpu: "1000m"
+
+        # Health checks
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: http
+          initialDelaySeconds: 10
+          periodSeconds: 30
+          timeoutSeconds: 5
+          failureThreshold: 3
+
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: http
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+
+        # Volume mount for SQLite database
+        volumeMounts:
+        - name: data
+          mountPath: /app/data
+
+      # Volumes
+      volumes:
+      - name: data
+        emptyDir: {}
+        # Note: For production with persistence, replace with PersistentVolumeClaim:
+        # persistentVolumeClaim:
+        #   claimName: vectordb-data
