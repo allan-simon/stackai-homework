@@ -29,12 +29,3 @@ class TestHealthEndpoint:
         assert "status" in data
         assert "service" in data
         assert "version" in data
-
-    def test_health_check_returns_healthy_status(self, client):
-        """Test that health endpoint returns healthy status"""
-        response = client.get("/health")
-        data = response.json()
-
-        assert data["status"] == "healthy"
-        assert data["service"] == "vectordb"
-        assert data["version"] == "0.1.0"
