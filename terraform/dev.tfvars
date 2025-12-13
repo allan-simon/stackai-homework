@@ -20,3 +20,52 @@ single_nat_gateway = true  # COST OPTIMIZATION: Single NAT for dev
 
 # Monitoring
 flow_log_retention_days = 7  # 7 days retention for dev
+
+# EKS Configuration
+enable_eks              = true
+eks_cluster_version     = "1.31"
+eks_log_retention_days  = 7
+
+# EKS Access Configuration
+eks_public_access_enabled = true
+eks_public_access_cidrs   = ["0.0.0.0/0"]  # Restrict in production
+eks_api_access_cidrs      = ["0.0.0.0/0"]
+
+# EKS Cluster Logging
+eks_cluster_log_types = ["api", "audit", "authenticator"]  # Limited for dev
+
+# EKS Addons
+# EBS CSI Driver: Enables persistent EBS volumes for Kubernetes pods
+# Required for: StatefulSets with persistent storage, SQLite data persistence
+# Note: A depends_on block in eks.tf ensures proper ordering (nodes ready before addon)
+# Previously caused 20+ minute timeouts due to race condition, now installs in ~45s
+enable_ebs_csi_driver = true
+enable_nodeport_access = false
+
+# EKS Node Groups
+# Dev: 2 t3.medium nodes with SPOT instances for maximum cost savings
+# SPOT instances are safe here because:
+# - We have multiple replicas (3 API pods, 3 Raft nodes per PLAN.md Phase 15)
+# - Kubernetes auto-reschedules pods when spot instances are interrupted
+# - Up to 90% cost savings vs ON_DEMAND
+# - Acceptable interruption risk for dev environment
+eks_node_groups = {
+  general = {
+    # Instance pool: All 2 vCPU, 4 GiB RAM instances
+    # Using multiple types dramatically increases spot availability and reduces interruption risk
+    instance_types = ["t3.medium", "t3a.medium", "t2.medium"]
+    capacity_type  = "SPOT"
+    disk_size      = 30
+    desired_size   = 2
+    min_size       = 1
+    max_size       = 4
+    labels = {
+      role = "general"
+      lifecycle = "spot"
+    }
+    tags = {
+      NodeGroup = "general"
+      CapacityType = "SPOT"
+    }
+  }
+}
