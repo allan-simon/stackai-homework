@@ -5,6 +5,8 @@ from datetime import datetime
 from typing import Any
 from uuid import uuid7
 
+from ..types import ChunkId, DocumentId, LibraryId
+
 
 @dataclass
 class Chunk:
@@ -14,9 +16,9 @@ class Chunk:
     It belongs to both a document and a library.
     """
 
-    chunk_id: str
-    document_id: str
-    library_id: str
+    chunk_id: ChunkId
+    document_id: DocumentId
+    library_id: LibraryId
     content: str
     vector: list[float]
     metadata: dict[str, Any]
@@ -25,8 +27,8 @@ class Chunk:
     @classmethod
     def create(
         cls,
-        document_id: str,
-        library_id: str,
+        document_id: DocumentId,
+        library_id: LibraryId,
         content: str,
         vector: list[float],
         metadata: dict[str, Any] | None = None,
@@ -44,7 +46,7 @@ class Chunk:
             New Chunk instance
         """
         return cls(
-            chunk_id=str(uuid7()),
+            chunk_id=ChunkId(str(uuid7())),
             document_id=document_id,
             library_id=library_id,
             content=content,

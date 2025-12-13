@@ -5,6 +5,8 @@ from datetime import datetime
 from typing import Any
 from uuid import uuid7
 
+from ..types import LibraryId
+
 
 @dataclass
 class Library:
@@ -14,7 +16,7 @@ class Library:
     vector dimension and indexing strategy.
     """
 
-    library_id: str
+    library_id: LibraryId
     name: str
     description: str
     vector_dimension: int
@@ -49,7 +51,7 @@ class Library:
             New Library instance
         """
         return cls(
-            library_id=str(uuid7()),
+            library_id=LibraryId(str(uuid7())),
             name=name,
             description=description,
             vector_dimension=vector_dimension,

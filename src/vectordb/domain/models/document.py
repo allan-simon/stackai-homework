@@ -5,6 +5,8 @@ from datetime import datetime
 from typing import Any
 from uuid import uuid7
 
+from ..types import DocumentId, LibraryId
+
 
 @dataclass
 class Document:
@@ -14,8 +16,8 @@ class Document:
     It belongs to a library and contains one or more chunks.
     """
 
-    document_id: str
-    library_id: str
+    document_id: DocumentId
+    library_id: LibraryId
     title: str
     content: str
     metadata: dict[str, Any]
@@ -25,7 +27,7 @@ class Document:
     @classmethod
     def create(
         cls,
-        library_id: str,
+        library_id: LibraryId,
         title: str,
         content: str,
         metadata: dict[str, Any] | None = None,
@@ -42,7 +44,7 @@ class Document:
             New Document instance
         """
         return cls(
-            document_id=str(uuid7()),
+            document_id=DocumentId(str(uuid7())),
             library_id=library_id,
             title=title,
             content=content,
