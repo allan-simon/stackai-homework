@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Dict, List
-from uuid import uuid7  # type: ignore[attr-defined]  # uuid7 added in Python 3.13+
+from uuid import uuid7
 
 
 @dataclass
