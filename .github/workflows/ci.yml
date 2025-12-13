@@ -9,7 +9,7 @@ on:
 jobs:
   lint-and-test:
     name: Lint and Test
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout code
@@ -57,7 +57,7 @@ jobs:
 
   build-docker:
     name: Build Docker Image
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout code

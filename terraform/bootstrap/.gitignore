@@ -1,0 +1,26 @@
+# Local .terraform directories
+**/.terraform/*
+
+# Terraform lock file
+.terraform.lock.hcl
+
+# DO NOT IGNORE terraform.tfstate for bootstrap!
+# This is intentional - we want to track the bootstrap state in git
+# because it's safe (no secrets) and needed for future operations
+
+# Crash log files
+crash.log
+crash.*.log
+
+# Override files
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Ignore plan files
+*tfplan*
+
+# CLI configuration files
+.terraformrc
+terraform.rc
