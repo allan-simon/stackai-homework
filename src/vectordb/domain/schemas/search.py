@@ -61,9 +61,9 @@ class SearchResponse(BaseModel):
             "example": {
                 "results": [
                     {
-                        "chunk_id": "01JEMXM1SNZ8L0L0L0L0L0L0L0",
-                        "document_id": "01JEMXL9RMZ7K9K9K9K9K9K9K9",
-                        "library_id": "01JEMXK8QHZ6J8J8J8J8J8J8J8",
+                        "chunk_id": "019383e6-c9d4-7000-8000-111111111111",
+                        "document_id": "019383e5-b8c3-7000-8000-abcdef123456",
+                        "library_id": "019383e4-a7f2-7000-8000-123456789abc",
                         "content": "FastAPI is a modern, fast web framework",
                         "vector": [0.1, 0.2, 0.3],
                         "metadata": {

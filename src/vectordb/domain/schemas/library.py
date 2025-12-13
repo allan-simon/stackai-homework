@@ -88,7 +88,7 @@ class LibraryResponse(LibraryBase):
         from_attributes=True,  # Enable ORM mode for dataclass conversion
         json_schema_extra={
             "example": {
-                "library_id": "01JEMXK8QHZ6J8J8J8J8J8J8J8",
+                "library_id": "019383e4-a7f2-7000-8000-123456789abc",
                 "name": "my-embeddings",
                 "description": "Collection of product embeddings",
                 "vector_dimension": 768,

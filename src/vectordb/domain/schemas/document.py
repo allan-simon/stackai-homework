@@ -26,7 +26,7 @@ class DocumentCreate(DocumentBase):
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
-                "library_id": "01JEMXK8QHZ6J8J8J8J8J8J8J8",
+                "library_id": "019383e4-a7f2-7000-8000-123456789abc",
                 "title": "Getting Started with FastAPI",
                 "content": "FastAPI is a modern, fast (high-performance) web framework...",
                 "metadata": {
@@ -83,8 +83,8 @@ class DocumentResponse(DocumentBase):
         from_attributes=True,  # Enable ORM mode for dataclass conversion
         json_schema_extra={
             "example": {
-                "document_id": "01JEMXL9RMZ7K9K9K9K9K9K9K9",
-                "library_id": "01JEMXK8QHZ6J8J8J8J8J8J8J8",
+                "document_id": "019383e5-b8c3-7000-8000-abcdef123456",
+                "library_id": "019383e4-a7f2-7000-8000-123456789abc",
                 "title": "Getting Started with FastAPI",
                 "content": "FastAPI is a modern, fast (high-performance) web framework...",
                 "metadata": {
@@ -97,8 +97,8 @@ class DocumentResponse(DocumentBase):
                     "word_count": 1250,
                 },
                 "chunk_ids": [
-                    "01JEMXM1SNZ8L0L0L0L0L0L0L0",
-                    "01JEMXM2TNZ9M1M1M1M1M1M1M1",
+                    "019383e6-c9d4-7000-8000-111111111111",
+                    "019383e6-c9d5-7000-8000-222222222222",
                 ],
                 "created_at": "2024-12-13T10:35:00Z",
             }
