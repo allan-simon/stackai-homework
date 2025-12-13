@@ -3,7 +3,8 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Dict, List
-from uuid import uuid4
+
+from uuid_utils import uuid7
 
 
 @dataclass
@@ -42,7 +43,7 @@ class Document:
             New Document instance
         """
         return cls(
-            document_id=str(uuid4()),
+            document_id=str(uuid7()),
             library_id=library_id,
             title=title,
             content=content,

@@ -3,7 +3,8 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Dict
-from uuid import uuid4
+
+from uuid_utils import uuid7
 
 
 @dataclass
@@ -49,7 +50,7 @@ class Library:
             New Library instance
         """
         return cls(
-            library_id=str(uuid4()),
+            library_id=str(uuid7()),
             name=name,
             description=description,
             vector_dimension=vector_dimension,

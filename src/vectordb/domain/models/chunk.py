@@ -3,7 +3,8 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Dict, List
-from uuid import uuid4
+
+from uuid_utils import uuid7
 
 
 @dataclass
@@ -44,7 +45,7 @@ class Chunk:
             New Chunk instance
         """
         return cls(
-            chunk_id=str(uuid4()),
+            chunk_id=str(uuid7()),
             document_id=document_id,
             library_id=library_id,
             content=content,
