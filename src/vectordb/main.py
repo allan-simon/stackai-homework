@@ -10,7 +10,20 @@ from typing import AsyncGenerator
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from .api.exception_handlers import (
+    handle_invalid_index_type,
+    handle_resource_already_exists,
+    handle_resource_not_found,
+    handle_validation_error,
+)
+from .api.v1 import libraries
 from .config import settings
+from .domain.exceptions import (
+    InvalidIndexTypeError,
+    ResourceAlreadyExistsError,
+    ResourceNotFoundError,
+    ValidationError,
+)
 
 # Setup structured logging
 logging.basicConfig(
@@ -28,7 +41,18 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
     logger.info("Starting Vector Database API")
     logger.info(f"Environment: {settings.environment}")
     logger.info(f"Debug mode: {settings.debug}")
+
+    # Initialize database
+    from .storage.database import initialize_database
+
+    db = initialize_database(settings.database_path)
+    await db.initialize()
+    logger.info("Database initialized successfully")
+
     yield
+
+    # Cleanup
+    await db.close()
     logger.info("Shutting down Vector Database API")
 
 
@@ -49,6 +73,15 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Register exception handlers
+app.add_exception_handler(ResourceNotFoundError, handle_resource_not_found)  # type: ignore[arg-type]
+app.add_exception_handler(ResourceAlreadyExistsError, handle_resource_already_exists)  # type: ignore[arg-type]
+app.add_exception_handler(ValidationError, handle_validation_error)  # type: ignore[arg-type]
+app.add_exception_handler(InvalidIndexTypeError, handle_invalid_index_type)  # type: ignore[arg-type]
+
+# Include API routers
+app.include_router(libraries.router, prefix="/api/v1")
 
 
 @app.get("/health")

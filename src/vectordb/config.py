@@ -10,7 +10,7 @@ from typing import List
 class Settings:
     """Application settings"""
 
-    def __init__(self):
+    def __init__(self) -> None:
         # Environment
         self.environment: str = os.getenv("ENVIRONMENT", "development")
         self.debug: bool = os.getenv("DEBUG", "true").lower() == "true"
