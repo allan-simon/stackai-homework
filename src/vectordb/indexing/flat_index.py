@@ -20,9 +20,15 @@ class FlatIndex(VectorIndex):
     search by computing similarity with every vector. It's simple, reliable,
     and works well for datasets up to ~10K vectors.
 
+    Uses a list-based storage during insertion to avoid quadratic memory usage
+    from repeated array allocations. Vectors are compiled into a numpy array
+    only when needed for search operations, with caching for efficiency.
+
     Attributes:
         _dimension: Vector dimensionality
-        _vectors: Numpy array of shape (n_vectors, dimension)
+        _vectors_list: List of normalized vectors (converted to array on demand)
+        _vectors_cache: Cached numpy array for search operations
+        _cache_valid: Whether the cached array is up to date
         _chunk_ids: List mapping vector indices to chunk IDs
         _id_to_idx: Dictionary mapping chunk IDs to vector indices
     """
@@ -40,10 +46,13 @@ class FlatIndex(VectorIndex):
             raise ValueError(f"Dimension must be positive, got {dimension}")
 
         self._dimension = dimension
-        # Start with empty arrays, will grow as needed
-        self._vectors: np.ndarray = np.empty((0, dimension), dtype=np.float32)
+        # Use list for dynamic growth, convert to array only when needed for search
+        self._vectors_list: list[np.ndarray] = []
         self._chunk_ids: list[ChunkId] = []
         self._id_to_idx: dict[ChunkId, int] = {}
+        # Cache for the compiled numpy array
+        self._vectors_cache: np.ndarray | None = None
+        self._cache_valid = False
 
     def insert(self, chunk_id: ChunkId, vector: list[float]) -> None:
         """Insert a vector into the index.
@@ -69,11 +78,13 @@ class FlatIndex(VectorIndex):
         if norm > 0:
             vec_array = vec_array / norm
 
-        # Add to index
+        # Add to index (just append to list, no memory-intensive vstack)
         idx = len(self._chunk_ids)
-        self._vectors = np.vstack([self._vectors, vec_array])
+        self._vectors_list.append(vec_array)
         self._chunk_ids.append(chunk_id)
         self._id_to_idx[chunk_id] = idx
+        # Invalidate cache since we added a new vector
+        self._cache_valid = False
 
     def search(self, query: list[float], k: int, **kwargs: Any) -> list[tuple[ChunkId, float]]:
         """Search for k nearest neighbors using cosine similarity.
@@ -98,6 +109,11 @@ class FlatIndex(VectorIndex):
         if self.size() == 0:
             return []
 
+        # Build numpy array from list if cache is invalid
+        if not self._cache_valid or self._vectors_cache is None:
+            self._vectors_cache = np.vstack(self._vectors_list)
+            self._cache_valid = True
+
         # Normalize query vector
         query_array = np.array(query, dtype=np.float32)
         query_norm = np.linalg.norm(query_array)
@@ -105,7 +121,7 @@ class FlatIndex(VectorIndex):
             query_array = query_array / query_norm
 
         # Compute cosine similarities (dot product since vectors are normalized)
-        similarities = np.dot(self._vectors, query_array)
+        similarities = np.dot(self._vectors_cache, query_array)
 
         # Get top k indices
         k_clamped = min(k, len(similarities))
@@ -129,14 +145,17 @@ class FlatIndex(VectorIndex):
         # Get the index to delete
         idx_to_delete = self._id_to_idx[chunk_id]
 
-        # Remove from vectors array
-        self._vectors = np.delete(self._vectors, idx_to_delete, axis=0)
+        # Remove from vectors list
+        del self._vectors_list[idx_to_delete]
 
         # Remove from chunk_ids list
         del self._chunk_ids[idx_to_delete]
 
         # Rebuild id_to_idx mapping (indices shift after deletion)
         self._id_to_idx = {cid: i for i, cid in enumerate(self._chunk_ids)}
+
+        # Invalidate cache since we removed a vector
+        self._cache_valid = False
 
         return True
 
@@ -148,7 +167,9 @@ class FlatIndex(VectorIndex):
         """
         return {
             "dimension": self._dimension,
-            "vectors": self._vectors.tolist(),  # Convert numpy array to list
+            "vectors": [
+                vec.tolist() for vec in self._vectors_list
+            ],  # Convert each numpy array to list
             "chunk_ids": [str(cid) for cid in self._chunk_ids],  # NewType to str
         }
 
@@ -173,9 +194,12 @@ class FlatIndex(VectorIndex):
             # Create index and restore state
             index = cls(dimension)
             if vectors_list:
-                index._vectors = np.array(vectors_list, dtype=np.float32)
+                # Convert each vector list back to numpy array
+                index._vectors_list = [np.array(vec, dtype=np.float32) for vec in vectors_list]
                 index._chunk_ids = [ChunkId(cid) for cid in chunk_ids_str]
                 index._id_to_idx = {cid: i for i, cid in enumerate(index._chunk_ids)}
+                # Cache is invalid until first search
+                index._cache_valid = False
 
             return index
 
