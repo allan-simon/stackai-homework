@@ -22,7 +22,7 @@ single_nat_gateway = true
 flow_log_retention_days = 14 # 2 weeks retention for staging
 
 # EKS Configuration
-eks_cluster_version    = "1.31"
+eks_cluster_version    = "1.34"
 eks_log_retention_days = 14
 
 # EKS Access Configuration
