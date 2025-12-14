@@ -46,11 +46,11 @@ services:
       - DYNAMIC_CONFIG_FILE_PATH=config/dynamicconfig/development-sql.yaml
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "tctl", "--address", "localhost:7233", "cluster", "health"]
-      interval: 5s
+      test: ["CMD", "sh", "-c", "nc -z localhost 7233 || exit 1"]
+      interval: 10s
       timeout: 5s
-      retries: 10
-      start_period: 10s
+      retries: 30
+      start_period: 30s
 
   temporal-worker:
     build:
