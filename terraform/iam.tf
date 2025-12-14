@@ -130,7 +130,7 @@ resource "aws_iam_role_policy_attachment" "eks_node_cloudwatch" {
 data "tls_certificate" "eks_oidc" {
   # This will be populated after EKS cluster is created
   # We use a conditional to avoid errors during initial plan
-  url   = aws_eks_cluster.main.identity[0].oidc[0].issuer
+  url = aws_eks_cluster.main.identity[0].oidc[0].issuer
 }
 
 resource "aws_iam_openid_connect_provider" "eks_oidc" {

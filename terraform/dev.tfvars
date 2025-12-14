@@ -1,12 +1,12 @@
 # Development Environment Configuration
 
 # AWS Configuration
-aws_region = "eu-west-1"
-environment = "dev"
+aws_region   = "eu-west-1"
+environment  = "dev"
 project_name = "vectordb"
 
 # VPC Configuration
-vpc_cidr = "10.0.0.0/16"
+vpc_cidr           = "10.0.0.0/16"
 availability_zones = ["eu-west-1a", "eu-west-1b", "eu-west-1c"]
 
 # Subnet Configuration
@@ -16,29 +16,29 @@ private_subnet_cidrs = ["10.0.11.0/24", "10.0.12.0/24", "10.0.13.0/24"]
 # NAT Gateway Configuration
 # Single NAT for dev to optimize costs
 enable_nat_gateway = true
-single_nat_gateway = true  # COST OPTIMIZATION: Single NAT for dev
+single_nat_gateway = true # COST OPTIMIZATION: Single NAT for dev
 
 # Monitoring
-flow_log_retention_days = 7  # 7 days retention for dev
+flow_log_retention_days = 7 # 7 days retention for dev
 
 # EKS Configuration
-eks_cluster_version     = "1.31"
-eks_log_retention_days  = 7
+eks_cluster_version    = "1.31"
+eks_log_retention_days = 7
 
 # EKS Access Configuration
 eks_public_access_enabled = true
-eks_public_access_cidrs   = ["0.0.0.0/0"]  # Restrict in production
+eks_public_access_cidrs   = ["0.0.0.0/0"] # Restrict in production
 eks_api_access_cidrs      = ["0.0.0.0/0"]
 
 # EKS Cluster Logging
-eks_cluster_log_types = ["api", "audit", "authenticator"]  # Limited for dev
+eks_cluster_log_types = ["api", "audit", "authenticator"] # Limited for dev
 
 # EKS Addons
 # EBS CSI Driver: Enables persistent EBS volumes for Kubernetes pods
 # Required for: StatefulSets with persistent storage, SQLite data persistence
 # Note: A depends_on block in eks.tf ensures proper ordering (nodes ready before addon)
 # Previously caused 20+ minute timeouts due to race condition, now installs in ~45s
-enable_ebs_csi_driver = true
+enable_ebs_csi_driver  = true
 enable_nodeport_access = false
 
 # AWS Load Balancer Controller IAM role is automatically created when EKS is enabled
@@ -62,11 +62,11 @@ eks_node_groups = {
     min_size       = 1
     max_size       = 4
     labels = {
-      role = "general"
+      role      = "general"
       lifecycle = "spot"
     }
     tags = {
-      NodeGroup = "general"
+      NodeGroup    = "general"
       CapacityType = "SPOT"
     }
   }

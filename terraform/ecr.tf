@@ -30,9 +30,9 @@ resource "aws_ecr_lifecycle_policy" "vectordb" {
         rulePriority = 1
         description  = "Keep last 30 images"
         selection = {
-          tagStatus     = "any"
-          countType     = "imageCountMoreThan"
-          countNumber   = 30
+          tagStatus   = "any"
+          countType   = "imageCountMoreThan"
+          countNumber = 30
         }
         action = {
           type = "expire"
@@ -92,8 +92,8 @@ resource "aws_iam_user_policy" "github_actions_ecr" {
 
 # IAM policy for GitHub Actions to deploy to EKS
 resource "aws_iam_user_policy" "github_actions_eks" {
-  name  = "${var.project_name}-github-actions-eks-${var.environment}"
-  user  = aws_iam_user.github_actions.name
+  name = "${var.project_name}-github-actions-eks-${var.environment}"
+  user = aws_iam_user.github_actions.name
 
   policy = jsonencode({
     Version = "2012-10-17"
