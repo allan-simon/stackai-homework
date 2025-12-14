@@ -50,7 +50,16 @@ resource "aws_iam_policy" "aws_load_balancer_controller" {
       {
         Effect = "Allow"
         Action = [
-          "ec2:CreateSecurityGroup",
+          "ec2:CreateSecurityGroup"
+        ]
+        Resource = [
+          "arn:${data.aws_partition.current.partition}:ec2:*:*:vpc/*",
+          "arn:${data.aws_partition.current.partition}:ec2:*:*:security-group/*"
+        ]
+      },
+      {
+        Effect = "Allow"
+        Action = [
           "ec2:CreateTags"
         ]
         Resource = "arn:${data.aws_partition.current.partition}:ec2:*:*:security-group/*"
@@ -117,7 +126,22 @@ resource "aws_iam_policy" "aws_load_balancer_controller" {
       {
         Effect = "Allow"
         Action = [
-          "elasticloadbalancing:AddTags",
+          "elasticloadbalancing:AddTags"
+        ]
+        Resource = [
+          "arn:${data.aws_partition.current.partition}:elasticloadbalancing:*:*:targetgroup/*/*",
+          "arn:${data.aws_partition.current.partition}:elasticloadbalancing:*:*:loadbalancer/net/*/*",
+          "arn:${data.aws_partition.current.partition}:elasticloadbalancing:*:*:loadbalancer/app/*/*"
+        ]
+        Condition = {
+          Null = {
+            "aws:RequestTag/elbv2.k8s.aws/cluster" = "false"
+          }
+        }
+      },
+      {
+        Effect = "Allow"
+        Action = [
           "elasticloadbalancing:RemoveTags"
         ]
         Resource = [
@@ -127,7 +151,6 @@ resource "aws_iam_policy" "aws_load_balancer_controller" {
         ]
         Condition = {
           Null = {
-            "aws:RequestTag/elbv2.k8s.aws/cluster"  = "true"
             "aws:ResourceTag/elbv2.k8s.aws/cluster" = "false"
           }
         }
