@@ -48,8 +48,8 @@ terraform output -raw github_actions_access_key_id
 # Get Secret Access Key
 terraform output -raw github_actions_secret_access_key
 
-# Get ECR repository URL
-terraform output -raw ecr_repository_url
+# Get ECR repository name
+terraform output -raw ecr_repository_name
 
 # Get EKS cluster name (if enabled)
 terraform output -raw eks_cluster_id
@@ -78,7 +78,7 @@ Add these secrets for **each environment** (staging and production):
 | `AWS_ACCESS_KEY_ID_STAGING` | Access key ID | `terraform output -raw github_actions_access_key_id` (in staging workspace) |
 | `AWS_SECRET_ACCESS_KEY_STAGING` | Secret access key | `terraform output -raw github_actions_secret_access_key` (in staging workspace) |
 | `AWS_REGION_STAGING` | `eu-west-1` | From your tfvars file |
-| `ECR_REPOSITORY_STAGING` | ECR repo URL | `terraform output -raw ecr_repository_url` (in staging workspace) |
+| `ECR_REPOSITORY_STAGING` | ECR repo name | `terraform output -raw ecr_repository_name` (in staging workspace) |
 | `EKS_CLUSTER_NAME_STAGING` | EKS cluster name | `terraform output -raw eks_cluster_id` (in staging workspace) |
 
 #### Production Environment Secrets
@@ -88,7 +88,7 @@ Add these secrets for **each environment** (staging and production):
 | `AWS_ACCESS_KEY_ID_PRODUCTION` | Access key ID | `terraform output -raw github_actions_access_key_id` (in production workspace) |
 | `AWS_SECRET_ACCESS_KEY_PRODUCTION` | Secret access key | `terraform output -raw github_actions_secret_access_key` (in production workspace) |
 | `AWS_REGION_PRODUCTION` | `eu-west-1` | From your tfvars file |
-| `ECR_REPOSITORY_PRODUCTION` | ECR repo URL | `terraform output -raw ecr_repository_url` (in production workspace) |
+| `ECR_REPOSITORY_PRODUCTION` | ECR repo name | `terraform output -raw ecr_repository_name` (in production workspace) |
 | `EKS_CLUSTER_NAME_PRODUCTION` | EKS cluster name | `terraform output -raw eks_cluster_id` (in production workspace) |
 
 #### Optional Secrets
@@ -116,7 +116,7 @@ Wait for completion (ECR and IAM user will be created).
 # Stay in staging workspace
 terraform output -raw github_actions_access_key_id > /tmp/staging_access_key.txt
 terraform output -raw github_actions_secret_access_key > /tmp/staging_secret_key.txt
-terraform output -raw ecr_repository_url > /tmp/staging_ecr.txt
+terraform output -raw ecr_repository_name > /tmp/staging_ecr.txt
 terraform output -raw eks_cluster_id > /tmp/staging_eks.txt
 ```
 
@@ -139,7 +139,7 @@ terraform apply -var-file="production.tfvars"
 # Get credentials
 terraform output -raw github_actions_access_key_id > /tmp/production_access_key.txt
 terraform output -raw github_actions_secret_access_key > /tmp/production_secret_key.txt
-terraform output -raw ecr_repository_url > /tmp/production_ecr.txt
+terraform output -raw ecr_repository_name > /tmp/production_ecr.txt
 terraform output -raw eks_cluster_id > /tmp/production_eks.txt
 ```
 
@@ -364,7 +364,7 @@ terraform workspace select staging
 terraform apply -var-file="staging.tfvars"
 terraform output -raw github_actions_access_key_id        # Add to GitHub
 terraform output -raw github_actions_secret_access_key    # Add to GitHub
-terraform output -raw ecr_repository_url                  # Add to GitHub
+terraform output -raw ecr_repository_name                 # Add to GitHub
 terraform output -raw eks_cluster_id                      # Add to GitHub
 
 # Repeat for production workspace
