@@ -19,7 +19,7 @@ from .api.exception_handlers import (
     handle_validation_error,
 )
 from .api.raft_endpoints import router as raft_router
-from .api.v1 import chunks, documents, libraries
+from .api.v1 import chunks, documents, libraries, rag
 from .config import settings
 from .domain.exceptions import (
     InvalidIndexTypeError,
@@ -122,6 +122,22 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
     else:
         logger.info("Raft not configured (RAFT_NODE_ID not set), running in single-node mode")
 
+    # Initialize Temporal client
+    from temporalio.client import Client
+
+    temporal_host = os.getenv("TEMPORAL_HOST", "localhost:7233")
+    logger.info(f"Connecting to Temporal server at {temporal_host}")
+
+    try:
+        temporal_client = await Client.connect(temporal_host)
+        app.state.temporal_client = temporal_client
+        logger.info("Temporal client initialized successfully")
+    except Exception as e:
+        logger.error(f"Failed to connect to Temporal server: {e}", exc_info=True)
+        logger.warning("RAG endpoint will not be available without Temporal connection")
+        # Set to None so dependency injection can handle the error
+        app.state.temporal_client = None
+
     yield
 
     # Cleanup Raft on shutdown
@@ -163,6 +179,7 @@ app.add_exception_handler(InvalidIndexTypeError, handle_invalid_index_type)  # t
 app.include_router(libraries.router, prefix="/api/v1")
 app.include_router(documents.router, prefix="/api/v1")
 app.include_router(chunks.router, prefix="/api/v1")
+app.include_router(rag.router, prefix="/api/v1")
 app.include_router(raft_router)  # Raft RPC endpoints
 
 
