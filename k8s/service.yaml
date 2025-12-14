@@ -2,6 +2,10 @@ apiVersion: v1
 kind: Service
 metadata:
   name: vectordb
+  annotations:
+    # Skip AWS Load Balancer Controller webhook for ClusterIP services
+    # This service doesn't need ALB mutation
+    service.beta.kubernetes.io/aws-load-balancer-type: "none"
   labels:
     app: vectordb
     component: api

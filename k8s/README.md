@@ -462,6 +462,32 @@ kubectl get pods -l app=vectordb,component=api --show-labels
 kubectl run -it --rm debug --image=busybox --restart=Never -- wget -O- http://vectordb/health
 ```
 
+### AWS Load Balancer Controller Webhook Timeout
+
+If you see this error during CD deployments:
+
+```
+Error from server (InternalError): error when creating "k8s/service.yaml":
+Internal error occurred: failed calling webhook "mservice.elbv2.k8s.aws":
+failed to call webhook: Post "https://aws-load-balancer-webhook-service.kube-system.svc:443/mutate-v1-service?timeout=10s":
+context deadline exceeded
+```
+
+**Root Cause**: The AWS Load Balancer Controller webhook intercepts all Service CREATE operations and had `failurePolicy: Fail`, causing deployments to fail when the webhook timed out.
+
+**Fix Applied**:
+1. Updated `terraform/helm.tf` to set `webhookConfig.failurePolicy: Ignore`
+2. Added annotation to `service.yaml`: `service.beta.kubernetes.io/aws-load-balancer-type: "none"`
+
+**To apply**: Run `terraform apply` after pulling the latest changes.
+
+**Verification**:
+```bash
+kubectl get mutatingwebhookconfiguration aws-load-balancer-webhook \
+  -o jsonpath='{.webhooks[?(@.name=="mservice.elbv2.k8s.aws")].failurePolicy}'
+# Should output: Ignore
+```
+
 ## Cleanup
 
 To remove all resources:
