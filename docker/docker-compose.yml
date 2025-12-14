@@ -45,12 +45,6 @@ services:
       - DB_FILENAME=/tmp/temporal.db
       - DYNAMIC_CONFIG_FILE_PATH=config/dynamicconfig/development-sql.yaml
     restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "wget", "--spider", "--quiet", "http://localhost:8233"]
-      interval: 10s
-      timeout: 5s
-      retries: 30
-      start_period: 30s
 
   temporal-worker:
     build:
@@ -70,8 +64,7 @@ services:
     volumes:
       - vectordb-data:/app/data
     depends_on:
-      temporal:
-        condition: service_healthy
+      - temporal
     restart: unless-stopped
 
 volumes:
