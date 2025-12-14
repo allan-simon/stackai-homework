@@ -130,16 +130,14 @@ resource "aws_iam_role_policy_attachment" "eks_node_cloudwatch" {
 data "tls_certificate" "eks_oidc" {
   # This will be populated after EKS cluster is created
   # We use a conditional to avoid errors during initial plan
-  count = var.enable_eks ? 1 : 0
-  url   = aws_eks_cluster.main[0].identity[0].oidc[0].issuer
+  url   = aws_eks_cluster.main.identity[0].oidc[0].issuer
 }
 
 resource "aws_iam_openid_connect_provider" "eks_oidc" {
-  count = var.enable_eks ? 1 : 0
 
   client_id_list  = ["sts.amazonaws.com"]
-  thumbprint_list = [data.tls_certificate.eks_oidc[0].certificates[0].sha1_fingerprint]
-  url             = aws_eks_cluster.main[0].identity[0].oidc[0].issuer
+  thumbprint_list = [data.tls_certificate.eks_oidc.certificates[0].sha1_fingerprint]
+  url             = aws_eks_cluster.main.identity[0].oidc[0].issuer
 
   tags = {
     Name        = "${var.project_name}-${var.environment}-eks-oidc"

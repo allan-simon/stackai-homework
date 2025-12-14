@@ -22,7 +22,6 @@ single_nat_gateway = true
 flow_log_retention_days = 14  # 2 weeks retention for staging
 
 # EKS Configuration
-enable_eks              = true
 eks_cluster_version     = "1.31"
 eks_log_retention_days  = 14
 
@@ -37,6 +36,8 @@ eks_cluster_log_types = ["api", "audit", "authenticator", "controllerManager"]
 # EKS Addons
 enable_ebs_csi_driver = true
 enable_nodeport_access = false
+
+# AWS Load Balancer Controller IAM role is automatically created when EKS is enabled
 
 # EKS Node Groups
 # Staging: 2 t3.medium nodes with SPOT for cost optimization

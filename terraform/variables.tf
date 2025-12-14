@@ -59,12 +59,6 @@ variable "flow_log_retention_days" {
 }
 
 # EKS Configuration
-variable "enable_eks" {
-  description = "Enable EKS cluster creation"
-  type        = bool
-  default     = false
-}
-
 variable "eks_cluster_version" {
   description = "Kubernetes version for EKS cluster"
   type        = string

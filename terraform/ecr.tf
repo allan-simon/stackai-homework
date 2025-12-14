@@ -92,7 +92,6 @@ resource "aws_iam_user_policy" "github_actions_ecr" {
 
 # IAM policy for GitHub Actions to deploy to EKS
 resource "aws_iam_user_policy" "github_actions_eks" {
-  count = var.enable_eks ? 1 : 0
   name  = "${var.project_name}-github-actions-eks-${var.environment}"
   user  = aws_iam_user.github_actions.name
 
@@ -105,7 +104,7 @@ resource "aws_iam_user_policy" "github_actions_eks" {
           "eks:DescribeCluster",
           "eks:ListClusters"
         ]
-        Resource = var.enable_eks ? aws_eks_cluster.main[0].arn : "*"
+        Resource = aws_eks_cluster.main.arn
       }
     ]
   })
