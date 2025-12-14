@@ -86,11 +86,6 @@ async def test_indexes_created(temp_db: Database):
         )
         assert await cursor.fetchone() is not None
 
-        cursor = await conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='index' AND name='idx_chunks_library_id'"
-        )
-        assert await cursor.fetchone() is not None
-
 
 async def test_database_reset(temp_db: Database):
     """Test that database can be reset."""

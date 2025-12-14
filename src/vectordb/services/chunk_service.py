@@ -1,0 +1,168 @@
+"""Chunk service for business logic operations."""
+
+import logging
+
+from ..domain.exceptions import ResourceNotFoundError, ValidationError
+from ..domain.models.chunk import Chunk
+from ..domain.schemas.chunk import ChunkCreate, ChunkResponse, ChunkUpdate
+from ..domain.types import DocumentId
+from ..repositories.chunk import ChunkRepository
+from ..repositories.document import DocumentRepository
+from ..repositories.library import LibraryRepository
+
+logger = logging.getLogger(__name__)
+
+
+class ChunkService:
+    """Service for chunk business logic.
+
+    Handles validation, business rules, and orchestration of chunk operations.
+    """
+
+    def __init__(
+        self,
+        chunk_repository: ChunkRepository,
+        document_repository: DocumentRepository,
+        library_repository: LibraryRepository,
+    ):
+        """Initialize the chunk service.
+
+        Args:
+            chunk_repository: Chunk repository for data access
+            document_repository: Document repository for validation and updates
+            library_repository: Library repository for validation
+        """
+        self.chunk_repo = chunk_repository
+        self.document_repo = document_repository
+        self.library_repo = library_repository
+
+    async def create_chunk(self, document_id: str, create_data: ChunkCreate) -> ChunkResponse:
+        """Create a new chunk with validation.
+
+        Args:
+            document_id: Document ID from URL path
+            create_data: Chunk creation data
+
+        Returns:
+            Created chunk response
+
+        Raises:
+            ResourceNotFoundError: If document does not exist
+            ValidationError: If validation fails
+        """
+        # Validate document exists
+        document = await self.document_repo.get_by_id(document_id)
+        if document is None:
+            raise ResourceNotFoundError("Document", document_id)
+
+        # Get library to validate vector dimension
+        library = await self.library_repo.get_by_id(document.library_id)
+        if library is None:
+            raise ResourceNotFoundError("Library", document.library_id)
+
+        # Validate vector dimension matches library configuration
+        if len(create_data.vector) != library.vector_dimension:
+            raise ValidationError(
+                f"Vector dimension {len(create_data.vector)} does not match library dimension {library.vector_dimension}",
+                field="vector",
+            )
+
+        # Validate content
+        if not create_data.content.strip():
+            raise ValidationError("Chunk content cannot be empty", field="content")
+
+        # Create domain model
+        chunk = Chunk.create(
+            document_id=DocumentId(document_id),
+            content=create_data.content,
+            vector=create_data.vector,
+            metadata=create_data.metadata,
+        )
+
+        # Persist to database
+        created = await self.chunk_repo.create(chunk)
+
+        # Add chunk_id to document's chunk list
+        await self.document_repo.add_chunk_id(DocumentId(document_id), created.chunk_id)
+
+        logger.info(f"Created chunk: {created.chunk_id} for document {created.document_id}")
+
+        return self._to_response(created)
+
+    async def get_chunk(self, chunk_id: str) -> ChunkResponse:
+        chunk = await self.chunk_repo.get_by_id(chunk_id)
+        if chunk is None:
+            raise ResourceNotFoundError("Chunk", chunk_id)
+
+        return self._to_response(chunk)
+
+    async def list_chunks_by_document(self, document_id: str) -> list[ChunkResponse]:
+        document = await self.document_repo.get_by_id(document_id)
+        if document is None:
+            raise ResourceNotFoundError("Document", document_id)
+
+        chunks = await self.chunk_repo.list_by_document(DocumentId(document_id))
+        return [self._to_response(chunk) for chunk in chunks]
+
+    async def update_chunk(self, chunk_id: str, update_data: ChunkUpdate) -> ChunkResponse:
+        chunk = await self.chunk_repo.get_by_id(chunk_id)
+        if chunk is None:
+            raise ResourceNotFoundError("Chunk", chunk_id)
+
+        # Apply updates with validation
+        if update_data.content is not None:
+            if not update_data.content.strip():
+                raise ValidationError("Chunk content cannot be empty", field="content")
+            chunk.content = update_data.content
+
+        if update_data.vector is not None:
+            # Validate vector dimension matches library configuration
+            # Fetch library through document (chunks don't have direct library_id)
+            document = await self.document_repo.get_by_id(chunk.document_id)
+            if document is None:
+                raise ResourceNotFoundError("Document", chunk.document_id)
+
+            library = await self.library_repo.get_by_id(document.library_id)
+            if library is None:
+                raise ResourceNotFoundError("Library", document.library_id)
+
+            if len(update_data.vector) != library.vector_dimension:
+                raise ValidationError(
+                    f"Vector dimension {len(update_data.vector)} does not match library dimension {library.vector_dimension}",
+                    field="vector",
+                )
+            chunk.vector = update_data.vector
+
+        if update_data.metadata is not None:
+            chunk.metadata = update_data.metadata
+
+        # Persist changes
+        updated = await self.chunk_repo.update(chunk)
+        logger.info(f"Updated chunk: {updated.chunk_id}")
+
+        return self._to_response(updated)
+
+    async def delete_chunk(self, chunk_id: str) -> None:
+        chunk = await self.chunk_repo.get_by_id(chunk_id)
+        if chunk is None:
+            raise ResourceNotFoundError("Chunk", chunk_id)
+
+        # Remove chunk_id from document's chunk list
+        await self.document_repo.remove_chunk_id(chunk.document_id, chunk.chunk_id)
+
+        # Delete the chunk
+        deleted = await self.chunk_repo.delete(chunk_id)
+        if not deleted:
+            raise ResourceNotFoundError("Chunk", chunk_id)
+
+        logger.info(f"Deleted chunk: {chunk_id}")
+
+    def _to_response(self, chunk: Chunk) -> ChunkResponse:
+        return ChunkResponse(
+            chunk_id=chunk.chunk_id,
+            document_id=chunk.document_id,
+            content=chunk.content,
+            vector=chunk.vector,
+            metadata=chunk.metadata,
+            created_at=chunk.created_at,
+        )

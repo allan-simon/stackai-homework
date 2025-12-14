@@ -16,7 +16,7 @@ from .api.exception_handlers import (
     handle_resource_not_found,
     handle_validation_error,
 )
-from .api.v1 import libraries
+from .api.v1 import chunks, documents, libraries
 from .config import settings
 from .domain.exceptions import (
     InvalidIndexTypeError,
@@ -82,6 +82,8 @@ app.add_exception_handler(InvalidIndexTypeError, handle_invalid_index_type)  # t
 
 # Include API routers
 app.include_router(libraries.router, prefix="/api/v1")
+app.include_router(documents.router, prefix="/api/v1")
+app.include_router(chunks.router, prefix="/api/v1")
 
 
 @app.get("/health")

@@ -26,17 +26,12 @@ class ChunkCreate(ChunkBase):
     """Schema for creating a new chunk.
 
     Used to validate incoming POST requests to create a chunk.
-    Must specify both the document and library the chunk belongs to.
+    The library ID and document ID are taken from the URL path parameters.
     """
-
-    document_id: str = Field(..., description="Document ID this chunk belongs to (UUIDv7 format)")
-    library_id: str = Field(..., description="Library ID this chunk belongs to (UUIDv7 format)")
 
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
-                "document_id": "019383e5-b8c3-7000-8000-abcdef123456",
-                "library_id": "019383e4-a7f2-7000-8000-123456789abc",
                 "content": "FastAPI is a modern, fast (high-performance) web framework",
                 "vector": [0.1, 0.2, 0.3],  # Simplified for example
                 "metadata": {
@@ -52,6 +47,37 @@ class ChunkCreate(ChunkBase):
     )
 
 
+class ChunkUpdate(BaseModel):
+    """Schema for updating an existing chunk.
+
+    All fields are optional to support partial updates.
+    Note: document_id and library_id cannot be changed after creation.
+    """
+
+    content: str | None = Field(None, min_length=1, description="Text content of the chunk")
+    vector: list[float] | None = Field(
+        None, min_length=1, description="Embedding vector for the chunk"
+    )
+    metadata: dict[str, Any] | None = Field(None, description="Additional metadata")
+
+    @field_validator("vector")
+    @classmethod
+    def validate_vector_values(cls, v: list[float] | None) -> list[float] | None:
+        """Validate that all vector elements are numeric."""
+        if v is not None and not all(isinstance(x, (int, float)) for x in v):
+            raise ValueError("Vector must contain only numeric values")
+        return v
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "content": "Updated chunk content",
+                "metadata": {"updated": True, "version": 2},
+            }
+        }
+    )
+
+
 class ChunkResponse(ChunkBase):
     """Schema for chunk responses.
 
@@ -61,7 +87,6 @@ class ChunkResponse(ChunkBase):
 
     chunk_id: str = Field(..., description="Unique chunk identifier (UUIDv7 format)")
     document_id: str = Field(..., description="Document ID this chunk belongs to (UUIDv7 format)")
-    library_id: str = Field(..., description="Library ID this chunk belongs to (UUIDv7 format)")
     created_at: datetime = Field(..., description="Chunk creation timestamp (UTC)")
 
     model_config = ConfigDict(
@@ -70,7 +95,6 @@ class ChunkResponse(ChunkBase):
             "example": {
                 "chunk_id": "019383e6-c9d4-7000-8000-111111111111",
                 "document_id": "019383e5-b8c3-7000-8000-abcdef123456",
-                "library_id": "019383e4-a7f2-7000-8000-123456789abc",
                 "content": "FastAPI is a modern, fast (high-performance) web framework",
                 "vector": [0.1, 0.2, 0.3],  # Simplified for example
                 "metadata": {
@@ -101,7 +125,6 @@ class ChunkWithScore(ChunkResponse):
             "example": {
                 "chunk_id": "019383e6-c9d4-7000-8000-111111111111",
                 "document_id": "019383e5-b8c3-7000-8000-abcdef123456",
-                "library_id": "019383e4-a7f2-7000-8000-123456789abc",
                 "content": "FastAPI is a modern, fast (high-performance) web framework",
                 "vector": [0.1, 0.2, 0.3],
                 "metadata": {

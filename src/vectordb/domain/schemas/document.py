@@ -18,15 +18,12 @@ class DocumentCreate(DocumentBase):
     """Schema for creating a new document.
 
     Used to validate incoming POST requests to create a document.
-    Must specify which library the document belongs to.
+    The library ID is taken from the URL path parameter.
     """
-
-    library_id: str = Field(..., description="Library ID this document belongs to (UUIDv7 format)")
 
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
-                "library_id": "019383e4-a7f2-7000-8000-123456789abc",
                 "title": "Getting Started with FastAPI",
                 "content": "FastAPI is a modern, fast (high-performance) web framework...",
                 "metadata": {

@@ -41,13 +41,11 @@ CREATE TABLE IF NOT EXISTS documents (
 CREATE TABLE IF NOT EXISTS chunks (
     chunk_id TEXT PRIMARY KEY,
     document_id TEXT NOT NULL,
-    library_id TEXT NOT NULL,
     content TEXT NOT NULL,
     vector BLOB NOT NULL,    -- Packed float array
     metadata TEXT NOT NULL,  -- JSON
     created_at TEXT NOT NULL,
-    FOREIGN KEY (document_id) REFERENCES documents(document_id) ON DELETE CASCADE,
-    FOREIGN KEY (library_id) REFERENCES libraries(library_id) ON DELETE CASCADE
+    FOREIGN KEY (document_id) REFERENCES documents(document_id) ON DELETE CASCADE
 );
 
 -- Index snapshots table for persistence
@@ -63,7 +61,6 @@ CREATE TABLE IF NOT EXISTS index_snapshots (
 -- Indexes for better query performance
 CREATE INDEX IF NOT EXISTS idx_documents_library_id ON documents(library_id);
 CREATE INDEX IF NOT EXISTS idx_chunks_document_id ON chunks(document_id);
-CREATE INDEX IF NOT EXISTS idx_chunks_library_id ON chunks(library_id);
 """
 
 
