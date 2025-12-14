@@ -33,9 +33,15 @@ class Settings:
         self.log_level: str = os.getenv("LOG_LEVEL", "INFO")
 
         # Cohere API (for text-to-embedding conversion)
-        self.cohere_api_key: str = os.getenv(
-            "COHERE_API_KEY", "pa6sRhnVAedMVClPAwoCvC1MjHKEwjtcGSTjWRMd"
-        )
+        # Required for text search endpoint
+        # Set via environment variable (no default for security)
+        cohere_key = os.getenv("COHERE_API_KEY")
+        if not cohere_key:
+            raise ValueError(
+                "COHERE_API_KEY environment variable is required. "
+                "Set it in your environment or K8s secret."
+            )
+        self.cohere_api_key: str = cohere_key
 
 
 # Global settings instance
