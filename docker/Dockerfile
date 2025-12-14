@@ -23,4 +23,8 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')" || exit 1
 
 # Run application
-CMD ["uv", "run", "uvicorn", "src.vectordb.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Using monolith entry point (src.main:app) which combines all services
+# For microservice mode, override CMD in docker-compose or K8s to use:
+#   - VectorDB only: uvicorn src.vectordb.main:app
+#   - Ingestion only: uvicorn src.ingestion.main:app
+CMD ["uv", "run", "uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000"]
