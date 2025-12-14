@@ -5,11 +5,13 @@ FastAPI application entry point
 
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import AsyncGenerator
 
 import fastapi
 from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from .api.exception_handlers import (
@@ -165,6 +167,17 @@ app.include_router(documents.router, prefix="/api/v1")
 app.include_router(chunks.router, prefix="/api/v1")
 app.include_router(raft_router)  # Raft RPC endpoints
 
+# Mount static files (Frontend)
+# Get the project root directory (3 levels up from main.py: src/vectordb/main.py -> src/ -> /)
+project_root = Path(__file__).parent.parent.parent
+static_path = project_root / "static"
+
+if static_path.exists():
+    app.mount("/static", StaticFiles(directory=str(static_path), html=True), name="static")
+    logger.info(f"Static files mounted from {static_path}")
+else:
+    logger.warning(f"Static directory not found at {static_path}")
+
 
 @app.get("/health")
 async def health_check():
@@ -212,7 +225,17 @@ async def readiness_check(request: fastapi.Request):
 
 @app.get("/")
 async def root():
-    """Root endpoint"""
+    """Root endpoint - redirects to frontend or shows API info"""
+    from fastapi.responses import RedirectResponse
+
+    # If static files are mounted, redirect to the frontend
+    project_root = Path(__file__).parent.parent.parent
+    static_path = project_root / "static"
+
+    if static_path.exists():
+        return RedirectResponse(url="/static/index.html")
+
+    # Otherwise, show API info (backward compatibility)
     return {
         "message": "Vector Database API",
         "docs": "/docs",

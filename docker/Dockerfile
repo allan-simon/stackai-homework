@@ -5,9 +5,10 @@ RUN pip install uv
 
 WORKDIR /app
 
-# Copy dependency files and source code
+# Copy dependency files, source code, and static files
 COPY pyproject.toml ./
 COPY src/ ./src/
+COPY static/ ./static/
 
 # Install dependencies with UV (10-100x faster than pip)
 RUN uv sync --frozen --no-dev || uv sync --no-dev
