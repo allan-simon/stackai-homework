@@ -534,3 +534,293 @@ class TestRWLockEdgeCases:
         status = lock.get_status()
         assert status["readers"] == 0
         assert status["writers"] == 0
+
+
+class TestRWLockTimeout:
+    """Test timeout functionality for lock acquisition."""
+
+    def test_read_lock_timeout_while_writer_holds_lock(self):
+        """Test that read lock times out when writer holds lock."""
+        lock = RWLock()
+        writer_has_lock = threading.Event()
+        writer_can_release = threading.Event()
+        timeout_occurred = threading.Event()
+
+        def writer():
+            with lock.write_lock():
+                writer_has_lock.set()
+                writer_can_release.wait(timeout=10.0)
+
+        def reader():
+            writer_has_lock.wait(timeout=10.0)
+            try:
+                with lock.read_lock(timeout=0.1):
+                    pass  # Should not reach here
+            except TimeoutError:
+                timeout_occurred.set()
+
+        writer_thread = threading.Thread(target=writer)
+        reader_thread = threading.Thread(target=reader)
+
+        writer_thread.start()
+        reader_thread.start()
+
+        # Wait for timeout to occur
+        assert timeout_occurred.wait(timeout=2.0), "Read lock should have timed out"
+
+        # Release writer
+        writer_can_release.set()
+        writer_thread.join(timeout=10.0)
+        reader_thread.join(timeout=10.0)
+
+    def test_write_lock_timeout_while_reader_holds_lock(self):
+        """Test that write lock times out when readers hold lock."""
+        lock = RWLock()
+        readers_have_lock = threading.Barrier(3)
+        readers_can_release = threading.Event()
+        timeout_occurred = threading.Event()
+
+        def reader():
+            with lock.read_lock():
+                readers_have_lock.wait(timeout=10.0)
+                readers_can_release.wait(timeout=10.0)
+
+        def writer():
+            readers_have_lock.wait(timeout=10.0)
+            try:
+                with lock.write_lock(timeout=0.1):
+                    pass  # Should not reach here
+            except TimeoutError:
+                timeout_occurred.set()
+
+        reader_threads = [threading.Thread(target=reader) for _ in range(2)]
+        for t in reader_threads:
+            t.start()
+
+        writer_thread = threading.Thread(target=writer)
+        writer_thread.start()
+
+        # Wait for timeout to occur
+        assert timeout_occurred.wait(timeout=2.0), "Write lock should have timed out"
+
+        # Release readers
+        readers_can_release.set()
+        for t in reader_threads:
+            t.join(timeout=10.0)
+        writer_thread.join(timeout=10.0)
+
+    def test_write_lock_timeout_while_writer_holds_lock(self):
+        """Test that write lock times out when another writer holds lock."""
+        lock = RWLock()
+        first_writer_has_lock = threading.Event()
+        first_writer_can_release = threading.Event()
+        timeout_occurred = threading.Event()
+
+        def first_writer():
+            with lock.write_lock():
+                first_writer_has_lock.set()
+                first_writer_can_release.wait(timeout=10.0)
+
+        def second_writer():
+            first_writer_has_lock.wait(timeout=10.0)
+            try:
+                with lock.write_lock(timeout=0.1):
+                    pass  # Should not reach here
+            except TimeoutError:
+                timeout_occurred.set()
+
+        writer1_thread = threading.Thread(target=first_writer)
+        writer2_thread = threading.Thread(target=second_writer)
+
+        writer1_thread.start()
+        writer2_thread.start()
+
+        # Wait for timeout to occur
+        assert timeout_occurred.wait(timeout=2.0), "Second write lock should have timed out"
+
+        # Release first writer
+        first_writer_can_release.set()
+        writer1_thread.join(timeout=10.0)
+        writer2_thread.join(timeout=10.0)
+
+    def test_read_lock_acquires_before_timeout(self):
+        """Test that read lock succeeds if acquired before timeout."""
+        lock = RWLock()
+        writer_can_release = threading.Event()
+        reader_acquired = threading.Event()
+
+        def writer():
+            with lock.write_lock():
+                time.sleep(0.05)  # Hold briefly
+            writer_can_release.set()
+
+        def reader():
+            writer_can_release.wait(timeout=10.0)
+            # Writer released, should acquire immediately
+            with lock.read_lock(timeout=1.0):
+                reader_acquired.set()
+
+        writer_thread = threading.Thread(target=writer)
+        reader_thread = threading.Thread(target=reader)
+
+        writer_thread.start()
+        reader_thread.start()
+
+        writer_thread.join(timeout=10.0)
+        reader_thread.join(timeout=10.0)
+
+        assert reader_acquired.is_set(), "Reader should have acquired lock"
+
+    def test_write_lock_acquires_before_timeout(self):
+        """Test that write lock succeeds if acquired before timeout."""
+        lock = RWLock()
+        reader_can_release = threading.Event()
+        writer_acquired = threading.Event()
+
+        def reader():
+            with lock.read_lock():
+                time.sleep(0.05)  # Hold briefly
+            reader_can_release.set()
+
+        def writer():
+            reader_can_release.wait(timeout=10.0)
+            # Reader released, should acquire immediately
+            with lock.write_lock(timeout=1.0):
+                writer_acquired.set()
+
+        reader_thread = threading.Thread(target=reader)
+        writer_thread = threading.Thread(target=writer)
+
+        reader_thread.start()
+        writer_thread.start()
+
+        reader_thread.join(timeout=10.0)
+        writer_thread.join(timeout=10.0)
+
+        assert writer_acquired.is_set(), "Writer should have acquired lock"
+
+    def test_timeout_zero_fails_immediately(self):
+        """Test that timeout=0 fails immediately if lock is held."""
+        lock = RWLock()
+        writer_has_lock = threading.Event()
+        timeout_immediate = threading.Event()
+
+        def writer():
+            with lock.write_lock():
+                writer_has_lock.set()
+                time.sleep(0.5)
+
+        def reader():
+            writer_has_lock.wait(timeout=10.0)
+            try:
+                with lock.read_lock(timeout=0):
+                    pass
+            except TimeoutError:
+                timeout_immediate.set()
+
+        writer_thread = threading.Thread(target=writer)
+        reader_thread = threading.Thread(target=reader)
+
+        writer_thread.start()
+        reader_thread.start()
+
+        # Should timeout almost immediately
+        assert timeout_immediate.wait(
+            timeout=0.5
+        ), "Read lock with timeout=0 should fail immediately"
+
+        writer_thread.join(timeout=10.0)
+        reader_thread.join(timeout=10.0)
+
+    def test_timeout_does_not_leave_lock_inconsistent(self):
+        """Test that timeout doesn't leave lock in bad state."""
+        lock = RWLock()
+        writer_can_release = threading.Event()
+
+        def writer():
+            with lock.write_lock():
+                writer_can_release.wait(timeout=10.0)
+
+        def reader_that_times_out():
+            try:
+                with lock.read_lock(timeout=0.1):
+                    pass
+            except TimeoutError:
+                pass  # Expected
+
+        writer_thread = threading.Thread(target=writer)
+        writer_thread.start()
+
+        # Try to acquire with timeout (will fail)
+        reader_thread = threading.Thread(target=reader_that_times_out)
+        reader_thread.start()
+        reader_thread.join(timeout=10.0)
+
+        # Release writer
+        writer_can_release.set()
+        writer_thread.join(timeout=10.0)
+
+        # Now lock should be available
+        with lock.read_lock(timeout=1.0):
+            pass  # Should succeed
+
+        # Verify lock state is clean
+        status = lock.get_status()
+        assert status["readers"] == 0
+        assert status["writers"] == 0
+        assert status["waiting_writers"] == 0
+
+    def test_multiple_timeouts_dont_interfere(self):
+        """Test that multiple threads timing out don't interfere."""
+        lock = RWLock()
+        writer_can_release = threading.Event()
+        timeout_count = [0]
+        count_lock = threading.Lock()
+
+        def writer():
+            with lock.write_lock():
+                writer_can_release.wait(timeout=10.0)
+
+        def reader_with_timeout():
+            try:
+                with lock.read_lock(timeout=0.1):
+                    pass
+            except TimeoutError:
+                with count_lock:
+                    timeout_count[0] += 1
+
+        writer_thread = threading.Thread(target=writer)
+        writer_thread.start()
+
+        time.sleep(0.01)  # Let writer acquire
+
+        # Start multiple readers that will timeout
+        reader_threads = [threading.Thread(target=reader_with_timeout) for _ in range(5)]
+        for t in reader_threads:
+            t.start()
+
+        for t in reader_threads:
+            t.join(timeout=10.0)
+
+        # All should have timed out
+        assert timeout_count[0] == 5, f"Expected 5 timeouts, got {timeout_count[0]}"
+
+        # Release writer and verify lock is still functional
+        writer_can_release.set()
+        writer_thread.join(timeout=10.0)
+
+        # Lock should work normally now
+        with lock.read_lock(timeout=1.0):
+            pass
+
+    def test_timeout_error_message_includes_duration(self):
+        """Test that TimeoutError message includes the timeout duration."""
+        lock = RWLock()
+
+        with lock.write_lock():
+            try:
+                with lock.read_lock(timeout=2.5):
+                    pass
+            except TimeoutError as e:
+                assert "2.5" in str(e), "Error message should include timeout duration"
+                assert "read lock" in str(e).lower(), "Error message should mention lock type"

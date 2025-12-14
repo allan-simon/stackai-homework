@@ -81,7 +81,7 @@ class RWLock:
         self._write_ready: threading.Condition = threading.Condition(self._lock)  # Writer condition
 
     @contextmanager
-    def read_lock(self) -> Iterator[None]:
+    def read_lock(self, timeout: float | None = None) -> Iterator[None]:
         """Acquire a read lock (shared access).
 
         Multiple threads can hold read locks simultaneously. However, if a
@@ -90,26 +90,42 @@ class RWLock:
 
         This is a context manager, use with the 'with' statement.
 
+        Args:
+            timeout: Maximum time in seconds to wait for lock acquisition.
+                    None (default) means wait forever.
+
         Yields:
             None
+
+        Raises:
+            TimeoutError: If lock cannot be acquired within the specified timeout.
 
         Example:
             >>> with lock.read_lock():
             >>>     # Multiple threads can execute this concurrently
             >>>     data = shared_resource.read()
+            >>>
+            >>> # With timeout
+            >>> try:
+            >>>     with lock.read_lock(timeout=5.0):
+            >>>         data = shared_resource.read()
+            >>> except TimeoutError:
+            >>>     print("Could not acquire lock within 5 seconds")
 
         Thread Safety:
             Multiple threads can acquire read locks simultaneously as long as
             no writer is active or waiting.
         """
-        self._acquire_read()
+        acquired = self._acquire_read(timeout=timeout)
+        if not acquired:
+            raise TimeoutError(f"Failed to acquire read lock within {timeout} second(s)")
         try:
             yield
         finally:
             self._release_read()
 
     @contextmanager
-    def write_lock(self) -> Iterator[None]:
+    def write_lock(self, timeout: float | None = None) -> Iterator[None]:
         """Acquire a write lock (exclusive access).
 
         Only one thread can hold a write lock at a time. Writers block all
@@ -118,25 +134,41 @@ class RWLock:
 
         This is a context manager, use with the 'with' statement.
 
+        Args:
+            timeout: Maximum time in seconds to wait for lock acquisition.
+                    None (default) means wait forever.
+
         Yields:
             None
+
+        Raises:
+            TimeoutError: If lock cannot be acquired within the specified timeout.
 
         Example:
             >>> with lock.write_lock():
             >>>     # Only one thread can execute this at a time
             >>>     shared_resource.write(data)
+            >>>
+            >>> # With timeout
+            >>> try:
+            >>>     with lock.write_lock(timeout=5.0):
+            >>>         shared_resource.write(data)
+            >>> except TimeoutError:
+            >>>     print("Could not acquire lock within 5 seconds")
 
         Thread Safety:
             Provides exclusive access. No other threads (readers or writers)
             can hold the lock simultaneously.
         """
-        self._acquire_write()
+        acquired = self._acquire_write(timeout=timeout)
+        if not acquired:
+            raise TimeoutError(f"Failed to acquire write lock within {timeout} second(s)")
         try:
             yield
         finally:
             self._release_write()
 
-    def _acquire_read(self) -> None:
+    def _acquire_read(self, timeout: float | None = None) -> bool:
         """Acquire a read lock.
 
         Waits if:
@@ -144,14 +176,23 @@ class RWLock:
         - Writers are waiting (_waiting_writers > 0) to prevent starvation
 
         Once acquired, increments the reader count.
+
+        Args:
+            timeout: Maximum time in seconds to wait. None means wait forever.
+
+        Returns:
+            True if lock acquired, False if timeout occurred.
         """
         with self._lock:
             # Wait while a writer is active or writers are waiting
             # This prevents writer starvation
             while self._writers > 0 or self._waiting_writers > 0:
-                self._read_ready.wait()
+                if not self._read_ready.wait(timeout=timeout):
+                    # Timeout occurred
+                    return False
 
             self._readers += 1
+            return True
 
     def _release_read(self) -> None:
         """Release a read lock.
@@ -166,7 +207,7 @@ class RWLock:
             if self._readers == 0 and self._waiting_writers > 0:
                 self._write_ready.notify()
 
-    def _acquire_write(self) -> None:
+    def _acquire_write(self, timeout: float | None = None) -> bool:
         """Acquire a write lock.
 
         Increments the waiting writer count and waits for:
@@ -174,16 +215,26 @@ class RWLock:
         - Any active writer to finish (_writers == 0)
 
         Once acquired, sets the writer flag and decrements waiting count.
+
+        Args:
+            timeout: Maximum time in seconds to wait. None means wait forever.
+
+        Returns:
+            True if lock acquired, False if timeout occurred.
         """
         with self._lock:
             self._waiting_writers += 1
 
             # Wait while readers or writers are active
             while self._readers > 0 or self._writers > 0:
-                self._write_ready.wait()
+                if not self._write_ready.wait(timeout=timeout):
+                    # Timeout occurred - decrement waiting writer count
+                    self._waiting_writers -= 1
+                    return False
 
             self._waiting_writers -= 1
             self._writers = 1
+            return True
 
     def _release_write(self) -> None:
         """Release a write lock.
