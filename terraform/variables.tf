@@ -62,7 +62,7 @@ variable "flow_log_retention_days" {
 variable "eks_cluster_version" {
   description = "Kubernetes version for EKS cluster"
   type        = string
-  default     = "1.32"
+  default     = "1.34"
 }
 
 variable "eks_public_access_enabled" {
@@ -117,10 +117,10 @@ variable "eks_addon_versions" {
   description = "Map of EKS addon versions"
   type        = map(string)
   default = {
-    "vpc-cni"            = "v1.18.1-eksbuild.3"
-    "coredns"            = "v1.11.1-eksbuild.9"
-    "kube-proxy"         = "v1.31.0-eksbuild.5"
-    "aws-ebs-csi-driver" = "v1.35.0-eksbuild.1"
+    "vpc-cni"            = "v1.20.5-eksbuild.1"
+    "coredns"            = "v1.12.4-eksbuild.1"
+    "kube-proxy"         = "v1.34.1-eksbuild.2"
+    "aws-ebs-csi-driver" = "v1.53.0-eksbuild.1"
   }
 }
 
