@@ -114,7 +114,8 @@ class SearchService:
 
         # Fetch full chunk details from database
         chunk_ids = [chunk_id for chunk_id, _ in search_results]
-        chunks = await self.chunk_repo.get_by_ids(chunk_ids)
+        chunk_ids_str = [str(cid) for cid in chunk_ids]
+        chunks = await self.chunk_repo.get_by_ids(chunk_ids_str)
 
         # Create a mapping of chunk_id -> (chunk, score) for easy lookup
         chunk_map = {chunk.chunk_id: chunk for chunk in chunks}
