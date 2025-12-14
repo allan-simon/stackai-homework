@@ -22,6 +22,7 @@ Usage:
     >>>     index.insert(vector_id, vector)
 """
 
+from .lock_stats import RWLockWithStats
 from .rw_lock import RWLock
 
-__all__ = ["RWLock"]
+__all__ = ["RWLock", "RWLockWithStats"]

@@ -7,8 +7,9 @@ import logging
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from .api.exception_handlers import (
     handle_invalid_index_type,
@@ -112,4 +113,83 @@ async def root():
         "message": "Vector Database API",
         "docs": "/docs",
         "health": "/health",
+        "metrics": "/metrics",
+    }
+
+
+@app.get("/metrics")
+async def metrics():
+    """
+    Prometheus metrics endpoint for K8s monitoring.
+
+    Exposes Prometheus metrics in text format for scraping by Prometheus server.
+    Configure Prometheus to scrape this endpoint to collect lock statistics,
+    wait times, timeout counts, and current lock holders.
+
+    Example Prometheus config:
+        - job_name: 'vectordb'
+          kubernetes_sd_configs:
+            - role: pod
+          metrics_path: /metrics
+          relabel_configs:
+            - source_labels: [__meta_kubernetes_pod_label_app]
+              action: keep
+              regex: vectordb
+
+    Returns:
+        Prometheus metrics in text exposition format
+    """
+    return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+
+@app.get("/api/v1/stats/locks")
+async def get_lock_stats():
+    """
+    Get in-memory lock statistics for debugging.
+
+    Returns per-lock statistics from IndexManager's lock instances.
+    Useful for debugging specific pod behavior, while Prometheus metrics
+    provide aggregated monitoring across all pods.
+
+    Returns:
+        JSON dictionary with lock statistics per library:
+        - read_acquisitions: Total successful read acquisitions
+        - write_acquisitions: Total successful write acquisitions
+        - read_timeouts: Total read acquisition timeouts
+        - write_timeouts: Total write acquisition timeouts
+        - avg_read_wait_time_seconds: Average read wait time
+        - avg_write_wait_time_seconds: Average write wait time
+        - lock_status: Current lock state (readers, writers, waiting_writers)
+
+    Example:
+        {
+            "library_123": {
+                "read_acquisitions": 1523,
+                "write_acquisitions": 42,
+                "avg_read_wait_time_seconds": 0.003,
+                "lock_status": {"readers": 2, "writers": 0, "waiting_writers": 0}
+            }
+        }
+    """
+    # Get IndexManager from app state (may not be available in test scenarios)
+    index_manager = getattr(app.state, "index_manager", None)
+
+    # Collect stats from all locks in IndexManager
+    # Note: IndexManager will need to expose lock statistics
+    # For now, return basic structure showing the pattern
+    lock_stats = {}
+
+    if index_manager is None:
+        return {
+            "locks": lock_stats,
+            "note": "IndexManager not initialized (app not fully started)",
+        }
+
+    # TODO: Once IndexManager uses RWLockWithStats, collect stats like:
+    # for library_id, lock in index_manager.get_locks():
+    #     lock_stats[library_id] = lock.get_stats()
+
+    return {
+        "locks": lock_stats,
+        "note": "Lock statistics will be populated when IndexManager integrates RWLockWithStats",
     }
