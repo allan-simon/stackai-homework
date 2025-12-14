@@ -69,6 +69,9 @@ jobs:
     name: Mypy (type checker)
     runs-on: [self-hosted, Linux, X64]
 
+    env:
+      COHERE_API_KEY: "test-api-key-for-ci"
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -95,6 +98,9 @@ jobs:
   test:
     name: Run tests
     runs-on: [self-hosted, Linux, X64]
+
+    env:
+      COHERE_API_KEY: "test-api-key-for-ci"
 
     steps:
       - name: Checkout code
@@ -147,6 +153,9 @@ jobs:
     name: Build Docker Image
     runs-on: [self-hosted, Linux, X64]
 
+    env:
+      COHERE_API_KEY: "test-api-key-for-ci"
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -163,3 +172,5 @@ jobs:
           tags: vectordb:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          build-args: |
+            COHERE_API_KEY=test-api-key-for-ci
