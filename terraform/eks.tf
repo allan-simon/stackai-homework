@@ -3,7 +3,6 @@
 # https://registry.terraform.io/modules/terraform-aws-modules/eks/aws/latest
 
 resource "aws_eks_cluster" "main" {
-  count = var.enable_eks ? 1 : 0
 
   name     = "${var.project_name}-${var.environment}"
   role_arn = aws_iam_role.eks_cluster.arn
@@ -14,7 +13,7 @@ resource "aws_eks_cluster" "main" {
     endpoint_private_access = true
     endpoint_public_access  = var.eks_public_access_enabled
     public_access_cidrs     = var.eks_public_access_cidrs
-    security_group_ids      = [aws_security_group.eks_cluster[0].id]
+    security_group_ids      = [aws_security_group.eks_cluster.id]
   }
 
   enabled_cluster_log_types = var.eks_cluster_log_types
@@ -44,9 +43,8 @@ resource "aws_eks_cluster" "main" {
 
 # EKS Cluster Addons
 resource "aws_eks_addon" "vpc_cni" {
-  count = var.enable_eks ? 1 : 0
 
-  cluster_name  = aws_eks_cluster.main[0].name
+  cluster_name  = aws_eks_cluster.main.name
   addon_name    = "vpc-cni"
   addon_version = var.eks_addon_versions["vpc-cni"]
 
@@ -61,9 +59,8 @@ resource "aws_eks_addon" "vpc_cni" {
 }
 
 resource "aws_eks_addon" "coredns" {
-  count = var.enable_eks ? 1 : 0
 
-  cluster_name  = aws_eks_cluster.main[0].name
+  cluster_name  = aws_eks_cluster.main.name
   addon_name    = "coredns"
   addon_version = var.eks_addon_versions["coredns"]
 
@@ -85,9 +82,8 @@ resource "aws_eks_addon" "coredns" {
 }
 
 resource "aws_eks_addon" "kube_proxy" {
-  count = var.enable_eks ? 1 : 0
 
-  cluster_name  = aws_eks_cluster.main[0].name
+  cluster_name  = aws_eks_cluster.main.name
   addon_name    = "kube-proxy"
   addon_version = var.eks_addon_versions["kube-proxy"]
 
@@ -102,9 +98,9 @@ resource "aws_eks_addon" "kube_proxy" {
 }
 
 resource "aws_eks_addon" "ebs_csi_driver" {
-  count = var.enable_eks && var.enable_ebs_csi_driver ? 1 : 0
+  count = var.enable_ebs_csi_driver ? 1 : 0
 
-  cluster_name  = aws_eks_cluster.main[0].name
+  cluster_name  = aws_eks_cluster.main.name
   addon_name    = "aws-ebs-csi-driver"
   addon_version = var.eks_addon_versions["aws-ebs-csi-driver"]
 
@@ -129,9 +125,9 @@ resource "aws_eks_addon" "ebs_csi_driver" {
 
 # EKS Node Groups
 resource "aws_eks_node_group" "main" {
-  for_each = var.enable_eks ? var.eks_node_groups : {}
+  for_each = var.eks_node_groups
 
-  cluster_name    = aws_eks_cluster.main[0].name
+  cluster_name    = aws_eks_cluster.main.name
   node_group_name = "${var.project_name}-${var.environment}-${each.key}"
   node_role_arn   = aws_iam_role.eks_node_group.arn
   subnet_ids      = module.vpc.private_subnets
@@ -186,12 +182,12 @@ resource "aws_eks_node_group" "main" {
 
 # Launch Template for Node Groups
 resource "aws_launch_template" "eks_nodes" {
-  for_each = var.enable_eks ? var.eks_node_groups : {}
+  for_each = var.eks_node_groups
 
   name_prefix = "${var.project_name}-${var.environment}-${each.key}-"
   description = "Launch template for ${var.project_name}-${var.environment}-${each.key} EKS node group"
 
-  vpc_security_group_ids = [aws_security_group.eks_nodes[0].id]
+  vpc_security_group_ids = [aws_security_group.eks_nodes.id]
 
   block_device_mappings {
     device_name = "/dev/xvda"
@@ -247,9 +243,9 @@ resource "aws_launch_template" "eks_nodes" {
   # IMPORTANT: Must be in MIME multipart format (see user_data.sh.tpl).
   # Plain bash scripts will fail with "User data was not in the MIME multipart format" error.
   user_data = base64encode(templatefile("${path.module}/user_data.sh.tpl", {
-    cluster_name         = aws_eks_cluster.main[0].name
-    cluster_endpoint     = aws_eks_cluster.main[0].endpoint
-    cluster_ca           = aws_eks_cluster.main[0].certificate_authority[0].data
+    cluster_name         = aws_eks_cluster.main.name
+    cluster_endpoint     = aws_eks_cluster.main.endpoint
+    cluster_ca           = aws_eks_cluster.main.certificate_authority[0].data
     bootstrap_extra_args = ""
   }))
 
@@ -262,7 +258,7 @@ resource "aws_launch_template" "eks_nodes" {
 
 # CloudWatch Log Group for EKS Cluster
 resource "aws_cloudwatch_log_group" "eks_cluster" {
-  count = var.enable_eks && length(var.eks_cluster_log_types) > 0 ? 1 : 0
+  count = length(var.eks_cluster_log_types) > 0 ? 1 : 0
 
   name              = "/aws/eks/${var.project_name}-${var.environment}/cluster"
   retention_in_days = var.eks_log_retention_days

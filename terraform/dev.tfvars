@@ -22,7 +22,6 @@ single_nat_gateway = true  # COST OPTIMIZATION: Single NAT for dev
 flow_log_retention_days = 7  # 7 days retention for dev
 
 # EKS Configuration
-enable_eks              = true
 eks_cluster_version     = "1.31"
 eks_log_retention_days  = 7
 
@@ -41,6 +40,9 @@ eks_cluster_log_types = ["api", "audit", "authenticator"]  # Limited for dev
 # Previously caused 20+ minute timeouts due to race condition, now installs in ~45s
 enable_ebs_csi_driver = true
 enable_nodeport_access = false
+
+# AWS Load Balancer Controller IAM role is automatically created when EKS is enabled
+# This provides the necessary permissions for deploying the controller via Helm
 
 # EKS Node Groups
 # Dev: 2 t3.medium nodes with SPOT instances for maximum cost savings

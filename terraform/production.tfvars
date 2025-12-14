@@ -23,7 +23,6 @@ single_nat_gateway = false  # HIGH AVAILABILITY: One NAT per AZ
 flow_log_retention_days = 30  # 30 days retention for production compliance
 
 # EKS Configuration
-enable_eks              = true
 eks_cluster_version     = "1.31"
 eks_log_retention_days  = 30
 
@@ -39,6 +38,8 @@ eks_cluster_log_types = ["api", "audit", "authenticator", "controllerManager", "
 # EKS Addons
 enable_ebs_csi_driver = true
 enable_nodeport_access = false
+
+# AWS Load Balancer Controller IAM role is automatically created when EKS is enabled
 
 # EKS Node Groups
 # Production: Mixed strategy for cost optimization + reliability

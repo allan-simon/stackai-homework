@@ -285,14 +285,16 @@ terraform destroy -var-file="<env>.tfvars"
 ## Next Steps
 
 After the base infrastructure is set up, you can add:
-- [ ] EKS cluster configuration
-- [ ] Security groups for application tiers
+- [x] EKS cluster configuration
+- [x] Security groups for application tiers
+- [x] AWS Load Balancer Controller IAM role
 - [ ] RDS database instances
-- [ ] Application Load Balancer
 - [ ] Route53 DNS configuration
 - [ ] ElastiCache for Redis (if needed)
-- [ ] S3 buckets for application data
+- [ ] S3 buckets for application data/backups
 - [ ] CloudFront distribution
+- [ ] CloudWatch Container Insights
+- [ ] VPC Endpoints (cost optimization)
 
 ## Troubleshooting
 
