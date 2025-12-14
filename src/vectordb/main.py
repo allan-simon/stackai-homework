@@ -49,6 +49,15 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
     await db.initialize()
     logger.info("Database initialized successfully")
 
+    # Initialize IndexManager (application-scoped singleton)
+    from .repositories.library import LibraryRepository
+    from .services.index_manager import IndexManager
+
+    library_repo = LibraryRepository(db)
+    index_manager = IndexManager(library_repo)
+    app.state.index_manager = index_manager
+    logger.info("IndexManager initialized successfully")
+
     yield
 
     # Cleanup
