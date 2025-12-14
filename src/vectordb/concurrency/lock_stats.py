@@ -29,49 +29,97 @@ from .rw_lock import RWLock
 
 # Prometheus metrics - module level (singleton across all locks)
 # These are automatically collected when /metrics endpoint is scraped
+# Use try-except to handle duplicate registration during testing
 
-read_acquisitions_total = Counter(
-    "rwlock_read_acquisitions_total",
-    "Total number of read lock acquisitions",
-    ["lock_name"],
-)
+try:
+    read_acquisitions_total = Counter(
+        "rwlock_read_acquisitions_total",
+        "Total number of read lock acquisitions",
+        ["lock_name"],
+    )
+except ValueError:
+    # Metric already registered (happens during testing)
+    from prometheus_client import REGISTRY
+    from typing import cast
 
-write_acquisitions_total = Counter(
-    "rwlock_write_acquisitions_total",
-    "Total number of write lock acquisitions",
-    ["lock_name"],
-)
+    read_acquisitions_total = cast(
+        Counter, REGISTRY._names_to_collectors["rwlock_read_acquisitions_total"]
+    )
 
-lock_wait_seconds = Histogram(
-    "rwlock_wait_seconds",
-    "Time spent waiting to acquire lock (seconds)",
-    ["lock_name", "lock_type"],
-    buckets=(0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0),
-)
+try:
+    write_acquisitions_total = Counter(
+        "rwlock_write_acquisitions_total",
+        "Total number of write lock acquisitions",
+        ["lock_name"],
+    )
+except ValueError:
+    from prometheus_client import REGISTRY
+    from typing import cast
 
-lock_timeouts_total = Counter(
-    "rwlock_timeouts_total",
-    "Total number of lock acquisition timeouts",
-    ["lock_name", "lock_type"],
-)
+    write_acquisitions_total = cast(
+        Counter, REGISTRY._names_to_collectors["rwlock_write_acquisitions_total"]
+    )
 
-current_readers = Gauge(
-    "rwlock_current_readers",
-    "Current number of active read lock holders",
-    ["lock_name"],
-)
+try:
+    lock_wait_seconds = Histogram(
+        "rwlock_wait_seconds",
+        "Time spent waiting to acquire lock (seconds)",
+        ["lock_name", "lock_type"],
+        buckets=(0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0),
+    )
+except ValueError:
+    from prometheus_client import REGISTRY
+    from typing import cast
 
-current_writers = Gauge(
-    "rwlock_current_writers",
-    "Current number of active write lock holders (0 or 1)",
-    ["lock_name"],
-)
+    lock_wait_seconds = cast(Histogram, REGISTRY._names_to_collectors["rwlock_wait_seconds"])
 
-waiting_writers = Gauge(
-    "rwlock_waiting_writers",
-    "Current number of writers waiting to acquire lock",
-    ["lock_name"],
-)
+try:
+    lock_timeouts_total = Counter(
+        "rwlock_timeouts_total",
+        "Total number of lock acquisition timeouts",
+        ["lock_name", "lock_type"],
+    )
+except ValueError:
+    from prometheus_client import REGISTRY
+    from typing import cast
+
+    lock_timeouts_total = cast(Counter, REGISTRY._names_to_collectors["rwlock_timeouts_total"])
+
+try:
+    current_readers = Gauge(
+        "rwlock_current_readers",
+        "Current number of active read lock holders",
+        ["lock_name"],
+    )
+except ValueError:
+    from prometheus_client import REGISTRY
+    from typing import cast
+
+    current_readers = cast(Gauge, REGISTRY._names_to_collectors["rwlock_current_readers"])
+
+try:
+    current_writers = Gauge(
+        "rwlock_current_writers",
+        "Current number of active write lock holders (0 or 1)",
+        ["lock_name"],
+    )
+except ValueError:
+    from prometheus_client import REGISTRY
+    from typing import cast
+
+    current_writers = cast(Gauge, REGISTRY._names_to_collectors["rwlock_current_writers"])
+
+try:
+    waiting_writers = Gauge(
+        "rwlock_waiting_writers",
+        "Current number of writers waiting to acquire lock",
+        ["lock_name"],
+    )
+except ValueError:
+    from prometheus_client import REGISTRY
+    from typing import cast
+
+    waiting_writers = cast(Gauge, REGISTRY._names_to_collectors["rwlock_waiting_writers"])
 
 
 class RWLockWithStats:

@@ -2,6 +2,7 @@
 
 import pytest
 
+from vectordb.concurrency import LibraryIndex
 from vectordb.domain.exceptions import ResourceNotFoundError
 from vectordb.domain.models.library import Library
 from vectordb.indexing import FlatIndex, HNSWIndex, IVFIndex
@@ -57,7 +58,8 @@ class TestIndexManager:
         index = await index_manager.get_index(sample_library.library_id)
 
         assert index is not None
-        assert isinstance(index, FlatIndex)
+        assert isinstance(index, LibraryIndex)  # Now returns LibraryIndex wrapper
+        assert isinstance(index._index, FlatIndex)  # Check underlying index type
         assert index.dimension() == 384
         assert index.size() == 0
 
@@ -89,7 +91,8 @@ class TestIndexManager:
 
         index = await index_manager.create_index_for_library(library)
 
-        assert isinstance(index, FlatIndex)
+        assert isinstance(index, LibraryIndex)  # Now returns LibraryIndex wrapper
+        assert isinstance(index._index, FlatIndex)  # Check underlying index type
         assert index.dimension() == 768
 
     @pytest.mark.asyncio
@@ -105,7 +108,8 @@ class TestIndexManager:
 
         index = await index_manager.create_index_for_library(library)
 
-        assert isinstance(index, IVFIndex)
+        assert isinstance(index, LibraryIndex)  # Now returns LibraryIndex wrapper
+        assert isinstance(index._index, IVFIndex)  # Check underlying index type
         assert index.dimension() == 768
 
     @pytest.mark.asyncio
@@ -121,13 +125,17 @@ class TestIndexManager:
 
         index = await index_manager.create_index_for_library(library)
 
-        assert isinstance(index, HNSWIndex)
+        assert isinstance(index, LibraryIndex)  # Now returns LibraryIndex wrapper
+        assert isinstance(index._index, HNSWIndex)  # Check underlying index type
         assert index.dimension() == 1536
 
     def test_remove_index(self, index_manager, sample_library):
         """Test removing an index from cache."""
-        # Create index in cache
-        index_manager._indexes[sample_library.library_id] = FlatIndex(384)
+        # Create index in cache (now needs to be wrapped in LibraryIndex)
+        flat_index = FlatIndex(384)
+        index_manager._indexes[sample_library.library_id] = LibraryIndex(
+            flat_index, library_id=sample_library.library_id
+        )
 
         # Remove it
         removed = index_manager.remove_index(sample_library.library_id)
@@ -153,7 +161,8 @@ class TestIndexManager:
 
         # Should be different instances
         assert index1 is not index2
-        assert isinstance(index2, FlatIndex)
+        assert isinstance(index2, LibraryIndex)  # Now returns LibraryIndex wrapper
+        assert isinstance(index2._index, FlatIndex)  # Check underlying index type
         assert index2.dimension() == 384
 
     @pytest.mark.asyncio
