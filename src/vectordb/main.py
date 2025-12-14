@@ -7,6 +7,7 @@ import logging
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
 
+import fastapi
 from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
@@ -38,7 +39,14 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator:
-    """Application lifespan manager"""
+    """Application lifespan manager.
+
+    Handles startup and shutdown:
+    1. Initialize database
+    2. Create IndexManager and store in app.state
+    3. Run index recovery (rebuild indexes from SQLite)
+    4. Mark system as ready
+    """
     logger.info("Starting Vector Database API")
     logger.info(f"Environment: {settings.environment}")
     logger.info(f"Debug mode: {settings.debug}")
@@ -50,14 +58,43 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
     await db.initialize()
     logger.info("Database initialized successfully")
 
-    # Initialize IndexManager (application-scoped singleton)
+    # Initialize repositories
+    from .repositories.chunk import ChunkRepository
     from .repositories.library import LibraryRepository
-    from .services.index_manager import IndexManager
 
     library_repo = LibraryRepository(db)
+    chunk_repo = ChunkRepository(db)
+
+    # Initialize IndexManager (application-scoped singleton)
+    from .services.index_manager import IndexManager
+
     index_manager = IndexManager(library_repo)
     app.state.index_manager = index_manager
     logger.info("IndexManager initialized successfully")
+
+    # Run index recovery (rebuild from SQLite)
+    from .services.index_recovery import IndexRecoveryService
+
+    recovery_service = IndexRecoveryService(library_repo, chunk_repo, index_manager)
+    logger.info("Starting index recovery from SQLite...")
+
+    try:
+        recovery_stats = await recovery_service.recover_all_indexes()
+        logger.info(
+            f"Index recovery complete: "
+            f"{recovery_stats['total_libraries']} libraries, "
+            f"{recovery_stats['total_vectors']} vectors, "
+            f"{recovery_stats['duration_seconds']}s"
+        )
+
+        # Mark system as ready
+        index_manager.mark_ready()
+        logger.info("System ready to serve traffic")
+    except Exception as e:
+        logger.error(f"Index recovery failed: {e}", exc_info=True)
+        # Mark as ready anyway to allow API to start (indexes will be empty)
+        index_manager.mark_ready()
+        logger.warning("System started with empty indexes due to recovery failure")
 
     yield
 
@@ -98,9 +135,43 @@ app.include_router(chunks.router, prefix="/api/v1")
 
 @app.get("/health")
 async def health_check():
-    """Health check endpoint"""
+    """Health check endpoint (liveness probe).
+
+    Returns 200 as long as the process is running.
+    """
     return {
         "status": "healthy",
+        "service": "vectordb",
+        "version": "0.1.0",
+    }
+
+
+@app.get("/ready")
+async def readiness_check(request: fastapi.Request):
+    """Readiness check endpoint (readiness probe).
+
+    Returns 200 when the system is ready to serve traffic (indexes loaded).
+    Returns 503 during warm-up period (index recovery in progress).
+
+    Kubernetes should use this endpoint for readiness probes.
+    """
+    from fastapi import status as http_status
+    from fastapi.responses import JSONResponse
+
+    # Get index manager from app state
+    index_manager = request.app.state.index_manager
+
+    if index_manager.is_warming_up():
+        return JSONResponse(
+            status_code=http_status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={
+                "status": "warming_up",
+                "message": "System is recovering indexes from disk, please wait...",
+            },
+        )
+
+    return {
+        "status": "ready",
         "service": "vectordb",
         "version": "0.1.0",
     }
@@ -113,6 +184,7 @@ async def root():
         "message": "Vector Database API",
         "docs": "/docs",
         "health": "/health",
+        "ready": "/ready",
         "metrics": "/metrics",
     }
 

@@ -51,6 +51,7 @@ class IndexManager:
         self._library_repo = library_repository
         self._indexes: dict[LibraryId, VectorIndex] = {}
         self._lock = Lock()
+        self._is_warming_up = True  # Start in warm-up state until recovery completes
 
     async def get_index(self, library_id: LibraryId) -> VectorIndex:
         """Get or create an index for a library.
@@ -242,6 +243,31 @@ class IndexManager:
                 "dimension": index.dimension(),
                 "cached": True,
             }
+
+    def is_warming_up(self) -> bool:
+        """Check if the index manager is in warm-up state.
+
+        Returns:
+            True if warming up (recovery in progress), False if ready
+
+        Example:
+            >>> if index_manager.is_warming_up():
+            ...     print("System warming up, please wait...")
+        """
+        return self._is_warming_up
+
+    def mark_ready(self) -> None:
+        """Mark the index manager as ready (warm-up complete).
+
+        This method is called by the recovery service once all indexes
+        have been rebuilt from SQLite.
+
+        Example:
+            >>> # After recovery completes
+            >>> index_manager.mark_ready()
+        """
+        logger.info("Index manager marked as ready - warm-up complete")
+        self._is_warming_up = False
 
 
 __all__ = ["IndexManager"]
