@@ -17,6 +17,7 @@ services:
       - DATABASE_WAL_MODE=true
       - LOG_LEVEL=INFO
       - CORS_ORIGINS=*
+      - COHERE_API_KEY=${COHERE_API_KEY:-test-api-key-for-local-dev}
     volumes:
       - vectordb-data:/app/data
     restart: unless-stopped

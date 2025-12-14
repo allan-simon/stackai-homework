@@ -80,3 +80,42 @@ class SearchResponse(BaseModel):
             }
         }
     )
+
+
+class TextSearchRequest(BaseModel):
+    """Schema for text-based search requests.
+
+    Used for natural language queries that are converted to embeddings
+    before performing vector search.
+    """
+
+    query_text: str = Field(
+        ..., min_length=1, max_length=5000, description="Natural language query text"
+    )
+    k: int = Field(default=10, gt=0, le=1000, description="Number of results to return (max 1000)")
+    filters: dict[str, Any] = Field(default_factory=dict, description="Optional metadata filters")
+    include_vectors: bool = Field(
+        default=False, description="Whether to include vectors in response (default: False)"
+    )
+
+    @field_validator("query_text")
+    @classmethod
+    def validate_query_text_not_empty(cls, v: str) -> str:
+        """Validate that query text is not empty or only whitespace."""
+        if not v.strip():
+            raise ValueError("Query text cannot be empty or only whitespace")
+        return v
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "query_text": "quantum mechanics principles",
+                "k": 10,
+                "filters": {
+                    "category": "science",
+                    "language": "en",
+                },
+                "include_vectors": False,
+            }
+        }
+    )

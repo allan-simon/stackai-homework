@@ -9,9 +9,11 @@ from ..repositories.document import DocumentRepository
 from ..repositories.library import LibraryRepository
 from ..services.chunk_service import ChunkService
 from ..services.document_service import DocumentService
+from ..services.embedding_service import EmbeddingService
 from ..services.index_manager import IndexManager
 from ..services.library_service import LibraryService
 from ..services.search_service import SearchService
+from ..services.text_search_service import TextSearchService
 from ..storage.database import Database, get_database
 
 
@@ -73,3 +75,26 @@ def get_search_service(
     index_manager: Annotated[IndexManager, Depends(get_index_manager)],
 ) -> SearchService:
     return SearchService(library_repo, chunk_repo, index_manager)
+
+
+def get_embedding_service() -> EmbeddingService:
+    """Get EmbeddingService instance.
+
+    This service is stateless and can be created per-request.
+    In a future microservice architecture, this could be replaced
+    with an HTTP client to a separate embedding service.
+    """
+    return EmbeddingService()
+
+
+def get_text_search_service(
+    embedding_service: Annotated[EmbeddingService, Depends(get_embedding_service)],
+    search_service: Annotated[SearchService, Depends(get_search_service)],
+) -> TextSearchService:
+    """Get TextSearchService instance.
+
+    This service orchestrates embedding generation and vector search.
+    It demonstrates clean separation between text processing and
+    vector operations, facilitating future microservice extraction.
+    """
+    return TextSearchService(embedding_service, search_service)

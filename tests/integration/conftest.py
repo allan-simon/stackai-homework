@@ -1,6 +1,10 @@
 """Shared fixtures for integration tests."""
 
+import os
 from pathlib import Path
+
+# Set test API key BEFORE any imports that use config
+os.environ.setdefault("COHERE_API_KEY", "test-api-key-for-integration-tests")
 
 import pytest
 from httpx import ASGITransport, AsyncClient

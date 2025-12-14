@@ -119,6 +119,19 @@ jobs:
           kubectl cluster-info
           kubectl get nodes
 
+      - name: Create or update secrets
+        run: |
+          # Create or update the Cohere API key secret
+          kubectl create secret generic vectordb-secrets \
+            --from-literal=cohere-api-key="${{ secrets.COHERE_API_KEY }}" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+          echo "✅ Secret vectordb-secrets updated successfully"
+
+      - name: Apply ConfigMap
+        run: |
+          kubectl apply -f k8s/configmap.yaml
+
       - name: Update deployment with new image
         run: |
           # Update the deployment image
