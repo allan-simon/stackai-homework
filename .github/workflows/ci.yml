@@ -46,9 +46,28 @@ jobs:
         run: |
           uv run mypy src/
 
+      - name: Start VectorDB service
+        run: |
+          cd docker
+          docker-compose up -d
+          cd ..
+
+      - name: Wait for VectorDB to be ready
+        run: |
+          echo "Waiting for VectorDB service to be healthy..."
+          timeout 60 bash -c 'until curl -f http://localhost:8000/health > /dev/null 2>&1; do sleep 2; done'
+          echo "VectorDB service is ready!"
+
       - name: Run tests with coverage
         run: |
           uv run pytest --cov=src --cov-report=xml --cov-report=term
+
+      - name: Stop VectorDB service
+        if: always()
+        run: |
+          cd docker
+          docker-compose down -v
+          cd ..
 
       - name: Upload coverage reports
         uses: codecov/codecov-action@v4
