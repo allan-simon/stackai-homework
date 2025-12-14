@@ -9,8 +9,11 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, status
 
 from ...domain.schemas.library import LibraryCreate, LibraryResponse, LibraryUpdate
+from ...domain.schemas.search import SearchRequest, SearchResponse
+from ...domain.types import LibraryId
 from ...services.library_service import LibraryService
-from ..dependencies import get_library_service
+from ...services.search_service import SearchService
+from ..dependencies import get_library_service, get_search_service
 
 router = APIRouter(prefix="/libraries", tags=["libraries"])
 
@@ -79,3 +82,18 @@ async def delete_library(
     service: Annotated[LibraryService, Depends(get_library_service)],
 ) -> None:
     await service.delete_library(library_id)
+
+
+@router.post(
+    "/{library_id}/search",
+    response_model=SearchResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Search library",
+    description="Perform k-NN similarity search in a library using a query vector",
+)
+async def search_library(
+    library_id: str,
+    search_request: SearchRequest,
+    service: Annotated[SearchService, Depends(get_search_service)],
+) -> SearchResponse:
+    return await service.search(LibraryId(library_id), search_request)

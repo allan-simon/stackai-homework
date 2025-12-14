@@ -1,30 +1,9 @@
-"""Integration tests for Document API endpoints."""
+"""Integration tests for Document API endpoints.
 
-from pathlib import Path
+Uses shared fixtures from conftest.py.
+"""
 
 import pytest
-from httpx import ASGITransport, AsyncClient
-
-from vectordb.main import app
-from vectordb.storage.database import initialize_database
-
-
-@pytest.fixture
-async def test_db(tmp_path: Path):
-    """Create a temporary test database."""
-    db_path = tmp_path / "test.db"
-    db = initialize_database(db_path)
-    await db.initialize()
-    yield db
-    await db.close()
-
-
-@pytest.fixture
-async def client(test_db):
-    """Create async test client."""
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as ac:
-        yield ac
 
 
 @pytest.fixture
