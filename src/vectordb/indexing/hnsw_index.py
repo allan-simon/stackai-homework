@@ -419,11 +419,19 @@ class HNSWIndex(VectorIndex):
         # Search layer 0 with ef candidates
         candidates = self._search_layer(query_array, current_nearest, ef, 0)
 
-        # Return top k results, convert distance to similarity
-        results = []
-        for dist, chunk_id in candidates[:k]:
-            similarity = 1.0 - dist  # Convert distance back to similarity
-            results.append((chunk_id, similarity))
+        # Return top k results, convert distance to similarity (vectorized)
+        if not candidates:
+            return []
+
+        top_k = candidates[:k]
+        if len(top_k) == 0:
+            return []
+
+        # Vectorize distance to similarity conversion
+        distances = np.array([dist for dist, _ in top_k])
+        similarities = 1.0 - distances
+        chunk_ids = [chunk_id for _, chunk_id in top_k]
+        results = list(zip(chunk_ids, similarities.tolist()))
 
         return results
 
@@ -465,15 +473,25 @@ class HNSWIndex(VectorIndex):
 
         # Rebuild vector array (delete is expensive but less common)
         if chunk_id in self._chunk_id_to_idx:
-            del self._chunk_id_to_idx[chunk_id]
-            # Rebuild the entire array structure from remaining vectors
-            self._vector_array = np.empty((0, self._dimension), dtype=np.float32)
-            self._chunk_id_to_idx = {}
-            self._idx_to_chunk_id = {}
-            for idx, cid in enumerate(self._vectors.keys()):
-                self._chunk_id_to_idx[cid] = idx
-                self._idx_to_chunk_id[idx] = cid
-                self._vector_array = np.vstack([self._vector_array, self._vectors[cid].reshape(1, -1)])
+            # Rebuild the entire array structure from remaining vectors (vectorized)
+            if self._vectors:
+                chunk_ids = list(self._vectors.keys())
+                vectors = list(self._vectors.values())
+
+                # Rebuild mappings
+                self._chunk_id_to_idx = {}
+                self._idx_to_chunk_id = {}
+                for idx, cid in enumerate(chunk_ids):
+                    self._chunk_id_to_idx[cid] = idx
+                    self._idx_to_chunk_id[idx] = cid
+
+                # Single vstack operation (~10x faster than one-by-one)
+                self._vector_array = np.vstack([vec.reshape(1, -1) for vec in vectors])
+            else:
+                # No vectors left
+                self._chunk_id_to_idx = {}
+                self._idx_to_chunk_id = {}
+                self._vector_array = np.empty((0, self._dimension), dtype=np.float32)
 
         # If this was the entry point, find a new one
         if chunk_id == self._entry_point:
@@ -555,11 +573,18 @@ class HNSWIndex(VectorIndex):
                     ChunkId(neighbor_str) for neighbor_str in neighbors_str
                 ]
 
-            # Rebuild vector array for batch operations
-            for idx, (cid, vec) in enumerate(index._vectors.items()):
-                index._chunk_id_to_idx[cid] = idx
-                index._idx_to_chunk_id[idx] = cid
-                index._vector_array = np.vstack([index._vector_array, vec.reshape(1, -1)])
+            # Rebuild vector array for batch operations (vectorized)
+            if index._vectors:
+                chunk_ids = list(index._vectors.keys())
+                vectors = list(index._vectors.values())
+
+                # Build mappings
+                for idx, cid in enumerate(chunk_ids):
+                    index._chunk_id_to_idx[cid] = idx
+                    index._idx_to_chunk_id[idx] = cid
+
+                # Single vstack operation (~10x faster than one-by-one)
+                index._vector_array = np.vstack([vec.reshape(1, -1) for vec in vectors])
 
             return index
 
