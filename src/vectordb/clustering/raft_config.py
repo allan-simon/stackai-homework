@@ -1,15 +1,21 @@
 """Raft cluster configuration.
 
 This module defines configuration for the Raft consensus cluster.
-For this implementation, we use a fixed 3-node cluster configuration.
+Supports N-node clusters with static membership (configured at startup).
 
 Design Decision - Fixed Cluster Membership:
-    This implementation uses a FIXED 3-node cluster (static membership).
-    Nodes are configured at startup and cannot be added or removed dynamically.
+    This implementation uses STATIC cluster membership (typically 3-5 nodes).
+    Nodes are configured at startup via RAFT_NODES environment variable and
+    cannot be added or removed dynamically during runtime.
+
+    Configuration Format:
+        RAFT_NODES="node-1@localhost:9001,node-2@localhost:9002,node-3@localhost:9003"
+
+    Supports N nodes (odd numbers recommended: 3, 5, 7 for optimal fault tolerance).
 
     Why not dynamic membership (joint consensus)?
     - Joint consensus is complex (requires two-phase configuration changes)
-    - Fixed membership is sufficient for this use case
+    - Fixed membership is sufficient for most use cases
     - Can be added later for autoscaling if needed
     - Simplifies implementation while maintaining core Raft guarantees
 
@@ -87,13 +93,10 @@ def create_cluster_config_from_env() -> RaftClusterConfig:
     """Create cluster configuration from environment variables.
 
     Environment Variables:
-        RAFT_NODE_ID: This node's ID (required)
-        RAFT_NODE_1_HOST: Host for node 1 (default: localhost)
-        RAFT_NODE_1_PORT: Port for node 1 (default: 9001)
-        RAFT_NODE_2_HOST: Host for node 2 (default: localhost)
-        RAFT_NODE_2_PORT: Port for node 2 (default: 9002)
-        RAFT_NODE_3_HOST: Host for node 3 (default: localhost)
-        RAFT_NODE_3_PORT: Port for node 3 (default: 9003)
+        RAFT_NODE_ID: This node's ID (required, must match one node in RAFT_NODES)
+        RAFT_NODES: Comma-separated list of nodes in format "node-id@host:port"
+                    Example: "node-1@localhost:9001,node-2@localhost:9002,node-3@localhost:9003"
+                    Default: 3-node localhost cluster (ports 9001, 9002, 9003)
         RAFT_ELECTION_TIMEOUT_MIN_MS: Min election timeout (default: 150)
         RAFT_ELECTION_TIMEOUT_MAX_MS: Max election timeout (default: 300)
         RAFT_HEARTBEAT_INTERVAL_MS: Heartbeat interval (default: 50)
@@ -102,30 +105,49 @@ def create_cluster_config_from_env() -> RaftClusterConfig:
         RaftClusterConfig with all nodes configured
 
     Raises:
-        ValueError: If RAFT_NODE_ID is not set
+        ValueError: If RAFT_NODE_ID is not set or not found in RAFT_NODES
+        ValueError: If RAFT_NODES format is invalid
     """
     node_id = os.getenv("RAFT_NODE_ID")
     if not node_id:
         raise ValueError("RAFT_NODE_ID environment variable is required")
 
-    # Fixed 3-node cluster configuration
-    nodes = [
-        RaftNodeConfig(
-            node_id="node-1",
-            host=os.getenv("RAFT_NODE_1_HOST", "localhost"),
-            port=int(os.getenv("RAFT_NODE_1_PORT", "9001")),
-        ),
-        RaftNodeConfig(
-            node_id="node-2",
-            host=os.getenv("RAFT_NODE_2_HOST", "localhost"),
-            port=int(os.getenv("RAFT_NODE_2_PORT", "9002")),
-        ),
-        RaftNodeConfig(
-            node_id="node-3",
-            host=os.getenv("RAFT_NODE_3_HOST", "localhost"),
-            port=int(os.getenv("RAFT_NODE_3_PORT", "9003")),
-        ),
-    ]
+    # Parse RAFT_NODES or use default 3-node cluster
+    nodes_str = os.getenv(
+        "RAFT_NODES",
+        "node-1@localhost:9001,node-2@localhost:9002,node-3@localhost:9003",
+    )
+
+    # Parse node specifications
+    nodes = []
+    for node_spec in nodes_str.split(","):
+        node_spec = node_spec.strip()
+        if not node_spec:
+            continue
+
+        try:
+            # Format: node-id@host:port
+            node_part, address_part = node_spec.split("@")
+            host, port_str = address_part.rsplit(":", 1)
+            port = int(port_str)
+
+            nodes.append(RaftNodeConfig(node_id=node_part, host=host, port=port))
+        except (ValueError, AttributeError) as e:
+            raise ValueError(
+                f"Invalid RAFT_NODES format: '{node_spec}'. "
+                f"Expected format: 'node-id@host:port'. Error: {e}"
+            ) from e
+
+    if not nodes:
+        raise ValueError("RAFT_NODES must contain at least one node")
+
+    # Verify this node's ID exists in the cluster
+    node_ids = {node.node_id for node in nodes}
+    if node_id not in node_ids:
+        raise ValueError(
+            f"RAFT_NODE_ID '{node_id}' not found in RAFT_NODES. "
+            f"Available nodes: {', '.join(node_ids)}"
+        )
 
     return RaftClusterConfig(
         node_id=node_id,
