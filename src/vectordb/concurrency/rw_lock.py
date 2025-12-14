@@ -30,8 +30,8 @@ Design Decisions:
 """
 
 import threading
+from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Generator
 
 
 class RWLock:
@@ -68,20 +68,20 @@ class RWLock:
         All internal state is protected by condition variables.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the Reader-Writer lock.
 
         Creates a new RWLock with no active readers or writers.
         """
-        self._readers = 0  # Number of active readers
-        self._writers = 0  # Number of active writers (0 or 1)
-        self._waiting_writers = 0  # Number of writers waiting
-        self._lock = threading.RLock()  # Protects state variables
-        self._read_ready = threading.Condition(self._lock)  # Reader condition
-        self._write_ready = threading.Condition(self._lock)  # Writer condition
+        self._readers: int = 0  # Number of active readers
+        self._writers: int = 0  # Number of active writers (0 or 1)
+        self._waiting_writers: int = 0  # Number of writers waiting
+        self._lock: threading.RLock = threading.RLock()  # Protects state variables
+        self._read_ready: threading.Condition = threading.Condition(self._lock)  # Reader condition
+        self._write_ready: threading.Condition = threading.Condition(self._lock)  # Writer condition
 
     @contextmanager
-    def read_lock(self) -> Generator[None, None, None]:
+    def read_lock(self) -> Iterator[None]:
         """Acquire a read lock (shared access).
 
         Multiple threads can hold read locks simultaneously. However, if a
@@ -109,7 +109,7 @@ class RWLock:
             self._release_read()
 
     @contextmanager
-    def write_lock(self) -> Generator[None, None, None]:
+    def write_lock(self) -> Iterator[None]:
         """Acquire a write lock (exclusive access).
 
         Only one thread can hold a write lock at a time. Writers block all

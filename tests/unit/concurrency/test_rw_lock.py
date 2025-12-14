@@ -187,20 +187,24 @@ class TestRWLockMutualExclusion:
         shared_data = {"value": 0}
         readers_ready = threading.Barrier(3)  # Only for readers
         readers_started = threading.Event()  # Signal to writer
-        readers_done = threading.Event()
+        writer_tried = threading.Event()  # Track when writer attempts lock
         writer_executed = threading.Event()
 
         def reader():
             with lock.read_lock():
                 readers_ready.wait(timeout=2.0)  # Wait for all readers
                 readers_started.set()  # Signal that readers have started
-                time.sleep(0.1)  # Hold lock to ensure writer tries to acquire
+                time.sleep(0.15)  # Hold lock to ensure writer tries to acquire
 
         def writer():
             readers_started.wait(timeout=2.0)  # Wait for readers to start
+            time.sleep(0.05)  # Give readers time to hold lock
+            writer_tried.set()
             with lock.write_lock():
                 # Should only enter after all readers finish
-                assert readers_done.is_set()
+                # Verify readers are no longer holding the lock
+                status = lock.get_status()
+                assert status["readers"] == 0
                 shared_data["value"] = 200
                 writer_executed.set()
 
@@ -211,9 +215,11 @@ class TestRWLockMutualExclusion:
             t.start()
         writer_thread.start()
 
+        # Wait for writer to attempt acquiring lock
+        writer_tried.wait(timeout=2.0)
+
         for t in reader_threads:
             t.join(timeout=5.0)
-        readers_done.set()
 
         writer_thread.join(timeout=5.0)
 
