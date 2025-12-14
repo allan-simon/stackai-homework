@@ -62,7 +62,7 @@ variable "flow_log_retention_days" {
 variable "eks_cluster_version" {
   description = "Kubernetes version for EKS cluster"
   type        = string
-  default     = "1.31"
+  default     = "1.32"
 }
 
 variable "eks_public_access_enabled" {

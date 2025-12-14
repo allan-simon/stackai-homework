@@ -23,7 +23,7 @@ single_nat_gateway = false # HIGH AVAILABILITY: One NAT per AZ
 flow_log_retention_days = 30 # 30 days retention for production compliance
 
 # EKS Configuration
-eks_cluster_version    = "1.31"
+eks_cluster_version    = "1.32"
 eks_log_retention_days = 30
 
 # EKS Access Configuration
