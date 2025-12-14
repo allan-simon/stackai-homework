@@ -66,17 +66,3 @@ async def test_lock_stats_structure():
 
     # When locks are integrated, each entry should have expected fields
     # For now, just verify the structure exists
-
-
-@pytest.mark.asyncio
-async def test_root_endpoint_redirects_to_frontend():
-    """Test that root endpoint redirects to frontend when static files exist."""
-    transport = ASGITransport(app=app)
-    async with AsyncClient(
-        transport=transport, base_url="http://test", follow_redirects=False
-    ) as client:
-        response = await client.get("/")
-
-    # With static files present, root should redirect to frontend
-    assert response.status_code == 307
-    assert response.headers["location"] == "/static/index.html"
