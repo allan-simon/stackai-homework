@@ -9,11 +9,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, status
 
 from ...domain.schemas.library import LibraryCreate, LibraryResponse, LibraryUpdate
-from ...domain.schemas.search import SearchRequest, SearchResponse
+from ...domain.schemas.search import SearchRequest, SearchResponse, TextSearchRequest
 from ...domain.types import LibraryId
 from ...services.library_service import LibraryService
 from ...services.search_service import SearchService
-from ..dependencies import get_library_service, get_search_service
+from ...services.text_search_service import TextSearchService
+from ..dependencies import get_library_service, get_search_service, get_text_search_service
 
 router = APIRouter(prefix="/libraries", tags=["libraries"])
 
@@ -88,8 +89,8 @@ async def delete_library(
     "/{library_id}/search",
     response_model=SearchResponse,
     status_code=status.HTTP_200_OK,
-    summary="Search library",
-    description="Perform k-NN similarity search in a library using a query vector",
+    summary="Search library with vector",
+    description="Perform k-NN similarity search in a library using a pre-computed query vector",
 )
 async def search_library(
     library_id: str,
@@ -97,3 +98,40 @@ async def search_library(
     service: Annotated[SearchService, Depends(get_search_service)],
 ) -> SearchResponse:
     return await service.search(LibraryId(library_id), search_request)
+
+
+@router.post(
+    "/{library_id}/search/text",
+    response_model=SearchResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Search library with natural language",
+    description=(
+        "Perform semantic search using natural language query. "
+        "The text is converted to an embedding via Cohere API, then vector search is performed. "
+        "This endpoint is designed to be easily extractable to a separate microservice."
+    ),
+)
+async def search_library_text(
+    library_id: str,
+    search_request: TextSearchRequest,
+    service: Annotated[TextSearchService, Depends(get_text_search_service)],
+) -> SearchResponse:
+    """Search library using natural language query.
+
+    This endpoint demonstrates clean architecture with separable concerns:
+    - EmbeddingService: Can be extracted to separate service for independent scaling
+    - TextSearchService: Orchestrates embedding + search, minimal coupling
+    - SearchService: Core vector database operations
+
+    Future microservice path:
+    1. Deploy EmbeddingService as HTTP service
+    2. Update TextSearchService to call embedding service via HTTP
+    3. Deploy as API gateway or keep in vectordb
+    """
+    return await service.search_text(
+        library_id=LibraryId(library_id),
+        query_text=search_request.query_text,
+        k=search_request.k,
+        filters=search_request.filters,
+        include_vectors=search_request.include_vectors,
+    )
