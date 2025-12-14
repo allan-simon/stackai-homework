@@ -6,36 +6,14 @@
     <title>Vector DB - Dashboard</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/htmx.org@1.9.10"></script>
-    <style>
-        /* Define display properties for custom elements (inline by default) */
-        x-page-wrapper,
-        x-container,
-        x-header-content,
-        x-branding,
-        x-welcome-card,
-        x-health-test,
-        x-health-result,
-        x-health-success,
-        x-status-header,
-        x-feature-grid,
-        x-error {
-            display: block;
-        }
-
-        x-placeholder,
-        x-status-message,
-        x-icon {
-            display: inline;
-        }
-    </style>
 </head>
 <body class="bg-gray-50">
-    <x-page-wrapper class="min-h-screen flex flex-col">
+    <x-page-wrapper class="block min-h-screen flex flex-col">
         <!-- Header -->
         <header class="bg-white shadow-sm">
-            <x-container class="max-w-7xl mx-auto px-6 py-4">
-                <x-header-content class="flex items-center justify-between">
-                    <x-branding>
+            <x-container class="block max-w-7xl mx-auto px-6 py-4">
+                <x-header-content class="block flex items-center justify-between">
+                    <x-branding class="block">
                         <h1 class="text-2xl font-bold text-gray-900">Vector Database</h1>
                         <p class="text-sm text-gray-500 mt-1">REST API with SQLite + Custom Indexing</p>
                     </x-branding>
@@ -49,14 +27,14 @@
 
         <!-- Main Content -->
         <main class="flex-1 max-w-7xl mx-auto px-6 py-8 w-full">
-            <x-welcome-card class="bg-white rounded-lg shadow p-8 text-center">
+            <x-welcome-card class="block bg-white rounded-lg shadow p-8 text-center">
                 <h2 class="text-4xl font-bold text-gray-900 mb-4">Hello, World!</h2>
                 <p class="text-lg text-gray-600 mb-8">
                     Welcome to the Vector Database Frontend
                 </p>
 
                 <!-- Test HTMX -->
-                <x-health-test class="mb-8">
+                <x-health-test class="block mb-8">
                     <button
                         class="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-lg transition duration-200"
                         hx-get="/html/health"
@@ -65,13 +43,13 @@
                     >
                         Test API Connection (HTMX)
                     </button>
-                    <x-health-result id="health-result" class="mt-4 p-4 bg-gray-50 rounded-lg min-h-[60px] flex items-center justify-center">
+                    <x-health-result id="health-result" class="block mt-4 p-4 bg-gray-50 rounded-lg min-h-[60px] flex items-center justify-center">
                         <x-placeholder class="text-gray-400">Click the button to test the API connection</x-placeholder>
                     </x-health-result>
                 </x-health-test>
 
                 <!-- Features Grid -->
-                <x-feature-grid class="grid grid-cols-1 md:grid-cols-3 gap-6 mt-12">
+                <x-feature-grid class="block grid grid-cols-1 md:grid-cols-3 gap-6 mt-12">
                     <article class="p-6 bg-blue-50 rounded-lg">
                         <x-icon class="text-3xl mb-3">🗂️</x-icon>
                         <h3 class="font-semibold text-gray-900 mb-2">Libraries</h3>
@@ -104,7 +82,7 @@
 
         <!-- Footer -->
         <footer class="bg-white border-t border-gray-200 mt-auto">
-            <x-container class="max-w-7xl mx-auto px-6 py-4">
+            <x-container class="block max-w-7xl mx-auto px-6 py-4">
                 <p class="text-center text-sm text-gray-500">
                     Vector Database API &copy; 2024
                 </p>
@@ -118,7 +96,7 @@
         document.body.addEventListener('htmx:responseError', function(event) {
             const target = event.detail.target;
             if (target.id === 'health-result') {
-                target.innerHTML = '<x-error class="text-red-600 font-semibold"><x-icon class="text-2xl">❌</x-icon> API Connection Failed</x-error>';
+                target.innerHTML = '<x-error class="block text-red-600 font-semibold"><x-icon class="text-2xl">❌</x-icon> API Connection Failed</x-error>';
             }
         });
     </script>

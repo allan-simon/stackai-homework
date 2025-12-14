@@ -29,8 +29,8 @@ async def health_html() -> str:
     }
 
     return f"""
-    <x-health-success class="text-left">
-        <x-status-header class="flex items-center justify-center mb-2">
+    <x-health-success class="block text-left">
+        <x-status-header class="block flex items-center justify-center mb-2">
             <x-icon class="text-2xl mr-2">✅</x-icon>
             <x-status-message class="font-semibold text-green-600">API Connected</x-status-message>
         </x-status-header>
