@@ -135,7 +135,7 @@ async def test_recovery_service_recovers_all_libraries(
     # Verify recovery statistics
     assert stats["total_libraries"] == 1
     assert stats["total_vectors"] == 4
-    assert stats["duration_seconds"] > 0
+    assert stats["duration_seconds"] >= 0  # Can be 0.0 for very fast recovery (< 0.005s)
 
     # Verify the index was populated
     index = await index_manager.get_index(library.library_id)
