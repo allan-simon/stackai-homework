@@ -32,6 +32,11 @@ class Settings:
         # Logging
         self.log_level: str = os.getenv("LOG_LEVEL", "INFO")
 
+        # Cohere API (for text-to-embedding conversion)
+        self.cohere_api_key: str = os.getenv(
+            "COHERE_API_KEY", "pa6sRhnVAedMVClPAwoCvC1MjHKEwjtcGSTjWRMd"
+        )
+
 
 # Global settings instance
 settings = Settings()
