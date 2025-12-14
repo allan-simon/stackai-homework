@@ -9,6 +9,7 @@ from ..domain.types import DocumentId
 from ..repositories.chunk import ChunkRepository
 from ..repositories.document import DocumentRepository
 from ..repositories.library import LibraryRepository
+from .index_manager import IndexManager
 
 logger = logging.getLogger(__name__)
 
@@ -17,6 +18,7 @@ class ChunkService:
     """Service for chunk business logic.
 
     Handles validation, business rules, and orchestration of chunk operations.
+    Integrates with IndexManager to keep vector indexes in sync with CRUD operations.
     """
 
     def __init__(
@@ -24,6 +26,7 @@ class ChunkService:
         chunk_repository: ChunkRepository,
         document_repository: DocumentRepository,
         library_repository: LibraryRepository,
+        index_manager: IndexManager,
     ):
         """Initialize the chunk service.
 
@@ -31,10 +34,12 @@ class ChunkService:
             chunk_repository: Chunk repository for data access
             document_repository: Document repository for validation and updates
             library_repository: Library repository for validation
+            index_manager: Index manager for vector index operations
         """
         self.chunk_repo = chunk_repository
         self.document_repo = document_repository
         self.library_repo = library_repository
+        self.index_manager = index_manager
 
     async def create_chunk(self, document_id: str, create_data: ChunkCreate) -> ChunkResponse:
         """Create a new chunk with validation.
@@ -85,7 +90,14 @@ class ChunkService:
         # Add chunk_id to document's chunk list
         await self.document_repo.add_chunk_id(DocumentId(document_id), created.chunk_id)
 
-        logger.info(f"Created chunk: {created.chunk_id} for document {created.document_id}")
+        # Add vector to index
+        index = await self.index_manager.get_index(document.library_id)
+        index.insert(created.chunk_id, created.vector)
+
+        logger.info(
+            f"Created chunk: {created.chunk_id} for document {created.document_id} "
+            f"and added to index for library {document.library_id}"
+        )
 
         return self._to_response(created)
 
@@ -109,6 +121,10 @@ class ChunkService:
         if chunk is None:
             raise ResourceNotFoundError("Chunk", chunk_id)
 
+        # Track if vector changed for index update
+        vector_changed = False
+        library_id = None
+
         # Apply updates with validation
         if update_data.content is not None:
             if not update_data.content.strip():
@@ -131,6 +147,10 @@ class ChunkService:
                     f"Vector dimension {len(update_data.vector)} does not match library dimension {library.vector_dimension}",
                     field="vector",
                 )
+
+            # Mark vector as changed for index update
+            vector_changed = True
+            library_id = document.library_id
             chunk.vector = update_data.vector
 
         if update_data.metadata is not None:
@@ -138,7 +158,16 @@ class ChunkService:
 
         # Persist changes
         updated = await self.chunk_repo.update(chunk)
-        logger.info(f"Updated chunk: {updated.chunk_id}")
+
+        # Update index if vector changed
+        if vector_changed and library_id:
+            index = await self.index_manager.get_index(library_id)
+            # Delete old vector and insert new one
+            index.delete(updated.chunk_id)
+            index.insert(updated.chunk_id, updated.vector)
+            logger.info(f"Updated chunk: {updated.chunk_id} and refreshed in index")
+        else:
+            logger.info(f"Updated chunk: {updated.chunk_id}")
 
         return self._to_response(updated)
 
@@ -147,15 +176,24 @@ class ChunkService:
         if chunk is None:
             raise ResourceNotFoundError("Chunk", chunk_id)
 
+        # Get library_id through document for index removal
+        document = await self.document_repo.get_by_id(chunk.document_id)
+        if document is None:
+            raise ResourceNotFoundError("Document", chunk.document_id)
+
         # Remove chunk_id from document's chunk list
         await self.document_repo.remove_chunk_id(chunk.document_id, chunk.chunk_id)
 
-        # Delete the chunk
+        # Delete the chunk from database
         deleted = await self.chunk_repo.delete(chunk_id)
         if not deleted:
             raise ResourceNotFoundError("Chunk", chunk_id)
 
-        logger.info(f"Deleted chunk: {chunk_id}")
+        # Remove from index
+        index = await self.index_manager.get_index(document.library_id)
+        index.delete(chunk.chunk_id)
+
+        logger.info(f"Deleted chunk: {chunk_id} from database and index")
 
     def _to_response(self, chunk: Chunk) -> ChunkResponse:
         return ChunkResponse(
