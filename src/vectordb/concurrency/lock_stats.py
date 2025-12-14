@@ -24,50 +24,86 @@ from typing import Any
 
 from prometheus_client import Counter, Gauge, Histogram
 
+from prometheus_client import REGISTRY as _REGISTRY
+
 from .rw_lock import RWLock
+
+
+def _get_or_create_counter(name: str, documentation: str, labelnames: list[str]) -> Counter:
+    """Get existing counter or create new one.
+
+    This helper prevents duplicate registration errors in testing environments
+    where modules may be reloaded.
+    """
+    if name in _REGISTRY._names_to_collectors:
+        return _REGISTRY._names_to_collectors[name]  # type: ignore
+    return Counter(name, documentation, labelnames)
+
+
+def _get_or_create_histogram(
+    name: str, documentation: str, labelnames: list[str], buckets: tuple[float, ...]
+) -> Histogram:
+    """Get existing histogram or create new one.
+
+    This helper prevents duplicate registration errors in testing environments
+    where modules may be reloaded.
+    """
+    if name in _REGISTRY._names_to_collectors:
+        return _REGISTRY._names_to_collectors[name]  # type: ignore
+    return Histogram(name, documentation, labelnames, buckets=buckets)
+
+
+def _get_or_create_gauge(name: str, documentation: str, labelnames: list[str]) -> Gauge:
+    """Get existing gauge or create new one.
+
+    This helper prevents duplicate registration errors in testing environments
+    where modules may be reloaded.
+    """
+    if name in _REGISTRY._names_to_collectors:
+        return _REGISTRY._names_to_collectors[name]  # type: ignore
+    return Gauge(name, documentation, labelnames)
 
 
 # Prometheus metrics - module level (singleton across all locks)
 # These are automatically collected when /metrics endpoint is scraped
-
-read_acquisitions_total = Counter(
+read_acquisitions_total = _get_or_create_counter(
     "rwlock_read_acquisitions_total",
     "Total number of read lock acquisitions",
     ["lock_name"],
 )
 
-write_acquisitions_total = Counter(
+write_acquisitions_total = _get_or_create_counter(
     "rwlock_write_acquisitions_total",
     "Total number of write lock acquisitions",
     ["lock_name"],
 )
 
-lock_wait_seconds = Histogram(
+lock_wait_seconds = _get_or_create_histogram(
     "rwlock_wait_seconds",
     "Time spent waiting to acquire lock (seconds)",
     ["lock_name", "lock_type"],
     buckets=(0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0),
 )
 
-lock_timeouts_total = Counter(
+lock_timeouts_total = _get_or_create_counter(
     "rwlock_timeouts_total",
     "Total number of lock acquisition timeouts",
     ["lock_name", "lock_type"],
 )
 
-current_readers = Gauge(
+current_readers = _get_or_create_gauge(
     "rwlock_current_readers",
     "Current number of active read lock holders",
     ["lock_name"],
 )
 
-current_writers = Gauge(
+current_writers = _get_or_create_gauge(
     "rwlock_current_writers",
     "Current number of active write lock holders (0 or 1)",
     ["lock_name"],
 )
 
-waiting_writers = Gauge(
+waiting_writers = _get_or_create_gauge(
     "rwlock_waiting_writers",
     "Current number of writers waiting to acquire lock",
     ["lock_name"],

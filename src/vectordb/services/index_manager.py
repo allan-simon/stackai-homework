@@ -3,43 +3,54 @@
 This module provides a centralized manager for creating, caching, and accessing
 vector indexes for each library. It handles lazy initialization and provides
 methods to manage the lifecycle of index instances.
+
+The IndexManager wraps each VectorIndex in a LibraryIndex (thread-safe wrapper
+with RWLock) to enable concurrent read operations while ensuring exclusive write
+access.
 """
 
 import logging
 from threading import Lock
 from typing import Any
 
+from ..concurrency import LibraryIndex
 from ..domain.exceptions import ResourceNotFoundError
 from ..domain.models.library import Library
 from ..domain.types import LibraryId
-from ..indexing import VectorIndex, create_index
+from ..indexing import create_index
 from ..repositories.library import LibraryRepository
 
 logger = logging.getLogger(__name__)
 
 
 class IndexManager:
-    """Manager for vector index instances.
+    """Manager for vector index instances with thread-safe concurrent access.
 
-    This class maintains a cache of VectorIndex instances, one per library.
-    Indexes are created lazily on first access and cached in memory for
-    subsequent operations.
+    This class maintains a cache of LibraryIndex instances (thread-safe wrappers),
+    one per library. Indexes are created lazily on first access and cached in
+    memory for subsequent operations.
 
     The IndexManager is responsible for:
-    - Creating index instances based on library configuration
+    - Creating LibraryIndex instances (thread-safe wrappers with RWLock)
     - Caching indexes to avoid repeated instantiation
     - Providing thread-safe access to indexes
     - Managing index lifecycle (create, get, remove, clear)
 
     Thread Safety:
-    Uses a simple lock to protect the index cache. This provides basic
-    thread safety for concurrent access. More sophisticated reader-writer
-    locks will be added in Phase 8 for better performance.
+    - Cache protection: Simple lock protects the _indexes cache itself
+    - Index operations: Each LibraryIndex has its own RWLock for concurrent reads
+    - Per-library granularity: Different libraries don't block each other
+
+    This two-level locking strategy provides:
+    1. Fast cache lookups (simple lock, held briefly)
+    2. Concurrent searches within a library (LibraryIndex RWLock)
+    3. Scalability across libraries (independent locks)
 
     Attributes:
         _library_repo: Repository for fetching library metadata
-        _indexes: Cache mapping library_id -> VectorIndex instance
+        _indexes: Cache mapping library_id -> LibraryIndex instance
         _lock: Lock for thread-safe access to the cache
+        _is_warming_up: Flag indicating if recovery is in progress
     """
 
     def __init__(self, library_repository: LibraryRepository):
@@ -49,27 +60,29 @@ class IndexManager:
             library_repository: Repository for fetching library metadata
         """
         self._library_repo = library_repository
-        self._indexes: dict[LibraryId, VectorIndex] = {}
+        self._indexes: dict[LibraryId, LibraryIndex] = {}
         self._lock = Lock()
         self._is_warming_up = True  # Start in warm-up state until recovery completes
 
-    async def get_index(self, library_id: LibraryId) -> VectorIndex:
-        """Get or create an index for a library.
+    async def get_index(self, library_id: LibraryId) -> LibraryIndex:
+        """Get or create a thread-safe index for a library.
 
         This method implements lazy initialization: if an index doesn't exist
-        in the cache, it fetches the library metadata and creates the index.
+        in the cache, it fetches the library metadata and creates a LibraryIndex
+        (thread-safe wrapper with RWLock).
 
         Args:
             library_id: Library identifier
 
         Returns:
-            VectorIndex instance for the library
+            LibraryIndex instance for the library (thread-safe with RWLock)
 
         Raises:
             ResourceNotFoundError: If library does not exist
 
         Example:
             >>> index = await index_manager.get_index("lib-123")
+            >>> # Multiple threads can search concurrently
             >>> results = index.search(query_vector, k=10)
         """
         # Fast path: check cache without lock (read-only check)
@@ -89,30 +102,34 @@ class IndexManager:
             if library is None:
                 raise ResourceNotFoundError("Library", library_id)
 
-            # Create and cache the index
+            # Create VectorIndex
             logger.info(
                 f"Creating index for library {library_id}: "
                 f"type={library.index_type}, dimension={library.vector_dimension}"
             )
-            index = create_index(
+            vector_index = create_index(
                 index_type=library.index_type,
                 dimension=library.vector_dimension,
                 config=library.index_config,
             )
-            self._indexes[library_id] = index
-            return index
 
-    async def create_index_for_library(self, library: Library) -> VectorIndex:
-        """Create a new index instance for a library.
+            # Wrap in LibraryIndex for thread-safe concurrent access
+            library_index = LibraryIndex(vector_index, library_id=library_id)
+            self._indexes[library_id] = library_index
+            return library_index
 
-        This method creates a new index and adds it to the cache. It's typically
-        called when a library is first created or when an index needs to be rebuilt.
+    async def create_index_for_library(self, library: Library) -> LibraryIndex:
+        """Create a new thread-safe index instance for a library.
+
+        This method creates a new LibraryIndex (thread-safe wrapper) and adds it
+        to the cache. It's typically called when a library is first created or
+        when an index needs to be rebuilt.
 
         Args:
             library: Library domain model with index configuration
 
         Returns:
-            Newly created VectorIndex instance
+            Newly created LibraryIndex instance (thread-safe with RWLock)
 
         Example:
             >>> library = Library.create(name="docs", vector_dimension=768, index_type="hnsw")
@@ -123,13 +140,15 @@ class IndexManager:
                 f"Creating new index for library {library.library_id}: "
                 f"type={library.index_type}, dimension={library.vector_dimension}"
             )
-            index = create_index(
+            vector_index = create_index(
                 index_type=library.index_type,
                 dimension=library.vector_dimension,
                 config=library.index_config,
             )
-            self._indexes[library.library_id] = index
-            return index
+            # Wrap in LibraryIndex for thread-safe concurrent access
+            library_index = LibraryIndex(vector_index, library_id=library.library_id)
+            self._indexes[library.library_id] = library_index
+            return library_index
 
     def remove_index(self, library_id: LibraryId) -> bool:
         """Remove an index from the cache.
@@ -156,17 +175,18 @@ class IndexManager:
             logger.debug(f"No cached index found for library {library_id}")
             return False
 
-    async def rebuild_index(self, library_id: LibraryId) -> VectorIndex:
+    async def rebuild_index(self, library_id: LibraryId) -> LibraryIndex:
         """Rebuild an index by removing and recreating it.
 
         This method is useful when index configuration changes or when
-        the index needs to be reset.
+        the index needs to be reset. The old index is removed and a new
+        LibraryIndex (thread-safe wrapper) is created.
 
         Args:
             library_id: Library identifier
 
         Returns:
-            Newly rebuilt VectorIndex instance
+            Newly rebuilt LibraryIndex instance (thread-safe with RWLock)
 
         Raises:
             ResourceNotFoundError: If library does not exist
@@ -225,23 +245,25 @@ class IndexManager:
             library_id: Library identifier
 
         Returns:
-            Dictionary with index information (size, dimension) or None if not cached
+            Dictionary with index information (size, dimension, lock status) or None if not cached
 
         Example:
             >>> info = index_manager.get_index_info("lib-123")
             >>> if info:
             >>>     print(f"Index has {info['size']} vectors")
+            >>>     print(f"Active readers: {info['lock_status']['readers']}")
         """
         with self._lock:
             if library_id not in self._indexes:
                 return None
 
-            index = self._indexes[library_id]
+            library_index = self._indexes[library_id]
             return {
                 "library_id": library_id,
-                "size": index.size(),
-                "dimension": index.dimension(),
+                "size": library_index.size(),
+                "dimension": library_index.dimension(),
                 "cached": True,
+                "lock_status": library_index.get_lock_status(),
             }
 
     def is_warming_up(self) -> bool:
