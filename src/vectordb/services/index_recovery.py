@@ -6,6 +6,7 @@ after a restart without losing indexed data.
 """
 
 import logging
+import time
 from typing import Any
 
 from ..domain.types import LibraryId
@@ -77,8 +78,6 @@ class IndexRecoveryService:
             >>> stats = await recovery_service.recover_all_indexes()
             >>> print(f"Recovered {stats['total_vectors']} vectors")
         """
-        import time
-
         self._is_recovering = True
         start_time = time.time()
 
@@ -123,8 +122,6 @@ class IndexRecoveryService:
         Returns:
             Dictionary with recovery statistics for this library
         """
-        import time
-
         start_time = time.time()
 
         logger.info(f"Recovering index for library {library_id}")
