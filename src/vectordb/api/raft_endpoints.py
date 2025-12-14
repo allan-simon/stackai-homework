@@ -138,12 +138,20 @@ async def append_entries(
         f"entries={len(entries_request.entries)})"
     )
 
-    # For now, just return a placeholder
-    # AppendEntries will be fully implemented in Phase 3
+    # Call Raft node's AppendEntries handler
+    current_term, success, match_index = raft_node.handle_append_entries(
+        term=entries_request.term,
+        leader_id=entries_request.leader_id,
+        prev_log_index=entries_request.prev_log_index,
+        prev_log_term=entries_request.prev_log_term,
+        entries=entries_request.entries,
+        leader_commit=entries_request.leader_commit,
+    )
+
     return AppendEntriesResponseSchema(
-        term=raft_node.get_term(),
-        success=False,
-        match_index=0,
+        term=current_term,
+        success=success,
+        match_index=match_index,
     )
 
 

@@ -298,7 +298,79 @@ class RaftNode:
             # Reset timer for next heartbeat
             self._reset_heartbeat_timer()
 
-            # Note: Actual heartbeat (AppendEntries) sending will be implemented in Step 3
+        # Send heartbeats outside the lock to avoid blocking
+        self._send_heartbeats()
+
+    def _send_heartbeats(self) -> None:
+        """Send heartbeat (empty AppendEntries) to all followers.
+
+        This is called periodically by the leader to maintain leadership
+        and prevent followers from starting elections.
+        """
+        # Get current state under lock
+        with self._lock:
+            if self.state != NodeState.LEADER:
+                return
+
+            current_term = self.persistent.current_term
+            last_log_index = len(self.persistent.log)
+            last_log_term = self.persistent.log[-1].term if self.persistent.log else 0
+
+        # Send heartbeats to all peers (outside lock)
+        from vectordb.clustering.raft_rpc import RaftRPCClient
+        from vectordb.clustering.raft_state import AppendEntriesRequest
+
+        rpc_client = RaftRPCClient(timeout_seconds=0.5)
+        try:
+            for peer in self.config.get_peer_nodes():
+                # Create heartbeat (empty AppendEntries)
+                request = AppendEntriesRequest(
+                    term=current_term,
+                    leader_id=self.node_id,
+                    prev_log_index=last_log_index,
+                    prev_log_term=last_log_term,
+                    entries=[],  # Empty = heartbeat
+                    leader_commit=self.volatile.commit_index,
+                )
+
+                response = rpc_client.send_append_entries(peer.get_url(), request)
+
+                if response is None:
+                    logger.warning(
+                        f"Node {self.node_id}: Failed to send heartbeat to {peer.node_id}"
+                    )
+                    continue
+
+                # Process response
+                with self._lock:
+                    # Check if we're still leader in the same term
+                    if (
+                        self.state != NodeState.LEADER
+                        or self.persistent.current_term != current_term
+                    ):
+                        logger.debug(
+                            f"Node {self.node_id}: Ignoring heartbeat response "
+                            f"(no longer leader in term {current_term})"
+                        )
+                        break
+
+                    # If follower has higher term, step down
+                    if response.term > self.persistent.current_term:
+                        logger.info(
+                            f"Node {self.node_id}: Discovered higher term {response.term} "
+                            f"from {peer.node_id}, stepping down from LEADER"
+                        )
+                        self._become_follower(response.term)
+                        break
+
+                    # Heartbeat acknowledged
+                    if response.success:
+                        logger.debug(
+                            f"Node {self.node_id}: Heartbeat acknowledged by {peer.node_id}"
+                        )
+
+        finally:
+            rpc_client.close()
 
     def _cancel_timers(self) -> None:
         """Cancel all active timers."""
@@ -416,6 +488,90 @@ class RaftNode:
 
         # Same term: longer log is more up-to-date
         return candidate_last_index >= our_last_index
+
+    def handle_append_entries(
+        self,
+        term: int,
+        leader_id: str,
+        prev_log_index: int,
+        prev_log_term: int,
+        entries: list,
+        leader_commit: int,
+    ) -> tuple[int, bool, int]:
+        """Handle AppendEntries RPC from leader.
+
+        This implements both heartbeat (empty entries) and log replication.
+        For Step 3, we primarily handle heartbeats to maintain leadership.
+
+        Raft's AppendEntries rules:
+        1. Reply false if term < currentTerm
+        2. Reply false if log doesn't contain an entry at prevLogIndex
+           whose term matches prevLogTerm
+        3. If existing entry conflicts with new one (same index, different terms),
+           delete the existing entry and all that follow it
+        4. Append any new entries not already in the log
+        5. If leaderCommit > commitIndex, set commitIndex = min(leaderCommit, index of last new entry)
+
+        Args:
+            term: Leader's term
+            leader_id: Leader's node ID
+            prev_log_index: Index of log entry immediately preceding new ones
+            prev_log_term: Term of prev_log_index entry
+            entries: Log entries to append (empty for heartbeat)
+            leader_commit: Leader's commit index
+
+        Returns:
+            Tuple of (current_term, success, match_index)
+        """
+        with self._lock:
+            # Rule 1: Reply false if term < currentTerm
+            if term < self.persistent.current_term:
+                logger.info(
+                    f"Node {self.node_id}: Rejecting AppendEntries from {leader_id} "
+                    f"(stale term: {term} < {self.persistent.current_term})"
+                )
+                return (self.persistent.current_term, False, 0)
+
+            # If we see a higher or equal term, step down to follower
+            if term >= self.persistent.current_term:
+                if term > self.persistent.current_term:
+                    logger.info(
+                        f"Node {self.node_id}: Discovered higher term {term} from leader {leader_id}, "
+                        f"stepping down from {self.state.value}"
+                    )
+                    self._become_follower(term)
+                elif self.state == NodeState.CANDIDATE:
+                    # Same term but we're candidate - discovered the leader
+                    logger.info(
+                        f"Node {self.node_id}: Discovered leader {leader_id} in term {term}, "
+                        f"stepping down from CANDIDATE"
+                    )
+                    self._become_follower(term)
+
+                # Update current leader
+                self.current_leader_id = leader_id
+
+                # Reset election timer (heartbeat received)
+                self._reset_election_timer()
+
+            # For Step 3: Handle heartbeats (empty entries list)
+            # Full log replication will be implemented in Step 4
+            if not entries:
+                # Heartbeat - just reset timer and acknowledge
+                logger.debug(
+                    f"Node {self.node_id}: Received heartbeat from leader {leader_id} "
+                    f"(term={term})"
+                )
+                match_index = len(self.persistent.log)
+                return (self.persistent.current_term, True, match_index)
+
+            # For Step 4: Log replication logic will go here
+            # For now, reject non-empty entries with a log message
+            logger.warning(
+                f"Node {self.node_id}: Received AppendEntries with {len(entries)} entries "
+                f"from {leader_id}, but log replication not yet implemented (Step 4)"
+            )
+            return (self.persistent.current_term, False, 0)
 
     # =========================================================================
     # Election Logic
