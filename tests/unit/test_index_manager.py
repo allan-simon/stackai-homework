@@ -5,7 +5,6 @@ import pytest
 from vectordb.domain.exceptions import ResourceNotFoundError
 from vectordb.domain.models.library import Library
 from vectordb.indexing import FlatIndex, HNSWIndex, IVFIndex
-from vectordb.repositories.library import LibraryRepository
 from vectordb.services.index_manager import IndexManager
 
 
