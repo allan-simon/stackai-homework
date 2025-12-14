@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
+from vectordb.domain.models.chunk import Chunk
 from vectordb.domain.models.document import Document
 from vectordb.domain.models.library import Library
-from vectordb.domain.schemas.chunk import ChunkCreate
 from vectordb.domain.schemas.search import SearchRequest
 from vectordb.repositories.chunk import ChunkRepository
 from vectordb.repositories.document import DocumentRepository
@@ -105,13 +105,13 @@ async def populated_library(library_repo, chunk_repo):
 
     chunks = []
     for vector, content in test_vectors:
-        chunk = ChunkCreate(
+        chunk = Chunk.create(
             document_id=document.document_id,
             content=content,
             vector=vector,
             metadata={"test": True},
         )
-        created_chunk = await chunk_repo.create(chunk.to_domain_model())
+        created_chunk = await chunk_repo.create(chunk)
         chunks.append(created_chunk)
 
     return library, chunks, document
@@ -209,12 +209,12 @@ async def test_recovery_handles_multiple_libraries(db, library_repo, chunk_repo)
 
         # Create chunks
         for j in range(3):
-            chunk = ChunkCreate(
+            chunk = Chunk.create(
                 document_id=document.document_id,
                 content=f"chunk {i}-{j}",
                 vector=[float(j), 0.0, 0.0],
                 metadata={},
-            ).to_domain_model()
+            )
             await chunk_repo.create(chunk)
 
         libraries_data.append((library, document))
