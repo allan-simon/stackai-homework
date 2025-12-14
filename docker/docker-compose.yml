@@ -46,7 +46,7 @@ services:
       - DYNAMIC_CONFIG_FILE_PATH=config/dynamicconfig/development-sql.yaml
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "sh", "-c", "nc -z localhost 7233 || exit 1"]
+      test: ["CMD", "wget", "--spider", "--quiet", "http://localhost:8233"]
       interval: 10s
       timeout: 5s
       retries: 30
