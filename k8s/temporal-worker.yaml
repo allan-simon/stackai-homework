@@ -1,0 +1,88 @@
+# Temporal Worker Deployment
+#
+# This deployment runs the Temporal worker process that executes workflow activities.
+# The worker connects to the Temporal server via gRPC and polls for tasks to execute.
+#
+# Architecture:
+# - Worker connects to Temporal Server (port 7233) via gRPC
+# - Worker executes Activities that interact with our vectordb SQLite database
+# - Worker does NOT access Temporal's database (only Temporal Server does)
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: temporal-worker
+  labels:
+    app: temporal
+    component: worker
+spec:
+  # Multiple replicas can run in parallel for better throughput
+  replicas: 2
+
+  selector:
+    matchLabels:
+      app: temporal
+      component: worker
+
+  template:
+    metadata:
+      labels:
+        app: temporal
+        component: worker
+    spec:
+      containers:
+      - name: worker
+        # Use the same image as the vectordb API since it contains the workflow code
+        image: 730100657422.dkr.ecr.eu-west-1.amazonaws.com/vectordb-staging:staging-latest
+        imagePullPolicy: IfNotPresent
+
+        # Run the worker module
+        command: ["python", "-m", "vectordb.workflows.worker"]
+
+        # Environment variables from ConfigMap
+        envFrom:
+        - configMapRef:
+            name: vectordb-config
+
+        # Environment variables from Secret
+        env:
+        - name: COHERE_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: vectordb-secrets
+              key: cohere-api-key
+
+        - name: LLM_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: vectordb-secrets
+              key: llm-api-key
+              optional: true
+
+        # Temporal connection (from ConfigMap)
+        # TEMPORAL_HOST should be set in configmap to: temporal-server:7233
+
+        # Resource limits
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "1Gi"
+            cpu: "1000m"
+
+        # Volume mount for accessing vectordb SQLite database
+        # Workers need read/write access to execute activities
+        volumeMounts:
+        - name: data
+          mountPath: /app/data
+
+      # Shared volume with the main API
+      # Note: In production, consider using a shared database service instead
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: vectordb-data
+
+      # Restart policy
+      restartPolicy: Always

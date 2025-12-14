@@ -19,6 +19,65 @@ This directory provides two deployment options:
 - **StatefulSet**: 3-node Raft cluster with automatic PVCs
 - **Services**: Headless service for StatefulSet DNS + load-balanced service
 
+### Temporal Workflow Engine (for RAG workflows)
+
+⚠️ **DEMO CONFIGURATION - NOT FOR PRODUCTION USE** ⚠️
+
+The deployment includes Temporal for durable workflow execution (RAG pipelines). This setup uses **SQLite for simplicity** in demo/interview contexts.
+
+**For production environments, you should:**
+1. Use the official [Temporal Helm chart](https://github.com/temporalio/helm-charts)
+2. Use PostgreSQL, MySQL, or Cassandra as the backend (NOT SQLite)
+3. Deploy multiple replicas with proper clustering
+4. Use external managed database services (e.g., AWS RDS)
+5. Configure proper monitoring and alerting
+
+**Components:**
+- **temporal-server.yaml**: StatefulSet running Temporal server with SQLite backend (1 replica)
+- **temporal-worker.yaml**: Deployment running workflow workers (2 replicas)
+- **ConfigMap**: Contains `TEMPORAL_HOST` for gRPC connection
+
+**Architecture:**
+```
+┌─────────────────┐
+│  VectorDB API   │──┐
+│ (starts         │  │
+│  workflows)     │  │
+└─────────────────┘  │
+                     │ gRPC (port 7233)
+┌─────────────────┐  │
+│ Temporal Worker │──┤
+│ (2 replicas)    │  │
+│ (executes RAG   │  │
+│  activities)    │  │
+└─────────────────┘  │
+         │           │
+         │           ▼
+         │    ┌──────────────────┐
+         │    │ Temporal Server  │
+         │    │ (StatefulSet)    │
+         │    │ + SQLite PVC     │
+         │    └──────────────────┘
+         │
+         ▼
+┌─────────────────┐
+│ VectorDB SQLite │
+│ (shared PVC)    │
+└─────────────────┘
+```
+
+**Why SQLite is OK for demo:**
+- Shows StatefulSet usage with persistent storage
+- Demonstrates Temporal integration concepts
+- Suitable for interview/demo scale (low throughput)
+- Keeps infrastructure simple and understandable
+
+**SQLite limitations:**
+- ❌ Single node only (no horizontal scaling)
+- ❌ Not suitable for high throughput production workloads
+- ❌ Limited concurrent connection handling
+- ❌ No built-in replication or high availability
+
 ## Prerequisites
 
 1. **Kubernetes cluster** (EKS, GKE, or local with minikube/kind)
@@ -50,15 +109,26 @@ aws eks update-kubeconfig --region eu-west-1 --name <cluster-name>
 # For staging: <account-id>.dkr.ecr.eu-west-1.amazonaws.com/vectordb-staging:staging-latest
 # For production: <account-id>.dkr.ecr.eu-west-1.amazonaws.com/vectordb-production:production-latest
 
-# Deploy resources in order
+# Deploy resources in order (without Temporal)
 kubectl apply -f k8s/storageclass.yaml
 kubectl apply -f k8s/pvc.yaml
 kubectl apply -f k8s/configmap.yaml
 kubectl apply -f k8s/deployment.yaml
 kubectl apply -f k8s/service.yaml
 
+# Or with Temporal (for RAG workflows)
+kubectl apply -f k8s/storageclass.yaml
+kubectl apply -f k8s/pvc.yaml
+kubectl apply -f k8s/configmap.yaml
+kubectl apply -f k8s/temporal-server.yaml
+kubectl wait --for=condition=ready pod -l app=temporal,component=server --timeout=120s
+kubectl apply -f k8s/temporal-worker.yaml
+kubectl apply -f k8s/deployment.yaml
+kubectl apply -f k8s/service.yaml
+
 # Verify
 kubectl get all -l app=vectordb
+kubectl get all -l app=temporal  # if deployed with Temporal
 ```
 
 **After this bootstrap**, the CD pipeline will automatically update the deployment when changes are pushed to master/main.
@@ -115,6 +185,32 @@ kubectl apply -f k8s/configmap.yaml
 kubectl apply -f k8s/statefulset.yaml
 ```
 
+**Option C: With Temporal Workflow Engine** (for RAG workflows)
+
+```bash
+# Apply base resources
+kubectl apply -f k8s/storageclass.yaml
+kubectl apply -f k8s/pvc.yaml
+kubectl apply -f k8s/configmap.yaml  # Includes TEMPORAL_HOST config
+
+# Deploy Temporal server (StatefulSet with SQLite)
+kubectl apply -f k8s/temporal-server.yaml
+
+# Wait for Temporal server to be ready
+kubectl wait --for=condition=ready pod -l app=temporal,component=server --timeout=120s
+
+# Deploy Temporal worker (executes workflow activities)
+kubectl apply -f k8s/temporal-worker.yaml
+
+# Deploy main VectorDB API
+kubectl apply -f k8s/deployment.yaml
+kubectl apply -f k8s/service.yaml
+
+# Verify all components
+kubectl get all -l app=vectordb
+kubectl get all -l app=temporal
+```
+
 ### 4. Verify Deployment
 
 ```bash
@@ -144,6 +240,25 @@ curl http://localhost:8080/health
 kubectl exec -it <pod-name> -- curl http://localhost:8000/health
 ```
 
+### 6. Access Temporal Web UI (if deployed)
+
+```bash
+# Port forward Temporal Web UI
+kubectl port-forward svc/temporal-server 8233:8233
+
+# Open in browser
+open http://localhost:8233
+
+# Or access directly
+curl http://localhost:8233
+```
+
+The Temporal Web UI lets you:
+- Monitor running workflows
+- View workflow history
+- Inspect activity execution
+- Debug workflow failures
+
 ## Configuration
 
 Configuration is managed through the ConfigMap (`configmap.yaml`). Available settings:
@@ -158,6 +273,7 @@ Configuration is managed through the ConfigMap (`configmap.yaml`). Available set
 | `DATABASE_PATH` | /app/data/vectordb.sqlite | SQLite database path |
 | `DATABASE_WAL_MODE` | true | Enable SQLite WAL mode |
 | `LOG_LEVEL` | INFO | Logging level (DEBUG, INFO, WARNING, ERROR) |
+| `TEMPORAL_HOST` | temporal-server:7233 | Temporal server gRPC endpoint |
 
 To modify configuration:
 1. Edit `k8s/configmap.yaml`
@@ -354,11 +470,20 @@ To remove all resources:
 # Delete all at once
 kubectl delete -f k8s/
 
-# Or individually
+# Or individually (without Temporal)
 kubectl delete deployment vectordb
 kubectl delete service vectordb
 kubectl delete configmap vectordb-config
+kubectl delete pvc vectordb-data
+
+# With Temporal
+kubectl delete deployment temporal-worker
+kubectl delete statefulset temporal-server
+kubectl delete service temporal-server temporal-server-headless
+kubectl delete pvc -l app=temporal
 ```
+
+Note: PVCs are not automatically deleted when you delete StatefulSets. Delete them manually to free up storage.
 
 ## Next Steps
 
