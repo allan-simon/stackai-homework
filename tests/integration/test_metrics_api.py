@@ -69,14 +69,14 @@ async def test_lock_stats_structure():
 
 
 @pytest.mark.asyncio
-async def test_root_endpoint_includes_metrics():
-    """Test that root endpoint advertises metrics endpoint."""
+async def test_root_endpoint_redirects_to_frontend():
+    """Test that root endpoint redirects to frontend when static files exist."""
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
+    async with AsyncClient(
+        transport=transport, base_url="http://test", follow_redirects=False
+    ) as client:
         response = await client.get("/")
 
-    assert response.status_code == 200
-    data = response.json()
-
-    assert "metrics" in data
-    assert data["metrics"] == "/metrics"
+    # With static files present, root should redirect to frontend
+    assert response.status_code == 307
+    assert response.headers["location"] == "/static/index.html"
