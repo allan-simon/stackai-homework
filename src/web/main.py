@@ -1,0 +1,55 @@
+"""
+Web Frontend Service
+Serves static files and HTML fragments for HTMX-based UI
+"""
+
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
+
+from .html.health import router as html_router
+
+
+def create_web_app() -> FastAPI:
+    """
+    Factory function to create the Web Frontend FastAPI application.
+
+    This serves:
+    - Static files (HTML, CSS, JS) at /static
+    - HTML fragments for HTMX at /html
+    - Root endpoint redirects to /static/index.html
+
+    This allows the app to be used in multiple deployment modes:
+    - Standalone: Run this app directly (microservice mode)
+    - Monolith: Mount this app in a parent FastAPI app alongside other services
+
+    Returns:
+        FastAPI: Configured Web Frontend application
+    """
+    _app = FastAPI(
+        title="Web Frontend",
+        description="HTMX-based web interface for Vector Database",
+        version="0.1.0",
+    )
+
+    # Include HTML fragment endpoints (for HTMX)
+    _app.include_router(html_router, prefix="/html")
+
+    # Mount static files
+    project_root = Path(__file__).parent.parent.parent
+    static_path = project_root / "static"
+    if static_path.exists():
+        _app.mount("/static", StaticFiles(directory=str(static_path), html=True), name="static")
+
+    @_app.get("/")
+    async def root():
+        """Root endpoint - redirects to static frontend"""
+        return RedirectResponse(url="/static/index.html")
+
+    return _app
+
+
+# Create the app instance (for standalone execution)
+app = create_web_app()
