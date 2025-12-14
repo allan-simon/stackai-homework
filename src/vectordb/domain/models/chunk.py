@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid7
 
-from ..types import ChunkId, DocumentId, LibraryId
+from ..types import ChunkId, DocumentId
 
 
 @dataclass
@@ -13,12 +13,11 @@ class Chunk:
     """Domain model for a text chunk.
 
     A chunk is a piece of text with an associated embedding vector.
-    It belongs to both a document and a library.
+    It belongs to a document (which belongs to a library).
     """
 
     chunk_id: ChunkId
     document_id: DocumentId
-    library_id: LibraryId
     content: str
     vector: list[float]
     metadata: dict[str, Any]
@@ -28,7 +27,6 @@ class Chunk:
     def create(
         cls,
         document_id: DocumentId,
-        library_id: LibraryId,
         content: str,
         vector: list[float],
         metadata: dict[str, Any] | None = None,
@@ -37,7 +35,6 @@ class Chunk:
 
         Args:
             document_id: ID of the document this chunk belongs to
-            library_id: ID of the library this chunk belongs to
             content: Text content of the chunk
             vector: Embedding vector for the chunk
             metadata: Additional metadata
@@ -48,7 +45,6 @@ class Chunk:
         return cls(
             chunk_id=ChunkId(str(uuid7())),
             document_id=document_id,
-            library_id=library_id,
             content=content,
             vector=vector,
             metadata=metadata or {},

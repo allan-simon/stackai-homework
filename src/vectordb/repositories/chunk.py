@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any, override
 
 from ..domain.models.chunk import Chunk
-from ..domain.types import ChunkId, DocumentId, LibraryId
+from ..domain.types import ChunkId, DocumentId
 from .base import BaseRepository
 
 
@@ -32,14 +32,13 @@ class ChunkRepository(BaseRepository[Chunk]):
         """
         sql = """
             INSERT INTO chunks (
-                chunk_id, document_id, library_id, content,
+                chunk_id, document_id, content,
                 vector, metadata, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?)
         """
         params = (
             chunk.chunk_id,
             chunk.document_id,
-            chunk.library_id,
             chunk.content,
             self._pack_vector(chunk.vector),
             json.dumps(chunk.metadata),
@@ -156,42 +155,6 @@ class ChunkRepository(BaseRepository[Chunk]):
             rows = await cursor.fetchall()
             return [self._row_to_chunk(row) for row in rows]
 
-    async def list_by_library(self, library_id: LibraryId) -> list[Chunk]:
-        """Retrieve all chunks for a specific library.
-
-        Args:
-            library_id: ID of the library
-
-        Returns:
-            List of chunks in the library
-        """
-        sql = "SELECT * FROM chunks WHERE library_id = ? ORDER BY created_at DESC"
-
-        async with self.db.connection() as conn:
-            cursor = await conn.execute(sql, (library_id,))
-            rows = await cursor.fetchall()
-            return [self._row_to_chunk(row) for row in rows]
-
-    async def get_vectors_by_library(
-        self, library_id: LibraryId
-    ) -> list[tuple[ChunkId, list[float]]]:
-        """Retrieve all chunk IDs and vectors for a library.
-
-        Useful for building or rebuilding vector indexes.
-
-        Args:
-            library_id: ID of the library
-
-        Returns:
-            List of (chunk_id, vector) tuples
-        """
-        sql = "SELECT chunk_id, vector FROM chunks WHERE library_id = ?"
-
-        async with self.db.connection() as conn:
-            cursor = await conn.execute(sql, (library_id,))
-            rows = await cursor.fetchall()
-            return [(ChunkId(row["chunk_id"]), self._unpack_vector(row["vector"])) for row in rows]
-
     async def count_by_document(self, document_id: DocumentId) -> int:
         """Count chunks in a document.
 
@@ -205,22 +168,6 @@ class ChunkRepository(BaseRepository[Chunk]):
 
         async with self.db.connection() as conn:
             cursor = await conn.execute(sql, (document_id,))
-            row = await cursor.fetchone()
-            return row[0] if row else 0
-
-    async def count_by_library(self, library_id: LibraryId) -> int:
-        """Count chunks in a library.
-
-        Args:
-            library_id: ID of the library
-
-        Returns:
-            Number of chunks
-        """
-        sql = "SELECT COUNT(*) FROM chunks WHERE library_id = ?"
-
-        async with self.db.connection() as conn:
-            cursor = await conn.execute(sql, (library_id,))
             row = await cursor.fetchone()
             return row[0] if row else 0
 
@@ -279,7 +226,6 @@ class ChunkRepository(BaseRepository[Chunk]):
         return Chunk(
             chunk_id=ChunkId(row["chunk_id"]),
             document_id=DocumentId(row["document_id"]),
-            library_id=LibraryId(row["library_id"]),
             content=row["content"],
             vector=self._unpack_vector(row["vector"]),
             metadata=json.loads(row["metadata"]),

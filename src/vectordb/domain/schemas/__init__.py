@@ -9,7 +9,7 @@ These schemas are separate from domain models and serve as DTOs
 (Data Transfer Objects) at the API boundary.
 """
 
-from .chunk import ChunkCreate, ChunkResponse, ChunkWithScore
+from .chunk import ChunkCreate, ChunkResponse, ChunkUpdate, ChunkWithScore
 from .document import DocumentCreate, DocumentResponse, DocumentUpdate
 from .library import LibraryCreate, LibraryResponse, LibraryUpdate
 from .search import SearchRequest, SearchResponse
@@ -25,6 +25,7 @@ __all__ = [
     "DocumentResponse",
     # Chunk schemas
     "ChunkCreate",
+    "ChunkUpdate",
     "ChunkResponse",
     "ChunkWithScore",
     # Search schemas

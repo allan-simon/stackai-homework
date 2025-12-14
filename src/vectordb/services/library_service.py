@@ -58,7 +58,6 @@ class LibraryService:
         return self._to_response(created)
 
     async def get_library(self, library_id: str) -> LibraryResponse:
-        """Get a library by ID."""
         library = await self.repository.get_by_id(library_id)
         if library is None:
             raise ResourceNotFoundError("Library", library_id)
@@ -66,13 +65,10 @@ class LibraryService:
         return self._to_response(library)
 
     async def list_libraries(self) -> list[LibraryResponse]:
-        """List all libraries."""
         libraries = await self.repository.list_all()
         return [self._to_response(lib) for lib in libraries]
 
     async def update_library(self, library_id: str, update_data: LibraryUpdate) -> LibraryResponse:
-        """Update an existing library (partial updates supported)."""
-        # Get existing library
         library = await self.repository.get_by_id(library_id)
         if library is None:
             raise ResourceNotFoundError("Library", library_id)
@@ -98,7 +94,6 @@ class LibraryService:
         return self._to_response(updated)
 
     async def delete_library(self, library_id: str) -> None:
-        """Delete a library by ID."""
         deleted = await self.repository.delete(library_id)
         if not deleted:
             raise ResourceNotFoundError("Library", library_id)
@@ -106,7 +101,6 @@ class LibraryService:
         logger.info(f"Deleted library: {library_id}")
 
     def _to_response(self, library: Library) -> LibraryResponse:
-        """Convert domain model to response schema."""
         return LibraryResponse(
             library_id=library.library_id,
             name=library.name,
