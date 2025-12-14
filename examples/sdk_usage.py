@@ -121,34 +121,33 @@ async def main():
                 )
 
             # ================================================================
-            # Step 5: Search for similar vectors
+            # Step 5: Search for similar vectors (NOT YET IMPLEMENTED)
             # ================================================================
-            print("\n[5] Performing similarity search...")
-
-            # Generate query vector (in real usage, embed query text with Cohere)
-            query_vector = [random.random() for _ in range(384)]
-
-            search_results = await client.search(
-                library_id=library_id,
-                query_vector=query_vector,
-                k=3,
-                filters={},
-                include_vectors=False,  # Don't include vectors in response
-            )
-
-            print(f"✓ Found {search_results['total']} result(s)")
-            print(f"  Query dimension: {search_results['query_dimension']}")
-            print("\nTop results:")
-            for i, result in enumerate(search_results["results"], 1):
-                print(f"\n  [{i}] Score: {result['score']:.4f}")
-                print(f"      Content: {result['content'][:60]}...")
-                print(f"      Chunk ID: {result['chunk_id'][:20]}...")
-                print(f"      Metadata: {result['metadata']}")
+            # NOTE: Search functionality not yet implemented in backend (Phase 5)
+            # Uncomment when search endpoint is available:
+            #
+            # print("\n[5] Performing similarity search...")
+            # query_vector = [random.random() for _ in range(384)]
+            # search_results = await client.search(
+            #     library_id=library_id,
+            #     query_vector=query_vector,
+            #     k=3,
+            #     filters={},
+            #     include_vectors=False,
+            # )
+            # print(f"✓ Found {search_results['total']} result(s)")
+            # print(f"  Query dimension: {search_results['query_dimension']}")
+            # print("\nTop results:")
+            # for i, result in enumerate(search_results["results"], 1):
+            #     print(f"\n  [{i}] Score: {result['score']:.4f}")
+            #     print(f"      Content: {result['content'][:60]}...")
+            #     print(f"      Chunk ID: {result['chunk_id'][:20]}...")
+            #     print(f"      Metadata: {result['metadata']}")
 
             # ================================================================
-            # Step 6: Update library metadata
+            # Step 5: Update library metadata
             # ================================================================
-            print("\n[6] Updating library...")
+            print("\n[5] Updating library...")
             updated_library = await client.update_library(
                 library_id=library_id,
                 description="Updated description - SDK example completed",
@@ -163,9 +162,9 @@ async def main():
             print(f"  New description: {updated_library['description']}")
 
             # ================================================================
-            # Step 7: Retrieve specific resources
+            # Step 6: Retrieve specific resources
             # ================================================================
-            print("\n[7] Retrieving specific resources...")
+            print("\n[6] Retrieving specific resources...")
 
             # Get library
             fetched_library = await client.get_library(library_id)
@@ -182,9 +181,9 @@ async def main():
             print(f"  Content: {fetched_chunk['content'][:60]}...")
 
             # ================================================================
-            # Step 8: List resources
+            # Step 7: List resources
             # ================================================================
-            print("\n[8] Listing resources...")
+            print("\n[7] Listing resources...")
 
             documents = await client.list_documents(library_id)
             print(f"✓ Documents in library: {len(documents)}")
@@ -193,9 +192,9 @@ async def main():
             print(f"✓ Chunks in document: {len(chunks)}")
 
             # ================================================================
-            # Step 9: Cleanup - Delete resources
+            # Step 8: Cleanup - Delete resources
             # ================================================================
-            print("\n[9] Cleaning up resources...")
+            print("\n[8] Cleaning up resources...")
 
             # Delete individual chunks (optional - cascade delete will handle this)
             # for chunk_id in chunk_ids:

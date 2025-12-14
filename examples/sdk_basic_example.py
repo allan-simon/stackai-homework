@@ -12,9 +12,9 @@ async def main():
     """Quick start example."""
 
     async with VectorDBClient(base_url="http://localhost:8000") as client:
-        # Create library
+        # Create library with unique name
         library = await client.create_library(
-            name="quickstart",
+            name=f"quickstart-{random.randint(1000, 9999)}",
             description="Quick start example",
             vector_dimension=384,
         )
@@ -39,16 +39,17 @@ async def main():
         )
         print(f"Created chunk: {chunk['chunk_id'][:20]}...")
 
-        # Search
-        query_vector = [random.random() for _ in range(384)]
-        results = await client.search(
-            library_id=library["library_id"],
-            query_vector=query_vector,
-            k=5,
-        )
-        print(f"\nSearch found {results['total']} results:")
-        for result in results["results"]:
-            print(f"  - Score: {result['score']:.4f}, Content: {result['content'][:50]}...")
+        # NOTE: Search functionality not yet implemented in backend (Phase 5)
+        # Uncomment when search endpoint is available:
+        # query_vector = [random.random() for _ in range(384)]
+        # results = await client.search(
+        #     library_id=library["library_id"],
+        #     query_vector=query_vector,
+        #     k=5,
+        # )
+        # print(f"\nSearch found {results['total']} results:")
+        # for result in results["results"]:
+        #     print(f"  - Score: {result['score']:.4f}, Content: {result['content'][:50]}...")
 
         # Cleanup
         await client.delete_library(library["library_id"])
