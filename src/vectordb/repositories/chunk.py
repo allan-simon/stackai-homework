@@ -72,6 +72,27 @@ class ChunkRepository(BaseRepository[Chunk]):
 
             return self._row_to_chunk(row)
 
+    async def get_by_ids(self, chunk_ids: list[str]) -> list[Chunk]:
+        """Retrieve multiple chunks by their IDs.
+
+        Args:
+            chunk_ids: List of chunk IDs to retrieve
+
+        Returns:
+            List of chunks found (may be fewer than requested if some don't exist)
+        """
+        if not chunk_ids:
+            return []
+
+        # Build SQL with parameterized placeholders for each ID
+        placeholders = ",".join("?" * len(chunk_ids))
+        sql = f"SELECT * FROM chunks WHERE chunk_id IN ({placeholders})"
+
+        async with self.db.connection() as conn:
+            cursor = await conn.execute(sql, chunk_ids)
+            rows = await cursor.fetchall()
+            return [self._row_to_chunk(row) for row in rows]
+
     @override
     async def update(self, chunk: Chunk) -> Chunk:
         """Update an existing chunk.
