@@ -146,6 +146,8 @@ jobs:
     needs: []
     environment:
       name: terraform-${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'staging' }}
+    permissions:
+      contents: write  # Required to create commit comments
 
     steps:
       - name: Checkout code
