@@ -16,8 +16,8 @@ module "vpc" {
   enable_ipv6 = false
 
   # NAT Gateway configuration
-  enable_nat_gateway = var.enable_nat_gateway
-  single_nat_gateway = var.single_nat_gateway
+  enable_nat_gateway     = var.enable_nat_gateway
+  single_nat_gateway     = var.single_nat_gateway
   one_nat_gateway_per_az = !var.single_nat_gateway
 
   # DNS configuration
@@ -25,10 +25,10 @@ module "vpc" {
   enable_dns_support   = true
 
   # VPC Flow Logs
-  enable_flow_log                                   = true
-  create_flow_log_cloudwatch_iam_role               = true
-  create_flow_log_cloudwatch_log_group              = true
-  flow_log_cloudwatch_log_group_retention_in_days   = var.flow_log_retention_days
+  enable_flow_log                                 = true
+  create_flow_log_cloudwatch_iam_role             = true
+  create_flow_log_cloudwatch_log_group            = true
+  flow_log_cloudwatch_log_group_retention_in_days = var.flow_log_retention_days
 
   # Tags
   tags = {
@@ -37,14 +37,14 @@ module "vpc" {
   }
 
   public_subnet_tags = {
-    Type                                                          = "public"
-    "kubernetes.io/role/elb"                                      = "1"
+    Type                                                           = "public"
+    "kubernetes.io/role/elb"                                       = "1"
     "kubernetes.io/cluster/${var.project_name}-${var.environment}" = "shared"
   }
 
   private_subnet_tags = {
-    Type                                                          = "private"
-    "kubernetes.io/role/internal-elb"                             = "1"
+    Type                                                           = "private"
+    "kubernetes.io/role/internal-elb"                              = "1"
     "kubernetes.io/cluster/${var.project_name}-${var.environment}" = "shared"
   }
 

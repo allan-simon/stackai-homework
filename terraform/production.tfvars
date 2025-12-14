@@ -1,12 +1,12 @@
 # Production Environment Configuration
 
 # AWS Configuration
-aws_region = "eu-west-1"
-environment = "production"
+aws_region   = "eu-west-1"
+environment  = "production"
 project_name = "vectordb"
 
 # VPC Configuration
-vpc_cidr = "10.2.0.0/16"  # Different CIDR from dev/staging
+vpc_cidr           = "10.2.0.0/16" # Different CIDR from dev/staging
 availability_zones = ["eu-west-1a", "eu-west-1b", "eu-west-1c"]
 
 # Subnet Configuration
@@ -17,26 +17,26 @@ private_subnet_cidrs = ["10.2.11.0/24", "10.2.12.0/24", "10.2.13.0/24"]
 # Multiple NAT Gateways for production high availability
 # One NAT Gateway per AZ for redundancy
 enable_nat_gateway = true
-single_nat_gateway = false  # HIGH AVAILABILITY: One NAT per AZ
+single_nat_gateway = false # HIGH AVAILABILITY: One NAT per AZ
 
 # Monitoring
-flow_log_retention_days = 30  # 30 days retention for production compliance
+flow_log_retention_days = 30 # 30 days retention for production compliance
 
 # EKS Configuration
-eks_cluster_version     = "1.31"
-eks_log_retention_days  = 30
+eks_cluster_version    = "1.31"
+eks_log_retention_days = 30
 
 # EKS Access Configuration
 # Production: Restrict public access to office/VPN IPs
 eks_public_access_enabled = true
-eks_public_access_cidrs   = ["0.0.0.0/0"]  # IMPORTANT: Restrict to office IPs in production
+eks_public_access_cidrs   = ["0.0.0.0/0"] # IMPORTANT: Restrict to office IPs in production
 eks_api_access_cidrs      = ["0.0.0.0/0"]
 
 # EKS Cluster Logging - All logs enabled for production
 eks_cluster_log_types = ["api", "audit", "authenticator", "controllerManager", "scheduler"]
 
 # EKS Addons
-enable_ebs_csi_driver = true
+enable_ebs_csi_driver  = true
 enable_nodeport_access = false
 
 # AWS Load Balancer Controller IAM role is automatically created when EKS is enabled
@@ -56,11 +56,11 @@ eks_node_groups = {
     min_size       = 1
     max_size       = 3
     labels = {
-      role = "baseline"
+      role      = "baseline"
       lifecycle = "on-demand"
     }
     tags = {
-      NodeGroup = "baseline"
+      NodeGroup    = "baseline"
       CapacityType = "ON_DEMAND"
     }
   }
@@ -77,11 +77,11 @@ eks_node_groups = {
     min_size       = 2
     max_size       = 8
     labels = {
-      role = "general"
+      role      = "general"
       lifecycle = "spot"
     }
     tags = {
-      NodeGroup = "spot"
+      NodeGroup    = "spot"
       CapacityType = "SPOT"
     }
   }

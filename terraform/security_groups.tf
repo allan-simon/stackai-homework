@@ -46,9 +46,9 @@ resource "aws_security_group" "eks_nodes" {
   vpc_id      = module.vpc.vpc_id
 
   tags = {
-    Name                                                         = "${var.project_name}-${var.environment}-eks-nodes-sg"
-    Environment                                                  = var.environment
-    Project                                                      = var.project_name
+    Name                                                           = "${var.project_name}-${var.environment}-eks-nodes-sg"
+    Environment                                                    = var.environment
+    Project                                                        = var.project_name
     "kubernetes.io/cluster/${var.project_name}-${var.environment}" = "owned"
   }
 }

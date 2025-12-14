@@ -1,12 +1,12 @@
 # Staging Environment Configuration
 
 # AWS Configuration
-aws_region = "eu-west-1"
-environment = "staging"
+aws_region   = "eu-west-1"
+environment  = "staging"
 project_name = "vectordb"
 
 # VPC Configuration
-vpc_cidr = "10.1.0.0/16"  # Different CIDR from dev
+vpc_cidr           = "10.1.0.0/16" # Different CIDR from dev
 availability_zones = ["eu-west-1a", "eu-west-1b", "eu-west-1c"]
 
 # Subnet Configuration
@@ -19,22 +19,22 @@ enable_nat_gateway = true
 single_nat_gateway = true
 
 # Monitoring
-flow_log_retention_days = 14  # 2 weeks retention for staging
+flow_log_retention_days = 14 # 2 weeks retention for staging
 
 # EKS Configuration
-eks_cluster_version     = "1.31"
-eks_log_retention_days  = 14
+eks_cluster_version    = "1.31"
+eks_log_retention_days = 14
 
 # EKS Access Configuration
 eks_public_access_enabled = true
-eks_public_access_cidrs   = ["0.0.0.0/0"]  # Consider restricting to office IPs
+eks_public_access_cidrs   = ["0.0.0.0/0"] # Consider restricting to office IPs
 eks_api_access_cidrs      = ["0.0.0.0/0"]
 
 # EKS Cluster Logging
 eks_cluster_log_types = ["api", "audit", "authenticator", "controllerManager"]
 
 # EKS Addons
-enable_ebs_csi_driver = true
+enable_ebs_csi_driver  = true
 enable_nodeport_access = false
 
 # AWS Load Balancer Controller IAM role is automatically created when EKS is enabled
@@ -52,11 +52,11 @@ eks_node_groups = {
     min_size       = 2
     max_size       = 6
     labels = {
-      role = "general"
+      role      = "general"
       lifecycle = "spot"
     }
     tags = {
-      NodeGroup = "general"
+      NodeGroup    = "general"
       CapacityType = "SPOT"
     }
   }
