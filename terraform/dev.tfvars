@@ -22,7 +22,7 @@ single_nat_gateway = true # COST OPTIMIZATION: Single NAT for dev
 flow_log_retention_days = 7 # 7 days retention for dev
 
 # EKS Configuration
-eks_cluster_version    = "1.31"
+eks_cluster_version    = "1.35"
 eks_log_retention_days = 7
 
 # EKS Access Configuration
