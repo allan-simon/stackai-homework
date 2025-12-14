@@ -1,0 +1,176 @@
+# ⚠️ DEMO CONFIGURATION - NOT FOR PRODUCTION USE ⚠️
+#
+# This Temporal server configuration uses SQLite for simplicity in demo/interview context.
+#
+# For production environments, you should:
+# 1. Use the official Temporal Helm chart (https://github.com/temporalio/helm-charts)
+# 2. Use PostgreSQL, MySQL, or Cassandra as the backend (NOT SQLite)
+# 3. Deploy multiple replicas with proper clustering and load balancing
+# 4. Use external managed database services (e.g., AWS RDS)
+# 5. Configure proper monitoring, alerting, and observability
+# 6. Set up automated backups and disaster recovery
+#
+# SQLite limitations:
+# - Single node only (no horizontal scaling)
+# - Not suitable for high throughput production workloads
+# - Limited concurrent connection handling
+# - No built-in replication or high availability
+#
+# This setup is ONLY for demonstration purposes to show:
+# - StatefulSet usage for stateful applications
+# - Persistent volume management
+# - Temporal integration in Kubernetes
+
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: temporal-server
+  labels:
+    app: temporal
+    component: server
+spec:
+  serviceName: temporal-server-headless
+  replicas: 1  # Single replica with SQLite (production would use 3+ with proper DB)
+
+  selector:
+    matchLabels:
+      app: temporal
+      component: server
+
+  template:
+    metadata:
+      labels:
+        app: temporal
+        component: server
+    spec:
+      containers:
+      - name: temporal
+        image: temporalio/auto-setup:1.25.0
+        imagePullPolicy: IfNotPresent
+
+        ports:
+        - name: grpc
+          containerPort: 7233
+          protocol: TCP
+        - name: web
+          containerPort: 8233
+          protocol: TCP
+
+        env:
+        # Use SQLite for demo (NOT for production!)
+        - name: DB
+          value: "sqlite"
+        - name: DB_FILENAME
+          value: "/var/lib/temporal/temporal.db"
+
+        # Dynamic config for development
+        - name: DYNAMIC_CONFIG_FILE_PATH
+          value: "config/dynamicconfig/development-sql.yaml"
+
+        # Enable auto-setup for creating database schema
+        - name: SKIP_SCHEMA_SETUP
+          value: "false"
+
+        # Namespace configuration
+        - name: DEFAULT_NAMESPACE
+          value: "default"
+
+        # Resource limits
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "1Gi"
+            cpu: "500m"
+
+        # Health checks
+        livenessProbe:
+          tcpSocket:
+            port: grpc
+          initialDelaySeconds: 30
+          periodSeconds: 30
+          timeoutSeconds: 5
+          failureThreshold: 3
+
+        readinessProbe:
+          tcpSocket:
+            port: grpc
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+
+        # Volume mounts
+        volumeMounts:
+        - name: temporal-data
+          mountPath: /var/lib/temporal
+
+  # Volume claim templates - StatefulSet provides stable storage
+  volumeClaimTemplates:
+  - metadata:
+      name: temporal-data
+      labels:
+        app: temporal
+        component: storage
+    spec:
+      accessModes:
+        - ReadWriteOnce
+      storageClassName: vectordb-ebs-gp3
+      resources:
+        requests:
+          storage: 10Gi
+
+---
+# Headless service for StatefulSet DNS
+apiVersion: v1
+kind: Service
+metadata:
+  name: temporal-server-headless
+  labels:
+    app: temporal
+    component: server
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+
+  ports:
+  - name: grpc
+    port: 7233
+    targetPort: grpc
+    protocol: TCP
+  - name: web
+    port: 8233
+    targetPort: web
+    protocol: TCP
+
+  selector:
+    app: temporal
+    component: server
+
+---
+# Regular ClusterIP service for client access
+apiVersion: v1
+kind: Service
+metadata:
+  name: temporal-server
+  labels:
+    app: temporal
+    component: server
+spec:
+  type: ClusterIP
+
+  ports:
+  - name: grpc
+    port: 7233
+    targetPort: grpc
+    protocol: TCP
+  - name: web
+    port: 8233
+    targetPort: web
+    protocol: TCP
+
+  selector:
+    app: temporal
+    component: server
