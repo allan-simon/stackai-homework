@@ -18,7 +18,7 @@ from .api.exception_handlers import (
     handle_resource_not_found,
     handle_validation_error,
 )
-from .api.v1 import chunks, documents, libraries
+from .api.v1 import chunks, documents, libraries, rag
 from .config import settings
 from .domain.exceptions import (
     InvalidIndexTypeError,
@@ -96,6 +96,24 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
         index_manager.mark_ready()
         logger.warning("System started with empty indexes due to recovery failure")
 
+    # Initialize Temporal client
+    import os
+
+    from temporalio.client import Client
+
+    temporal_host = os.getenv("TEMPORAL_HOST", "localhost:7233")
+    logger.info(f"Connecting to Temporal server at {temporal_host}")
+
+    try:
+        temporal_client = await Client.connect(temporal_host)
+        app.state.temporal_client = temporal_client
+        logger.info("Temporal client initialized successfully")
+    except Exception as e:
+        logger.error(f"Failed to connect to Temporal server: {e}", exc_info=True)
+        logger.warning("RAG endpoint will not be available without Temporal connection")
+        # Set to None so dependency injection can handle the error
+        app.state.temporal_client = None
+
     yield
 
     # Cleanup
@@ -131,6 +149,7 @@ app.add_exception_handler(InvalidIndexTypeError, handle_invalid_index_type)  # t
 app.include_router(libraries.router, prefix="/api/v1")
 app.include_router(documents.router, prefix="/api/v1")
 app.include_router(chunks.router, prefix="/api/v1")
+app.include_router(rag.router, prefix="/api/v1")
 
 
 @app.get("/health")
