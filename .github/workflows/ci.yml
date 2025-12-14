@@ -48,9 +48,7 @@ jobs:
 
       - name: Start VectorDB service
         run: |
-          cd docker
-          docker-compose up -d
-          cd ..
+          docker compose -f docker/docker-compose.yml up -d
 
       - name: Wait for VectorDB to be ready
         run: |
@@ -65,9 +63,7 @@ jobs:
       - name: Stop VectorDB service
         if: always()
         run: |
-          cd docker
-          docker-compose down -v
-          cd ..
+          docker compose -f docker/docker-compose.yml down -v
 
       - name: Upload coverage reports
         uses: codecov/codecov-action@v4
