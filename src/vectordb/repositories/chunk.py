@@ -208,6 +208,34 @@ class ChunkRepository(BaseRepository[Chunk]):
             await conn.commit()
             return cursor.rowcount
 
+    async def list_by_library(self, library_id: str) -> list[Chunk]:
+        """Retrieve all chunks for a specific library.
+
+        This method joins through the documents table since chunks
+        don't have a direct library_id reference.
+
+        Args:
+            library_id: ID of the library
+
+        Returns:
+            List of all chunks in the library
+
+        Example:
+            >>> chunks = await chunk_repo.list_by_library("lib-123")
+            >>> print(f"Found {len(chunks)} chunks in library")
+        """
+        sql = """
+            SELECT c.* FROM chunks c
+            INNER JOIN documents d ON c.document_id = d.document_id
+            WHERE d.library_id = ?
+            ORDER BY c.created_at ASC
+        """
+
+        async with self.db.connection() as conn:
+            cursor = await conn.execute(sql, (library_id,))
+            rows = await cursor.fetchall()
+            return [self._row_to_chunk(row) for row in rows]
+
     def _pack_vector(self, vector: list[float]) -> bytes:
         """Pack a vector into binary format for storage.
 
