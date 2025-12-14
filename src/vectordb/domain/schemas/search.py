@@ -11,13 +11,46 @@ class SearchRequest(BaseModel):
     """Schema for vector search requests.
 
     Used to validate incoming POST requests for similarity search.
+
+    Metadata Filtering:
+        Supports both simple equality and advanced operator-based filters:
+
+        Simple equality (backward compatible):
+            {"author": "John", "language": "en"}
+
+        Operator-based filters:
+            - eq: Equal (explicit equality)
+            - ne: Not equal
+            - gt: Greater than
+            - gte: Greater than or equal
+            - lt: Less than
+            - lte: Less than or equal
+            - in: Value in list
+            - contains: List contains value (for array fields)
+
+        Examples:
+            {"year": {"gte": 2023}}  # Year >= 2023
+            {"rating": {"gt": 4.5}}  # Rating > 4.5
+            {"status": {"ne": "archived"}}  # Status != "archived"
+            {"category": {"in": ["tech", "science"]}}  # Category in list
+            {"tags": {"contains": "python"}}  # Tags array contains "python"
+
+        Nested fields with dot notation:
+            {"author.name": "John", "author.verified": True}
     """
 
     query_vector: list[float] = Field(
         ..., min_length=1, description="Query vector for similarity search"
     )
     k: int = Field(default=10, gt=0, le=1000, description="Number of results to return (max 1000)")
-    filters: dict[str, Any] = Field(default_factory=dict, description="Optional metadata filters")
+    filters: dict[str, Any] = Field(
+        default_factory=dict,
+        description=(
+            "Optional metadata filters. Supports equality and operators: "
+            "eq, ne, gt, gte, lt, lte, in, contains. "
+            "Use dot notation for nested fields (e.g., 'author.name')."
+        ),
+    )
     include_vectors: bool = Field(
         default=False, description="Whether to include vectors in response (default: False)"
     )
@@ -32,16 +65,50 @@ class SearchRequest(BaseModel):
 
     model_config = ConfigDict(
         json_schema_extra={
-            "example": {
-                "query_vector": [0.1, 0.2, 0.3],  # Simplified for example
-                "k": 10,
-                "filters": {
-                    "author": "John Doe",
-                    "source_type": "blog_post",
-                    "language": "en",
+            "examples": [
+                {
+                    "description": "Simple equality filters (backward compatible)",
+                    "value": {
+                        "query_vector": [0.1, 0.2, 0.3],
+                        "k": 10,
+                        "filters": {
+                            "author": "John Doe",
+                            "language": "en",
+                        },
+                        "include_vectors": False,
+                    },
                 },
-                "include_vectors": False,
-            }
+                {
+                    "description": "Advanced operator-based filters",
+                    "value": {
+                        "query_vector": [0.1, 0.2, 0.3],
+                        "k": 10,
+                        "filters": {
+                            "year": {"gte": 2023},
+                            "rating": {"gt": 4.5},
+                            "views": {"lt": 10000},
+                            "status": {"ne": "archived"},
+                            "category": {"in": ["tech", "science", "engineering"]},
+                            "tags": {"contains": "python"},
+                        },
+                        "include_vectors": False,
+                    },
+                },
+                {
+                    "description": "Mixed equality and operator filters with nested fields",
+                    "value": {
+                        "query_vector": [0.1, 0.2, 0.3],
+                        "k": 10,
+                        "filters": {
+                            "language": "python",
+                            "year": {"gte": 2023},
+                            "author.verified": True,
+                            "tags": {"contains": "tutorial"},
+                        },
+                        "include_vectors": True,
+                    },
+                },
+            ]
         }
     )
 
@@ -108,14 +175,32 @@ class TextSearchRequest(BaseModel):
 
     model_config = ConfigDict(
         json_schema_extra={
-            "example": {
-                "query_text": "quantum mechanics principles",
-                "k": 10,
-                "filters": {
-                    "category": "science",
-                    "language": "en",
+            "examples": [
+                {
+                    "description": "Simple text search with filters",
+                    "value": {
+                        "query_text": "quantum mechanics principles",
+                        "k": 10,
+                        "filters": {
+                            "category": "science",
+                            "language": "en",
+                        },
+                        "include_vectors": False,
+                    },
                 },
-                "include_vectors": False,
-            }
+                {
+                    "description": "Text search with advanced operator filters",
+                    "value": {
+                        "query_text": "machine learning tutorial",
+                        "k": 10,
+                        "filters": {
+                            "year": {"gte": 2023},
+                            "rating": {"gt": 4.5},
+                            "tags": {"contains": "beginner"},
+                        },
+                        "include_vectors": False,
+                    },
+                },
+            ]
         }
     )

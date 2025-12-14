@@ -6,7 +6,6 @@ optional metadata filtering.
 """
 
 import logging
-from typing import Any
 
 from ..domain.exceptions import ResourceNotFoundError, ValidationError
 from ..domain.schemas.chunk import ChunkWithScore
@@ -14,6 +13,7 @@ from ..domain.schemas.search import SearchRequest, SearchResponse
 from ..domain.types import LibraryId
 from ..repositories.chunk import ChunkRepository
 from ..repositories.library import LibraryRepository
+from .filter_service import FilterService
 from .index_manager import IndexManager
 
 logger = logging.getLogger(__name__)
@@ -38,6 +38,7 @@ class SearchService:
         library_repository: LibraryRepository,
         chunk_repository: ChunkRepository,
         index_manager: IndexManager,
+        filter_service: FilterService | None = None,
     ):
         """Initialize the search service.
 
@@ -45,10 +46,12 @@ class SearchService:
             library_repository: Repository for library metadata access
             chunk_repository: Repository for chunk data retrieval
             index_manager: Manager for vector index access
+            filter_service: Service for metadata filtering (optional, creates default if None)
         """
         self.library_repo = library_repository
         self.chunk_repo = chunk_repository
         self.index_manager = index_manager
+        self.filter_service = filter_service or FilterService()
 
     async def search(self, library_id: LibraryId, search_request: SearchRequest) -> SearchResponse:
         """Perform k-NN similarity search in a library.
@@ -133,7 +136,7 @@ class SearchService:
 
             # Apply metadata filters if provided
             if search_request.filters:
-                if not self._matches_filters(chunk.metadata, search_request.filters):
+                if not self.filter_service.matches_filters(chunk.metadata, search_request.filters):
                     continue
 
             # Create ChunkWithScore with conditional vector inclusion
@@ -157,67 +160,6 @@ class SearchService:
             total=len(results),
             query_dimension=len(search_request.query_vector),
         )
-
-    def _matches_filters(self, metadata: dict[str, Any], filters: dict[str, Any]) -> bool:
-        """Check if metadata matches the provided filters.
-
-        This implements simple equality-based filtering. Each filter key-value
-        pair must match the corresponding metadata value.
-
-        Supports nested keys using dot notation (e.g., "author.name").
-
-        Args:
-            metadata: Chunk metadata to check
-            filters: Filter key-value pairs to match
-
-        Returns:
-            True if all filters match, False otherwise
-
-        Example:
-            >>> metadata = {"author": "John", "year": 2024, "tags": ["python"]}
-            >>> filters = {"author": "John", "year": 2024}
-            >>> _matches_filters(metadata, filters)
-            True
-        """
-        for key, expected_value in filters.items():
-            # Support nested keys with dot notation (e.g., "author.name")
-            actual_value = self._get_nested_value(metadata, key)
-
-            # If key doesn't exist, filter doesn't match
-            if actual_value is None and key not in metadata:
-                return False
-
-            # Simple equality check
-            if actual_value != expected_value:
-                return False
-
-        return True
-
-    def _get_nested_value(self, data: dict[str, Any], key: str) -> Any:
-        """Get a nested value from a dictionary using dot notation.
-
-        Args:
-            data: Dictionary to search in
-            key: Key path (e.g., "author.name" or "tags")
-
-        Returns:
-            Value at the key path, or None if not found
-
-        Example:
-            >>> data = {"author": {"name": "John", "age": 30}}
-            >>> _get_nested_value(data, "author.name")
-            'John'
-        """
-        keys = key.split(".")
-        value = data
-
-        for k in keys:
-            if isinstance(value, dict) and k in value:
-                value = value[k]
-            else:
-                return None
-
-        return value
 
 
 __all__ = ["SearchService"]
