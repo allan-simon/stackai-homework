@@ -29,11 +29,11 @@ async def health_html() -> str:
     }
 
     return f"""
-    <div class="text-left">
-        <div class="flex items-center justify-center mb-2">
-            <span class="text-2xl mr-2">✅</span>
-            <span class="font-semibold text-green-600">API Connected</span>
-        </div>
+    <x-health-success class="text-left">
+        <x-status-header class="flex items-center justify-center mb-2">
+            <x-icon class="text-2xl mr-2">✅</x-icon>
+            <x-status-message class="font-semibold text-green-600">API Connected</x-status-message>
+        </x-status-header>
         <pre class="text-xs bg-white p-3 rounded border border-gray-200 overflow-auto">{{\n  "status": "{status_data['status']}",\n  "service": "{status_data['service']}",\n  "version": "{status_data['version']}"\n}}</pre>
-    </div>
+    </x-health-success>
     """
