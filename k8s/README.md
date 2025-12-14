@@ -25,6 +25,44 @@ This directory provides two deployment options:
 2. **kubectl** configured to connect to your cluster
 3. **Docker image** built and available (either in ECR, Docker Hub, or locally)
 
+## ⚠️ Important: Bootstrap Before CD Pipeline
+
+**This is a one-time bootstrap required for each environment (staging, production).**
+
+The GitHub Actions CD pipelines (`.github/workflows/cd-staging.yml` and `.github/workflows/cd-production.yml`) **only update existing deployments** with new images using `kubectl set image`. They do **not** create the initial Kubernetes resources.
+
+### What happens if you skip this?
+
+You'll get errors like:
+```
+Error from server (NotFound): deployments.apps "vectordb" not found
+```
+
+### Bootstrap Process
+
+**Before the CD pipeline can work**, you must manually deploy the initial resources **once per environment**:
+
+```bash
+# Configure kubectl for your environment
+aws eks update-kubeconfig --region eu-west-1 --name <cluster-name>
+
+# Update deployment.yaml with the correct ECR image
+# For staging: <account-id>.dkr.ecr.eu-west-1.amazonaws.com/vectordb-staging:staging-latest
+# For production: <account-id>.dkr.ecr.eu-west-1.amazonaws.com/vectordb-production:production-latest
+
+# Deploy resources in order
+kubectl apply -f k8s/storageclass.yaml
+kubectl apply -f k8s/pvc.yaml
+kubectl apply -f k8s/configmap.yaml
+kubectl apply -f k8s/deployment.yaml
+kubectl apply -f k8s/service.yaml
+
+# Verify
+kubectl get all -l app=vectordb
+```
+
+**After this bootstrap**, the CD pipeline will automatically update the deployment when changes are pushed to master/main.
+
 ## Quick Start
 
 ### 1. Build and Push Docker Image (if using remote registry)
