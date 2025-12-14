@@ -251,7 +251,7 @@ class RaftNode:
                     f"(term={self.persistent.current_term})"
                 )
                 self._become_candidate()
-                # Note: RequestVote RPC sending will be implemented in Step 2
+                self._start_election()
 
     def _reset_heartbeat_timer(self) -> None:
         """Reset the heartbeat timer (leaders only).
@@ -309,6 +309,210 @@ class RaftNode:
         if self._heartbeat_timer:
             self._heartbeat_timer.cancel()
             self._heartbeat_timer = None
+
+    # =========================================================================
+    # RPC Handlers
+    # =========================================================================
+
+    def handle_request_vote(
+        self, term: int, candidate_id: str, last_log_index: int, last_log_term: int
+    ) -> tuple[int, bool]:
+        """Handle RequestVote RPC from a candidate.
+
+        Implements Raft's voting rules:
+        1. Reply false if term < currentTerm
+        2. If votedFor is null or candidateId, and candidate's log is at
+           least as up-to-date as receiver's log, grant vote
+
+        Args:
+            term: Candidate's term
+            candidate_id: Candidate requesting vote
+            last_log_index: Index of candidate's last log entry
+            last_log_term: Term of candidate's last log entry
+
+        Returns:
+            Tuple of (current_term, vote_granted)
+        """
+        with self._lock:
+            # Rule 1: Reply false if term < currentTerm
+            if term < self.persistent.current_term:
+                logger.info(
+                    f"Node {self.node_id}: Rejecting vote for {candidate_id} "
+                    f"(stale term: {term} < {self.persistent.current_term})"
+                )
+                return (self.persistent.current_term, False)
+
+            # Update term if we see a higher one
+            if term > self.persistent.current_term:
+                logger.info(
+                    f"Node {self.node_id}: Discovered higher term {term} from {candidate_id}, "
+                    f"stepping down from {self.state.value}"
+                )
+                self._become_follower(term)
+
+            # Rule 2: Check if we can grant vote
+            # Can vote if: (1) haven't voted or (2) already voted for this candidate
+            can_vote = (
+                self.persistent.voted_for is None or self.persistent.voted_for == candidate_id
+            )
+
+            if not can_vote:
+                logger.info(
+                    f"Node {self.node_id}: Already voted for {self.persistent.voted_for} "
+                    f"in term {term}, rejecting {candidate_id}"
+                )
+                return (self.persistent.current_term, False)
+
+            # Check if candidate's log is at least as up-to-date as ours
+            our_last_log_index = len(self.persistent.log)
+            our_last_log_term = self.persistent.log[-1].term if self.persistent.log else 0
+
+            candidate_log_ok = self._is_log_up_to_date(
+                last_log_term, last_log_index, our_last_log_term, our_last_log_index
+            )
+
+            if not candidate_log_ok:
+                logger.info(
+                    f"Node {self.node_id}: Rejecting vote for {candidate_id} "
+                    f"(log not up-to-date: candidate=({last_log_term},{last_log_index}), "
+                    f"ours=({our_last_log_term},{our_last_log_index}))"
+                )
+                return (self.persistent.current_term, False)
+
+            # Grant vote
+            self.persistent.voted_for = candidate_id
+            self._reset_election_timer()  # Reset timer when granting vote
+
+            logger.info(f"Node {self.node_id}: Granting vote to {candidate_id} for term {term}")
+            return (self.persistent.current_term, True)
+
+    def _is_log_up_to_date(
+        self,
+        candidate_last_term: int,
+        candidate_last_index: int,
+        our_last_term: int,
+        our_last_index: int,
+    ) -> bool:
+        """Check if candidate's log is at least as up-to-date as ours.
+
+        Raft determines which of two logs is more up-to-date by comparing
+        the index and term of the last entries in the logs. If the logs
+        have last entries with different terms, then the log with the later
+        term is more up-to-date. If the logs end with the same term, then
+        whichever log is longer is more up-to-date.
+
+        Args:
+            candidate_last_term: Term of candidate's last log entry
+            candidate_last_index: Index of candidate's last log entry
+            our_last_term: Term of our last log entry
+            our_last_index: Index of our last log entry
+
+        Returns:
+            True if candidate's log is at least as up-to-date as ours
+        """
+        # If last log entries have different terms, the one with later term wins
+        if candidate_last_term != our_last_term:
+            return candidate_last_term > our_last_term
+
+        # Same term: longer log is more up-to-date
+        return candidate_last_index >= our_last_index
+
+    # =========================================================================
+    # Election Logic
+    # =========================================================================
+
+    def _start_election(self) -> None:
+        """Start an election as a candidate.
+
+        Sends RequestVote RPCs to all peers in parallel and counts votes.
+        Becomes leader if receives votes from a majority of nodes.
+        """
+        with self._lock:
+            if self.state != NodeState.CANDIDATE:
+                return
+
+            logger.info(
+                f"Node {self.node_id}: Starting election for term {self.persistent.current_term}"
+            )
+
+            # Start with 1 vote (voted for self)
+            votes_received = 1
+            votes_needed = self.config.majority_size
+
+            logger.debug(
+                f"Node {self.node_id}: Need {votes_needed} votes (including self), "
+                f"current count: {votes_received}"
+            )
+
+            # Get our last log info for RequestVote
+            last_log_index = len(self.persistent.log)
+            last_log_term = self.persistent.log[-1].term if self.persistent.log else 0
+            current_term = self.persistent.current_term
+
+        # Send RequestVote RPCs to all peers (outside lock to avoid blocking)
+        from vectordb.clustering.raft_rpc import RaftRPCClient
+        from vectordb.clustering.raft_state import RequestVoteRequest
+
+        rpc_client = RaftRPCClient(timeout_seconds=0.5)
+        try:
+            for peer in self.config.get_peer_nodes():
+                # Send RequestVote RPC
+                request = RequestVoteRequest(
+                    term=current_term,
+                    candidate_id=self.node_id,
+                    last_log_index=last_log_index,
+                    last_log_term=last_log_term,
+                )
+                response = rpc_client.send_request_vote(peer.get_url(), request)
+
+                if response is None:
+                    logger.warning(
+                        f"Node {self.node_id}: Failed to get vote response from {peer.node_id}"
+                    )
+                    continue
+
+                # Process vote response
+                with self._lock:
+                    # Check if we're still a candidate in the same term
+                    if (
+                        self.state != NodeState.CANDIDATE
+                        or self.persistent.current_term != current_term
+                    ):
+                        logger.debug(
+                            f"Node {self.node_id}: Ignoring vote response "
+                            f"(no longer candidate in term {current_term})"
+                        )
+                        break
+
+                    # If response has higher term, step down
+                    if response.term > self.persistent.current_term:
+                        logger.info(
+                            f"Node {self.node_id}: Discovered higher term {response.term} "
+                            f"from {peer.node_id}, stepping down"
+                        )
+                        self._become_follower(response.term)
+                        break
+
+                    # Count vote if granted
+                    if response.vote_granted:
+                        votes_received += 1
+                        logger.info(
+                            f"Node {self.node_id}: Received vote from {peer.node_id} "
+                            f"({votes_received}/{votes_needed})"
+                        )
+
+                        # Check if we have majority
+                        if votes_received >= votes_needed:
+                            logger.info(
+                                f"Node {self.node_id}: Won election with {votes_received} votes!"
+                            )
+                            self._become_leader()
+                            break
+                    else:
+                        logger.info(f"Node {self.node_id}: Vote denied by {peer.node_id}")
+
+        finally:
+            rpc_client.close()
 
     # =========================================================================
     # State Inspection (for testing and debugging)

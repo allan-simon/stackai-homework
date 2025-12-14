@@ -18,6 +18,7 @@ from .api.exception_handlers import (
     handle_resource_not_found,
     handle_validation_error,
 )
+from .api.raft_endpoints import router as raft_router
 from .api.v1 import chunks, documents, libraries
 from .config import settings
 from .domain.exceptions import (
@@ -96,7 +97,38 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
         index_manager.mark_ready()
         logger.warning("System started with empty indexes due to recovery failure")
 
+    # Initialize Raft if configured
+    raft_node = None
+    import os
+
+    if os.getenv("RAFT_NODE_ID"):
+        try:
+            logger.info("Raft node ID configured, initializing Raft consensus...")
+            from .clustering import RaftNode, create_cluster_config_from_env
+
+            raft_config = create_cluster_config_from_env()
+            raft_node = RaftNode(raft_config)
+            raft_node.start()
+
+            # Store Raft node in app.state (FastAPI best practice)
+            app.state.raft_node = raft_node
+
+            logger.info(
+                f"Raft node {raft_node.node_id} started ({len(raft_config.nodes)}-node cluster)"
+            )
+        except Exception as e:
+            logger.error(f"Failed to initialize Raft: {e}", exc_info=True)
+            logger.warning("Continuing without Raft consensus")
+    else:
+        logger.info("Raft not configured (RAFT_NODE_ID not set), running in single-node mode")
+
     yield
+
+    # Cleanup Raft on shutdown
+    if raft_node is not None:
+        logger.info("Stopping Raft node...")
+        raft_node.stop()
+        logger.info("Raft node stopped")
 
     # Cleanup
     await db.close()
@@ -131,6 +163,7 @@ app.add_exception_handler(InvalidIndexTypeError, handle_invalid_index_type)  # t
 app.include_router(libraries.router, prefix="/api/v1")
 app.include_router(documents.router, prefix="/api/v1")
 app.include_router(chunks.router, prefix="/api/v1")
+app.include_router(raft_router)  # Raft RPC endpoints
 
 
 @app.get("/health")

@@ -29,6 +29,7 @@ from vectordb.clustering.raft_config import (
     create_cluster_config_from_env,
 )
 from vectordb.clustering.raft_node import RaftNode
+from vectordb.clustering.raft_rpc import RaftRPCClient
 from vectordb.clustering.raft_state import (
     AppendEntriesRequest,
     AppendEntriesResponse,
@@ -48,6 +49,8 @@ __all__ = [
     "RaftClusterConfig",
     "RaftNodeConfig",
     "create_cluster_config_from_env",
+    # RPC
+    "RaftRPCClient",
     # State
     "NodeState",
     "RaftPersistentState",
