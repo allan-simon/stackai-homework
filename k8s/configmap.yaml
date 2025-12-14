@@ -23,3 +23,6 @@ data:
 
   # Logging
   LOG_LEVEL: "INFO"
+
+  # Note: COHERE_API_KEY is stored in k8s/secret.yaml for security
+  # It is injected as an environment variable from the secret

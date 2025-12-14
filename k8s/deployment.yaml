@@ -33,6 +33,14 @@ spec:
         - configMapRef:
             name: vectordb-config
 
+        # Environment variables from Secret
+        env:
+        - name: COHERE_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: vectordb-secrets
+              key: cohere-api-key
+
         # Resource limits and requests
         resources:
           requests:
