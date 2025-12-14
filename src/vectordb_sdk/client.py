@@ -268,14 +268,15 @@ class VectorDBClient:
             raise VectorDBConnectionError("Client not initialized. Use async context manager.")
 
         payload = {
-            "library_id": library_id,
             "title": title,
             "content": content,
             "metadata": metadata or {},
         }
 
         try:
-            response = await self._client.post("/api/v1/documents", json=payload)
+            response = await self._client.post(
+                f"/api/v1/libraries/{library_id}/documents", json=payload
+            )
             response.raise_for_status()
             return response.json()
         except httpx.HTTPStatusError as e:
@@ -317,9 +318,7 @@ class VectorDBClient:
             raise VectorDBConnectionError("Client not initialized. Use async context manager.")
 
         try:
-            response = await self._client.get(
-                "/api/v1/documents", params={"library_id": library_id}
-            )
+            response = await self._client.get(f"/api/v1/libraries/{library_id}/documents")
             response.raise_for_status()
             return response.json()
         except httpx.HTTPStatusError as e:
@@ -389,7 +388,6 @@ class VectorDBClient:
     async def create_chunk(
         self,
         document_id: str,
-        library_id: str,
         content: str,
         vector: list[float],
         metadata: dict[str, Any] | None = None,
@@ -398,7 +396,6 @@ class VectorDBClient:
 
         Args:
             document_id: Document ID
-            library_id: Library ID
             content: Text content of the chunk
             vector: Embedding vector
             metadata: Additional metadata
@@ -410,15 +407,15 @@ class VectorDBClient:
             raise VectorDBConnectionError("Client not initialized. Use async context manager.")
 
         payload = {
-            "document_id": document_id,
-            "library_id": library_id,
             "content": content,
             "vector": vector,
             "metadata": metadata or {},
         }
 
         try:
-            response = await self._client.post("/api/v1/chunks", json=payload)
+            response = await self._client.post(
+                f"/api/v1/documents/{document_id}/chunks", json=payload
+            )
             response.raise_for_status()
             return response.json()
         except httpx.HTTPStatusError as e:
@@ -460,7 +457,7 @@ class VectorDBClient:
             raise VectorDBConnectionError("Client not initialized. Use async context manager.")
 
         try:
-            response = await self._client.get("/api/v1/chunks", params={"document_id": document_id})
+            response = await self._client.get(f"/api/v1/documents/{document_id}/chunks")
             response.raise_for_status()
             return response.json()
         except httpx.HTTPStatusError as e:
