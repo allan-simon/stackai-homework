@@ -58,7 +58,6 @@ async def chunk(client, library, document):
 
     chunk_obj = await client.create_chunk(
         document_id=document["document_id"],
-        library_id=library["library_id"],
         content="Test chunk content",
         vector=vector,
     )
@@ -235,7 +234,6 @@ class TestChunkOperations:
 
         chunk = await client.create_chunk(
             document_id=document["document_id"],
-            library_id=library["library_id"],
             content="Test chunk content",
             vector=vector,
             metadata={"chunk_index": 0, "section": "intro"},
@@ -255,7 +253,6 @@ class TestChunkOperations:
         with pytest.raises(VectorDBValidationError):
             await client.create_chunk(
                 document_id=document["document_id"],
-                library_id=library["library_id"],
                 content="Test",
                 vector=vector,
             )
@@ -284,7 +281,6 @@ class TestChunkOperations:
         vector = [random.random() for _ in range(384)]
         chunk = await client.create_chunk(
             document_id=document["document_id"],
-            library_id=library["library_id"],
             content="Delete me",
             vector=vector,
         )
@@ -432,7 +428,6 @@ class TestFullWorkflow:
                 vector = [random.random() for _ in range(128)]
                 await client.create_chunk(
                     document_id=document["document_id"],
-                    library_id=library["library_id"],
                     content=content,
                     vector=vector,
                     metadata={"index": i},

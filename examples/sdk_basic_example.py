@@ -34,7 +34,6 @@ async def main():
 
         chunk = await client.create_chunk(
             document_id=document["document_id"],
-            library_id=library["library_id"],
             content="This is a sample chunk.",
             vector=vector,
         )

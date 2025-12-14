@@ -111,7 +111,6 @@ async def main():
 
                 chunk = await client.create_chunk(
                     document_id=document_id,
-                    library_id=library_id,
                     content=chunk_data["content"],
                     vector=vector,
                     metadata=chunk_data["metadata"],
