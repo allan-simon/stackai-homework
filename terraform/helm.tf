@@ -28,7 +28,7 @@ resource "helm_release" "aws_load_balancer_controller" {
   name       = "aws-load-balancer-controller"
   repository = "https://aws.github.io/eks-charts"
   chart      = "aws-load-balancer-controller"
-  version    = "1.8.1" # Latest stable version as of December 2025
+  version    = "1.16.0" # Latest stable version (released November 2025)
   namespace  = "kube-system"
 
   # Wait for the release to be deployed successfully
