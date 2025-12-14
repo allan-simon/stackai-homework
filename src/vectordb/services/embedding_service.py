@@ -12,10 +12,10 @@ Design considerations for future extraction:
 """
 
 import logging
-from typing import List
+from typing import List, cast
 
-import cohere
 from cohere import AsyncClient
+from cohere.types.embed_response import EmbeddingsFloatsEmbedResponse
 
 from ..config import settings
 
@@ -81,8 +81,11 @@ class EmbeddingService:
 
             response = await self._client.embed(texts=[text], model=model, input_type=input_type)
 
+            # Cast to correct response type (we're using default embedding_types)
+            typed_response = cast(EmbeddingsFloatsEmbedResponse, response)
+
             # Extract the first (and only) embedding
-            embedding = response.embeddings[0]
+            embedding = typed_response.embeddings[0]
 
             logger.info(
                 f"Generated embedding successfully: dimension={len(embedding)}, model={model}"
@@ -90,12 +93,9 @@ class EmbeddingService:
 
             return embedding
 
-        except cohere.errors.CohereAPIError as e:
+        except Exception as e:
             logger.error(f"Cohere API error: {e}")
             raise Exception(f"Failed to generate embedding via Cohere API: {e}") from e
-        except Exception as e:
-            logger.error(f"Unexpected error generating embedding: {e}")
-            raise
 
     async def generate_embeddings_batch(
         self,
@@ -135,7 +135,10 @@ class EmbeddingService:
 
             response = await self._client.embed(texts=texts, model=model, input_type=input_type)
 
-            embeddings = response.embeddings
+            # Cast to correct response type (we're using default embedding_types)
+            typed_response = cast(EmbeddingsFloatsEmbedResponse, response)
+
+            embeddings = typed_response.embeddings
 
             logger.info(
                 f"Generated {len(embeddings)} embeddings successfully: "
@@ -144,20 +147,9 @@ class EmbeddingService:
 
             return embeddings
 
-        except cohere.errors.CohereAPIError as e:
+        except Exception as e:
             logger.error(f"Cohere API error: {e}")
             raise Exception(f"Failed to generate embeddings via Cohere API: {e}") from e
-        except Exception as e:
-            logger.error(f"Unexpected error generating embeddings: {e}")
-            raise
-
-    async def close(self) -> None:
-        """Close the Cohere client connection.
-
-        Call this during application shutdown to clean up resources.
-        """
-        await self._client.close()
-        logger.info("EmbeddingService client closed")
 
 
 __all__ = ["EmbeddingService"]
