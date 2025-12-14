@@ -172,7 +172,7 @@ jobs:
       - name: Create backup of current deployment
         run: |
           # Save current deployment state for rollback
-          kubectl get deployment vectordb-deployment -n default -o yaml > deployment-backup.yaml
+          kubectl get deployment vectordb -n default -o yaml > deployment-backup.yaml
 
           echo "📦 Current deployment backed up"
 
@@ -188,12 +188,12 @@ jobs:
           echo "🚀 Deploying version ${{ needs.build-and-push.outputs.version }}"
 
           # Update the deployment image
-          kubectl set image deployment/vectordb-deployment \
+          kubectl set image deployment/vectordb \
             vectordb=${{ needs.build-and-push.outputs.image_tag }} \
             -n default
 
           # Annotate deployment with release info
-          kubectl annotate deployment/vectordb-deployment \
+          kubectl annotate deployment/vectordb \
             "deployment.kubernetes.io/revision=$(date +%s)" \
             "github.com/sha=${{ github.sha }}" \
             "github.com/actor=${{ github.actor }}" \
@@ -204,7 +204,7 @@ jobs:
       - name: Wait for rollout to complete
         run: |
           echo "⏳ Waiting for rollout to complete..."
-          kubectl rollout status deployment/vectordb-deployment -n default --timeout=10m
+          kubectl rollout status deployment/vectordb -n default --timeout=10m
 
       - name: Verify deployment
         run: |
@@ -212,11 +212,11 @@ jobs:
           kubectl get pods -n default -l app=vectordb
 
           # Check deployment status
-          kubectl get deployment vectordb-deployment -n default
+          kubectl get deployment vectordb -n default
 
           # Check if all replicas are ready
-          DESIRED=$(kubectl get deployment vectordb-deployment -n default -o jsonpath='{.spec.replicas}')
-          READY=$(kubectl get deployment vectordb-deployment -n default -o jsonpath='{.status.readyReplicas}')
+          DESIRED=$(kubectl get deployment vectordb -n default -o jsonpath='{.spec.replicas}')
+          READY=$(kubectl get deployment vectordb -n default -o jsonpath='{.status.readyReplicas}')
 
           echo "Desired replicas: $DESIRED"
           echo "Ready replicas: $READY"
@@ -231,11 +231,11 @@ jobs:
       - name: Run integration tests
         run: |
           # Get service endpoint
-          SERVICE_IP=$(kubectl get svc vectordb-service -n default -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+          SERVICE_IP=$(kubectl get svc vectordb -n default -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
 
           if [ -z "$SERVICE_IP" ]; then
             echo "⚠️ Service endpoint not available yet, using port-forward"
-            kubectl port-forward svc/vectordb-service 8000:8000 -n default &
+            kubectl port-forward svc/vectordb 8000:80 -n default &
             PF_PID=$!
             sleep 5
             SERVICE_URL="http://localhost:8000"
@@ -270,7 +270,7 @@ jobs:
         if: always()
         run: |
           echo "=== Deployment Information ==="
-          kubectl describe deployment vectordb-deployment -n default
+          kubectl describe deployment vectordb -n default
           echo ""
           echo "=== Pod Status ==="
           kubectl get pods -n default -l app=vectordb
@@ -299,16 +299,16 @@ jobs:
       - name: Rollback deployment
         run: |
           echo "🔄 Rolling back deployment..."
-          kubectl rollout undo deployment/vectordb-deployment -n default
+          kubectl rollout undo deployment/vectordb -n default
 
           # Wait for rollback to complete
-          kubectl rollout status deployment/vectordb-deployment -n default --timeout=5m
+          kubectl rollout status deployment/vectordb -n default --timeout=5m
 
           echo "✅ Rollback completed"
 
       - name: Verify rollback
         run: |
-          kubectl get deployment vectordb-deployment -n default
+          kubectl get deployment vectordb -n default
           kubectl get pods -n default -l app=vectordb
 
   notify:
