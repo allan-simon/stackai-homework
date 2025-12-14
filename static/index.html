@@ -51,24 +51,15 @@
                 <!-- Features Grid -->
                 <x-feature-grid class="block grid grid-cols-1 md:grid-cols-3 gap-6 mt-12">
                     <article class="p-6 bg-blue-50 rounded-lg">
-                        <h3 class="font-semibold text-gray-900 mb-2">
-                            <x-icon class="block before:content-['🗂️'] text-3xl mb-3"></x-icon>
-                            Libraries
-                        </h3>
+                        <h3 class="before:content-['🗂️'] before:block before:text-3xl before:mb-3 font-semibold text-gray-900 mb-2">Libraries</h3>
                         <p class="text-sm text-gray-600">Manage your vector libraries</p>
                     </article>
                     <article class="p-6 bg-green-50 rounded-lg">
-                        <h3 class="font-semibold text-gray-900 mb-2">
-                            <x-icon class="block before:content-['🔍'] text-3xl mb-3"></x-icon>
-                            Search
-                        </h3>
+                        <h3 class="before:content-['🔍'] before:block before:text-3xl before:mb-3 font-semibold text-gray-900 mb-2">Search</h3>
                         <p class="text-sm text-gray-600">Fast k-NN vector search</p>
                     </article>
                     <article class="p-6 bg-purple-50 rounded-lg">
-                        <h3 class="font-semibold text-gray-900 mb-2">
-                            <x-icon class="block before:content-['📄'] text-3xl mb-3"></x-icon>
-                            Documents
-                        </h3>
+                        <h3 class="before:content-['📄'] before:block before:text-3xl before:mb-3 font-semibold text-gray-900 mb-2">Documents</h3>
                         <p class="text-sm text-gray-600">Upload and index documents</p>
                     </article>
                 </x-feature-grid>
@@ -102,7 +93,7 @@
         document.body.addEventListener('htmx:responseError', function(event) {
             const target = event.detail.target;
             if (target.id === 'health-result') {
-                target.innerHTML = '<x-error class="block text-red-600 font-semibold"><x-icon class="before:content-[\'❌\'] text-2xl"></x-icon> API Connection Failed</x-error>';
+                target.innerHTML = '<x-error class="block text-red-600 font-semibold before:content-[\'❌\'] before:text-2xl before:mr-2">API Connection Failed</x-error>';
             }
         });
     </script>

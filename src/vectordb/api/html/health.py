@@ -30,8 +30,7 @@ async def health_html() -> str:
 
     return f"""
     <x-health-success class="block text-left">
-        <x-status-header class="block flex items-center justify-center mb-2">
-            <x-icon class="before:content-['✅'] text-2xl mr-2"></x-icon>
+        <x-status-header class="block flex items-center justify-center mb-2 before:content-['✅'] before:text-2xl before:mr-2">
             <x-status-message class="font-semibold text-green-600">API Connected</x-status-message>
         </x-status-header>
         <pre class="text-xs bg-white p-3 rounded border border-gray-200 overflow-auto">{{\n  "status": "{status_data['status']}",\n  "service": "{status_data['service']}",\n  "version": "{status_data['version']}"\n}}</pre>
