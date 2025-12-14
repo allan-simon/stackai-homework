@@ -6,6 +6,28 @@
     <title>Vector DB - Dashboard</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+    <style>
+        /* Define display properties for custom elements (inline by default) */
+        x-page-wrapper,
+        x-container,
+        x-header-content,
+        x-branding,
+        x-welcome-card,
+        x-health-test,
+        x-health-result,
+        x-health-success,
+        x-status-header,
+        x-feature-grid,
+        x-error {
+            display: block;
+        }
+
+        x-placeholder,
+        x-status-message,
+        x-icon {
+            display: inline;
+        }
+    </style>
 </head>
 <body class="bg-gray-50">
     <x-page-wrapper class="min-h-screen flex flex-col">
