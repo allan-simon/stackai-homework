@@ -127,7 +127,9 @@ class FilterService:
     def _apply_operator(
         self, actual_value: Any, operator: str, expected_value: Any, field_exists: bool
     ) -> bool:
-        """Apply a specific operator comparison.
+        """Apply a specific operator comparison using pattern matching.
+
+        Uses Python 3.10+ match/case with guard clauses for clean, readable code.
 
         Args:
             actual_value: The actual value from metadata
@@ -142,49 +144,37 @@ class FilterService:
         if not field_exists:
             return False
 
-        if operator == FilterOperator.EQ:
-            return actual_value == expected_value
+        try:
+            match operator:
+                case FilterOperator.EQ:
+                    return actual_value == expected_value
 
-        elif operator == FilterOperator.NE:
-            return actual_value != expected_value
+                case FilterOperator.NE:
+                    return actual_value != expected_value
 
-        elif operator == FilterOperator.GT:
-            try:
-                return actual_value > expected_value
-            except TypeError:
-                return False
+                case FilterOperator.GT:
+                    return actual_value > expected_value
 
-        elif operator == FilterOperator.GTE:
-            try:
-                return actual_value >= expected_value
-            except TypeError:
-                return False
+                case FilterOperator.GTE:
+                    return actual_value >= expected_value
 
-        elif operator == FilterOperator.LT:
-            try:
-                return actual_value < expected_value
-            except TypeError:
-                return False
+                case FilterOperator.LT:
+                    return actual_value < expected_value
 
-        elif operator == FilterOperator.LTE:
-            try:
-                return actual_value <= expected_value
-            except TypeError:
-                return False
+                case FilterOperator.LTE:
+                    return actual_value <= expected_value
 
-        elif operator == FilterOperator.IN:
-            # Check if actual_value is in expected_value list
-            if not isinstance(expected_value, (list, tuple, set)):
-                return False
-            return actual_value in expected_value
+                case FilterOperator.IN if isinstance(expected_value, (list, tuple, set)):
+                    return actual_value in expected_value
 
-        elif operator == FilterOperator.CONTAINS:
-            # Check if expected_value is in actual_value list
-            if not isinstance(actual_value, (list, tuple, set)):
-                return False
-            return expected_value in actual_value
+                case FilterOperator.CONTAINS if isinstance(actual_value, (list, tuple, set)):
+                    return expected_value in actual_value
 
-        return False
+                case _:
+                    return False
+        except TypeError:
+            # Comparison operators (>, <, >=, <=, in) may fail on incompatible types
+            return False
 
     def _evaluate_equality(
         self, actual_value: Any, expected_value: Any, field_exists: bool
