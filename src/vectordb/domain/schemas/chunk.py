@@ -118,7 +118,17 @@ class ChunkWithScore(ChunkResponse):
     the chunk data.
     """
 
+    # Override vector to allow empty list (for bandwidth optimization)
+    vector: list[float] = Field(default_factory=list, description="Embedding vector for the chunk")
     score: float = Field(..., ge=0.0, le=1.0, description="Similarity score (0.0 to 1.0)")
+
+    @field_validator("vector")
+    @classmethod
+    def validate_vector_values(cls, v: list[float]) -> list[float]:
+        """Validate that all vector elements are numeric."""
+        if v and not all(isinstance(x, (int, float)) for x in v):
+            raise ValueError("Vector must contain only numeric values")
+        return v
 
     model_config = ConfigDict(
         json_schema_extra={

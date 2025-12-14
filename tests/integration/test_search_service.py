@@ -201,8 +201,33 @@ class TestSearchService:
         assert response.total == 1
         assert response.results[0].content == "John's chunk"
 
-    # TODO: Add test for vector exclusion once feature is implemented
-    # See SearchService._to_response() for the pending implementation
+    @pytest.mark.asyncio
+    async def test_search_exclude_vectors_in_response(
+        self, search_service, chunk_service, test_library, test_document
+    ):
+        """Test that vectors can be excluded from response for bandwidth savings."""
+        # Create a chunk
+        chunk_data = ChunkCreate(content="Test", vector=[1.0, 0.0, 0.0], metadata={})
+        await chunk_service.create_chunk(test_document.document_id, chunk_data)
+
+        # Search with include_vectors=False (default)
+        request = SearchRequest(query_vector=[1.0, 0.0, 0.0], k=1, include_vectors=False)
+        response = await search_service.search(test_library.library_id, request)
+
+        # Vector should be empty
+        assert response.results[0].vector == []
+
+        # Search with include_vectors=True
+        request_with_vectors = SearchRequest(
+            query_vector=[1.0, 0.0, 0.0], k=1, include_vectors=True
+        )
+        response_with_vectors = await search_service.search(
+            test_library.library_id, request_with_vectors
+        )
+
+        # Vector should be included
+        assert len(response_with_vectors.results[0].vector) == 3
+        assert response_with_vectors.results[0].vector == [1.0, 0.0, 0.0]
 
     @pytest.mark.asyncio
     async def test_search_empty_library_returns_no_results(self, search_service, test_library):

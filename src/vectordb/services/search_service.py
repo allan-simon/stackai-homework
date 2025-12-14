@@ -135,14 +135,12 @@ class SearchService:
                 if not self._matches_filters(chunk.metadata, search_request.filters):
                     continue
 
-            # Create ChunkWithScore
-            # Note: Currently always includes vector due to schema validation.
-            # TODO: Add support for excluding vectors to save bandwidth
+            # Create ChunkWithScore with conditional vector inclusion
             result = ChunkWithScore(
                 chunk_id=chunk.chunk_id,
                 document_id=chunk.document_id,
                 content=chunk.content,
-                vector=chunk.vector,
+                vector=chunk.vector if search_request.include_vectors else [],
                 metadata=chunk.metadata,
                 created_at=chunk.created_at,
                 score=score,
