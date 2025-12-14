@@ -93,7 +93,7 @@ async def populated_library(library_repo, chunk_repo):
         title="Test Document",
         content="Test content",
     )
-    document = await DocumentRepository(library_repo._db).create(document)
+    document = await DocumentRepository(library_repo.db).create(document)
 
     # Create chunks with known vectors
     test_vectors = [
@@ -205,7 +205,7 @@ async def test_recovery_handles_multiple_libraries(db, library_repo, chunk_repo)
             title=f"Doc {i}",
             content=f"Content {i}",
         )
-        document = await DocumentRepository(library_repo._db).create(document)
+        document = await DocumentRepository(library_repo.db).create(document)
 
         # Create chunks
         for j in range(3):
