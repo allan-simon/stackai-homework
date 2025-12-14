@@ -22,7 +22,7 @@ from ..repositories.chunk import ChunkRepository
 from ..repositories.library import LibraryRepository
 from ..services.embedding_service import EmbeddingService
 from ..services.index_manager import IndexManager
-from ..services.llm_service import BedrockLLMService
+from ..services.llm_service import LLMService
 from ..services.search_service import SearchService
 from ..storage.database import get_database
 
@@ -148,10 +148,12 @@ async def vector_search_activity(
 
 @activity.defn(name="generate_answer_activity")
 async def generate_answer_activity(query: str, chunks: List[str]) -> str:
-    """Generate answer using AWS Bedrock (Claude 3 Haiku).
+    """Generate answer using configured LLM API.
 
-    This activity wraps the BedrockLLMService and can be retried
-    automatically by Temporal if the AWS Bedrock API fails.
+    This activity wraps the LLMService and can be retried
+    automatically by Temporal if the LLM API fails.
+
+    Works with any LLM provider: Anthropic, OpenAI, AWS Bedrock, local models, etc.
 
     Args:
         query: User's question
@@ -174,10 +176,13 @@ async def generate_answer_activity(query: str, chunks: List[str]) -> str:
 
     try:
         # Initialize LLM service
-        llm_service = BedrockLLMService()
+        llm_service = LLMService()
 
         # Generate answer
         answer = await llm_service.generate_answer(query, chunks)
+
+        # Clean up
+        await llm_service.close()
 
         activity.logger.info(f"Successfully generated answer: length={len(answer)} chars")
 

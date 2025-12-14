@@ -43,6 +43,16 @@ class Settings:
             )
         self.cohere_api_key: str = cohere_key
 
+        # LLM API (for RAG answer generation)
+        # Configurable to work with any LLM provider
+        # Examples:
+        #   - Anthropic: https://api.anthropic.com/v1/messages
+        #   - OpenAI: https://api.openai.com/v1/chat/completions
+        #   - Local: http://localhost:11434/api/generate
+        self.llm_api_url: str = os.getenv("LLM_API_URL", "https://api.anthropic.com/v1/messages")
+        self.llm_api_key: str = os.getenv("LLM_API_KEY", "")
+        self.llm_model: str = os.getenv("LLM_MODEL", "claude-3-haiku-20240307")
+
 
 # Global settings instance
 settings = Settings()

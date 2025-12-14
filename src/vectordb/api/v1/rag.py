@@ -36,7 +36,7 @@ def get_temporal_client(request: Request) -> Client:
     description=(
         "Perform a RAG (Retrieval-Augmented Generation) query using Temporal workflow. "
         "This endpoint generates an embedding from your text, searches the vector database, "
-        "and uses AWS Bedrock (Claude 3 Haiku) to generate a natural language answer. "
+        "and uses a configurable LLM API to generate a natural language answer. "
         "The workflow is durable and survives server crashes."
     ),
 )
@@ -50,7 +50,7 @@ async def rag_query(
     This endpoint orchestrates the full RAG pipeline:
     1. Generate embedding from query text (Cohere API)
     2. Search vector database for relevant chunks
-    3. Generate answer using LLM (AWS Bedrock Claude Haiku)
+    3. Generate answer using configurable LLM API
 
     The workflow is durable - it survives API failures and server crashes,
     with automatic retry and observable progress via Temporal UI.
