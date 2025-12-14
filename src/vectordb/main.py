@@ -20,6 +20,7 @@ from .api.exception_handlers import (
     handle_resource_not_found,
     handle_validation_error,
 )
+from .api.html import health as html_health
 from .api.raft_endpoints import router as raft_router
 from .api.v1 import chunks, documents, libraries
 from .config import settings
@@ -166,6 +167,9 @@ app.include_router(libraries.router, prefix="/api/v1")
 app.include_router(documents.router, prefix="/api/v1")
 app.include_router(chunks.router, prefix="/api/v1")
 app.include_router(raft_router)  # Raft RPC endpoints
+
+# Include HTML fragment routers (for HTMX)
+app.include_router(html_health.router, prefix="/html", tags=["HTML Fragments"])
 
 # Mount static files (Frontend)
 # Get the project root directory (3 levels up from main.py: src/vectordb/main.py -> src/ -> /)
