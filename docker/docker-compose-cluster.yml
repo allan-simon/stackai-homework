@@ -1,0 +1,135 @@
+version: '3.8'
+
+# 3-Node Raft Cluster Configuration
+#
+# This docker-compose file sets up a 3-node Raft consensus cluster for testing
+# leader election, heartbeat maintenance, and failover scenarios.
+#
+# Usage:
+#   docker-compose -f docker/docker-compose-cluster.yml up
+#
+# Access nodes:
+#   Node 1: http://localhost:8001/raft/status
+#   Node 2: http://localhost:8002/raft/status
+#   Node 3: http://localhost:8003/raft/status
+#
+# Each node runs a full vector database instance with Raft consensus enabled.
+# The nodes will automatically elect a leader and maintain it through heartbeats.
+
+services:
+  node-1:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: vectordb-node-1
+    ports:
+      - "8001:8000"
+    environment:
+      - ENVIRONMENT=development
+      - DEBUG=true
+      - API_HOST=0.0.0.0
+      - API_PORT=8000
+      - DATABASE_PATH=/app/data/vectordb.sqlite
+      - DATABASE_WAL_MODE=true
+      - LOG_LEVEL=INFO
+      - CORS_ORIGINS=*
+      - COHERE_API_KEY=${COHERE_API_KEY:-test-api-key-for-local-dev}
+      # Raft Configuration
+      - RAFT_NODE_ID=node-1
+      - RAFT_NODES=node-1@node-1:8000,node-2@node-2:8000,node-3@node-3:8000
+      - RAFT_ELECTION_TIMEOUT_MIN_MS=150
+      - RAFT_ELECTION_TIMEOUT_MAX_MS=300
+      - RAFT_HEARTBEAT_INTERVAL_MS=50
+    volumes:
+      - node-1-data:/app/data
+    networks:
+      - raft-cluster
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  node-2:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: vectordb-node-2
+    ports:
+      - "8002:8000"
+    environment:
+      - ENVIRONMENT=development
+      - DEBUG=true
+      - API_HOST=0.0.0.0
+      - API_PORT=8000
+      - DATABASE_PATH=/app/data/vectordb.sqlite
+      - DATABASE_WAL_MODE=true
+      - LOG_LEVEL=INFO
+      - CORS_ORIGINS=*
+      - COHERE_API_KEY=${COHERE_API_KEY:-test-api-key-for-local-dev}
+      # Raft Configuration
+      - RAFT_NODE_ID=node-2
+      - RAFT_NODES=node-1@node-1:8000,node-2@node-2:8000,node-3@node-3:8000
+      - RAFT_ELECTION_TIMEOUT_MIN_MS=150
+      - RAFT_ELECTION_TIMEOUT_MAX_MS=300
+      - RAFT_HEARTBEAT_INTERVAL_MS=50
+    volumes:
+      - node-2-data:/app/data
+    networks:
+      - raft-cluster
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  node-3:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: vectordb-node-3
+    ports:
+      - "8003:8000"
+    environment:
+      - ENVIRONMENT=development
+      - DEBUG=true
+      - API_HOST=0.0.0.0
+      - API_PORT=8000
+      - DATABASE_PATH=/app/data/vectordb.sqlite
+      - DATABASE_WAL_MODE=true
+      - LOG_LEVEL=INFO
+      - CORS_ORIGINS=*
+      - COHERE_API_KEY=${COHERE_API_KEY:-test-api-key-for-local-dev}
+      # Raft Configuration
+      - RAFT_NODE_ID=node-3
+      - RAFT_NODES=node-1@node-1:8000,node-2@node-2:8000,node-3@node-3:8000
+      - RAFT_ELECTION_TIMEOUT_MIN_MS=150
+      - RAFT_ELECTION_TIMEOUT_MAX_MS=300
+      - RAFT_HEARTBEAT_INTERVAL_MS=50
+    volumes:
+      - node-3-data:/app/data
+    networks:
+      - raft-cluster
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+networks:
+  raft-cluster:
+    driver: bridge
+
+volumes:
+  node-1-data:
+    driver: local
+  node-2-data:
+    driver: local
+  node-3-data:
+    driver: local
