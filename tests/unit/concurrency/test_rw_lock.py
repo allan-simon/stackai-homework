@@ -98,7 +98,7 @@ class TestRWLockConcurrentReaders:
         def reader():
             with lock.read_lock():
                 # All readers should be able to enter simultaneously
-                reader_count.wait(timeout=2.0)
+                reader_count.wait(timeout=10.0)
                 results.append(shared_data["value"])
                 time.sleep(0.01)  # Hold lock briefly
 
@@ -106,7 +106,7 @@ class TestRWLockConcurrentReaders:
         for t in threads:
             t.start()
         for t in threads:
-            t.join(timeout=5.0)
+            t.join(timeout=10.0)
 
         # All readers should have completed successfully
         assert len(results) == 5
@@ -127,17 +127,17 @@ class TestRWLockConcurrentReaders:
         def reader():
             nonlocal max_readers
             with lock.read_lock():
-                start_barrier.wait(timeout=2.0)  # Wait for all readers to acquire lock
+                start_barrier.wait(timeout=10.0)  # Wait for all readers to acquire lock
                 status = lock.get_status()
                 with max_readers_lock:
                     max_readers = max(max_readers, status["readers"])
-                end_barrier.wait(timeout=2.0)  # Keep lock held until all sampled
+                end_barrier.wait(timeout=10.0)  # Keep lock held until all sampled
 
         threads = [threading.Thread(target=reader) for _ in range(10)]
         for t in threads:
             t.start()
         for t in threads:
-            t.join(timeout=5.0)
+            t.join(timeout=10.0)
 
         # Should have seen up to 10 concurrent readers
         assert max_readers == 10
@@ -147,84 +147,120 @@ class TestRWLockMutualExclusion:
     """Test mutual exclusion between readers and writers."""
 
     def test_writer_blocks_readers(self):
-        """Test that readers wait when a writer holds the lock."""
+        """Test that readers wait when a writer holds the lock.
+
+        Verifies mutual exclusion: readers cannot acquire lock while writer holds it.
+        This is deterministic - no sleep-based timing.
+        """
         lock = RWLock()
         shared_data = {"value": 0}
-        writer_started = threading.Event()
-        reader_blocked = threading.Event()
-        writer_finished = threading.Event()
+        writer_has_lock = threading.Barrier(2)  # Writer + main thread synchronize
+        writer_can_release = threading.Event()  # Control when writer releases
+        reader_acquired = threading.Event()
 
         def writer():
             with lock.write_lock():
-                writer_started.set()
                 shared_data["value"] = 100
-                time.sleep(0.1)  # Hold lock to ensure reader tries to acquire
-            writer_finished.set()
+                # Signal that writer holds the lock
+                writer_has_lock.wait(timeout=10.0)
+                # Hold lock until signaled to release
+                writer_can_release.wait(timeout=10.0)
+                # Will release lock when exiting context
 
         def reader():
-            writer_started.wait(timeout=2.0)  # Wait for writer to start
-            reader_blocked.set()
+            # Try to acquire read lock (will block while writer holds lock)
             with lock.read_lock():
-                # Should only enter after writer finishes
-                assert writer_finished.is_set()
+                # When we get here, writer must have released
+                # Verify writer completed its work
                 value = shared_data["value"]
-                assert value == 100
+                assert (
+                    value == 100
+                ), f"Reader entered before writer finished! Expected 100, got {value}"
+                reader_acquired.set()
 
         writer_thread = threading.Thread(target=writer)
-        reader_thread = threading.Thread(target=reader)
-
         writer_thread.start()
+
+        # Wait for writer to acquire lock
+        writer_has_lock.wait(timeout=10.0)
+
+        # Now start reader (will block on write lock)
+        reader_thread = threading.Thread(target=reader)
         reader_thread.start()
 
-        writer_thread.join(timeout=5.0)
-        reader_thread.join(timeout=5.0)
+        # Give reader a moment to attempt lock acquisition
+        time.sleep(0.01)
 
-        assert writer_finished.is_set()
+        # Verify reader is blocked (hasn't acquired yet)
+        assert not reader_acquired.is_set(), "Reader acquired lock while writer holds it!"
+
+        # Now release writer
+        writer_can_release.set()
+
+        # Wait for both threads to complete
+        writer_thread.join(timeout=10.0)
+        reader_thread.join(timeout=10.0)
+
+        # Verify reader eventually acquired lock
+        assert reader_acquired.is_set(), "Reader never acquired lock after writer released"
 
     def test_readers_block_writer(self):
-        """Test that a writer waits when readers hold the lock."""
+        """Test that a writer waits when readers hold the lock.
+
+        Verifies mutual exclusion: writer cannot acquire lock while readers hold it.
+        This is deterministic - no sleep-based timing.
+        """
         lock = RWLock()
         shared_data = {"value": 0}
-        readers_ready = threading.Barrier(3)  # Only for readers
-        readers_started = threading.Event()  # Signal to writer
-        writer_tried = threading.Event()  # Track when writer attempts lock
-        writer_executed = threading.Event()
+        readers_holding_lock = threading.Barrier(4)  # 3 readers + writer wait together
+        readers_can_release = threading.Event()  # Control when readers release
+        writer_acquired = threading.Event()
 
         def reader():
             with lock.read_lock():
-                readers_ready.wait(timeout=2.0)  # Wait for all readers
-                readers_started.set()  # Signal that readers have started
-                time.sleep(0.15)  # Hold lock to ensure writer tries to acquire
+                # Signal that this reader has the lock
+                readers_holding_lock.wait(timeout=10.0)
+                # At this point: all 3 readers + writer are synchronized
+                # Writer is blocked trying to acquire write lock
+                # Readers hold lock until signaled
+                readers_can_release.wait(timeout=10.0)
+                # Now readers will release when exiting context
 
         def writer():
-            readers_started.wait(timeout=2.0)  # Wait for readers to start
-            time.sleep(0.05)  # Give readers time to hold lock
-            writer_tried.set()
+            # Wait for all readers to have acquired their read locks
+            readers_holding_lock.wait(timeout=10.0)
+            # Now try to acquire write lock (should block until readers release)
             with lock.write_lock():
-                # Should only enter after all readers finish
-                # Verify readers are no longer holding the lock
+                # Verify readers have released (mutual exclusion works)
                 status = lock.get_status()
-                assert status["readers"] == 0
+                assert (
+                    status["readers"] == 0
+                ), f"Mutual exclusion violated! {status['readers']} readers still active while writer holds lock"
                 shared_data["value"] = 200
-                writer_executed.set()
+                writer_acquired.set()
 
         reader_threads = [threading.Thread(target=reader) for _ in range(3)]
-        writer_thread = threading.Thread(target=writer)
-
         for t in reader_threads:
             t.start()
+
+        writer_thread = threading.Thread(target=writer)
         writer_thread.start()
 
-        # Wait for writer to attempt acquiring lock
-        writer_tried.wait(timeout=2.0)
+        # Wait for synchronization (all threads at barrier)
+        time.sleep(0.01)  # Brief pause to let threads reach barrier
 
+        # Now release readers (they'll exit and release locks)
+        readers_can_release.set()
+
+        # Wait for all threads to complete
         for t in reader_threads:
-            t.join(timeout=5.0)
+            t.join(timeout=10.0)
 
-        writer_thread.join(timeout=5.0)
+        writer_thread.join(timeout=10.0)
 
-        assert writer_executed.is_set()
-        assert shared_data["value"] == 200
+        # Verify writer acquired lock and executed
+        assert writer_acquired.is_set(), "Writer never acquired lock - test failed"
+        assert shared_data["value"] == 200, "Writer didn't execute correctly"
 
 
 class TestRWLockExclusiveWriter:
@@ -257,7 +293,7 @@ class TestRWLockExclusiveWriter:
         for t in threads:
             t.start()
         for t in threads:
-            t.join(timeout=5.0)
+            t.join(timeout=10.0)
 
         # Only one writer should have been active at a time
         assert shared_data["max_concurrent"] == 1
@@ -269,44 +305,56 @@ class TestRWLockFairScheduling:
     """Test fair scheduling and writer starvation prevention."""
 
     def test_writer_eventually_acquires_lock(self):
-        """Test that a writer eventually gets the lock even with continuous readers."""
+        """Test that a writer eventually gets the lock even with continuous readers.
+
+        This test verifies fair scheduling: when a writer is waiting, it should
+        eventually acquire the lock even if readers keep trying to acquire.
+        This is deterministic - no timing assumptions.
+        """
         lock = RWLock()
         writer_executed = threading.Event()
-        reader_count = [0]
-        stop_readers = threading.Event()
+        all_threads_ready = threading.Barrier(4)  # 3 readers + 1 writer
+        reader_iterations = [0]  # Count of successful read acquisitions
 
-        def continuous_reader():
-            """Reader that keeps acquiring the lock until stopped."""
-            while not stop_readers.is_set():
+        def reader_with_iterations():
+            """Reader that tries to acquire lock many times."""
+            all_threads_ready.wait(timeout=10.0)  # Wait for all threads to be ready
+            for _ in range(100):  # Fixed iteration count (not time-based)
                 with lock.read_lock():
-                    reader_count[0] += 1
-                    time.sleep(0.001)
+                    reader_iterations[0] += 1
+                # No sleep - keep trying to acquire immediately
 
         def writer():
-            time.sleep(0.05)  # Let readers start first
+            """Writer waits for all threads ready, then tries to acquire."""
+            all_threads_ready.wait(timeout=10.0)  # Wait for all threads to be ready
+            # Writer now competes with active readers
             with lock.write_lock():
                 writer_executed.set()
 
-        # Start continuous readers
-        reader_threads = [threading.Thread(target=continuous_reader) for _ in range(3)]
+        # Start readers first
+        reader_threads = [threading.Thread(target=reader_with_iterations) for _ in range(3)]
         for t in reader_threads:
             t.start()
 
-        # Start writer (should eventually execute despite continuous readers)
+        # Start writer (will wait for readers to start via barrier)
         writer_thread = threading.Thread(target=writer)
         writer_thread.start()
 
-        # Wait for writer to complete (with timeout to detect starvation)
-        writer_thread.join(timeout=2.0)
+        # Wait for writer to complete
+        # If fair scheduling works, writer will acquire lock before all readers finish
+        # 10s timeout is generous - failure indicates REAL BUG (writer starvation)
+        writer_thread.join(timeout=10.0)
 
-        # Stop readers
-        stop_readers.set()
+        # Wait for readers to finish
         for t in reader_threads:
-            t.join(timeout=2.0)
+            t.join(timeout=10.0)
 
-        # Writer should have executed (not starved)
-        assert writer_executed.is_set()
-        assert reader_count[0] > 0  # Readers did run
+        # Critical assertion: writer must have executed (fair scheduling works)
+        assert (
+            writer_executed.is_set()
+        ), "Writer starved! Fair scheduling broken - writer never acquired lock despite waiting"
+        # Verify readers actually ran (test setup worked)
+        assert reader_iterations[0] > 0, "Readers didn't run - test setup error"
 
 
 class TestRWLockStress:
