@@ -111,6 +111,14 @@ resource "helm_release" "aws_load_balancer_controller" {
     value = "2"
   }
 
+  # Webhook configuration
+  # Set failurePolicy to Ignore to prevent deployment failures if webhook times out
+  # This is critical for CD pipelines where network delays can cause webhook timeouts
+  set {
+    name  = "webhookConfig.failurePolicy"
+    value = "Ignore"
+  }
+
   # Ensure the controller is deployed after the EKS cluster is ready
   # and after node groups are available
   depends_on = [
