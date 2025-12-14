@@ -132,9 +132,51 @@ jobs:
         run: |
           kubectl apply -f k8s/configmap.yaml
 
+      - name: Check if deployment exists
+        id: check-deployment
+        run: |
+          if kubectl get deployment vectordb -n default &> /dev/null; then
+            echo "exists=true" >> $GITHUB_OUTPUT
+            echo "✅ Deployment exists, will update image"
+          else
+            echo "exists=false" >> $GITHUB_OUTPUT
+            echo "⚠️ Deployment does not exist, will perform initial deployment"
+          fi
+
+      - name: Initial deployment (if needed)
+        if: steps.check-deployment.outputs.exists == 'false'
+        run: |
+          echo "Performing initial deployment of all Kubernetes manifests..."
+
+          # Apply manifests in correct order
+          kubectl apply -f k8s/storageclass.yaml
+          kubectl apply -f k8s/pvc.yaml
+          kubectl apply -f k8s/service.yaml
+          kubectl apply -f k8s/deployment.yaml
+          kubectl apply -f k8s/ingress.yaml
+
+          echo "✅ Initial deployment manifests applied"
+
       - name: Update deployment with new image
+        if: steps.check-deployment.outputs.exists == 'true'
         run: |
           # Update the deployment image
+          kubectl set image deployment/vectordb \
+            vectordb=${{ needs.build-and-push.outputs.image_tag }} \
+            -n default
+
+          # Annotate deployment with build info
+          kubectl annotate deployment/vectordb \
+            "deployment.kubernetes.io/revision=$(date +%s)" \
+            "github.com/sha=${{ github.sha }}" \
+            "github.com/actor=${{ github.actor }}" \
+            --overwrite \
+            -n default
+
+      - name: Update image for initial deployment
+        if: steps.check-deployment.outputs.exists == 'false'
+        run: |
+          # For initial deployment, update to the specific build image
           kubectl set image deployment/vectordb \
             vectordb=${{ needs.build-and-push.outputs.image_tag }} \
             -n default
