@@ -96,8 +96,7 @@ def create_index(
 
     else:
         raise ValueError(
-            f"Unsupported index type: {index_type}. "
-            f"Supported types: flat, ivf, hnsw"
+            f"Unsupported index type: {index_type}. " f"Supported types: flat, ivf, hnsw"
         )
 
 
