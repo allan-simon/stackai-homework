@@ -19,7 +19,7 @@ import asyncio
 import logging
 import random
 import time
-from typing import Any, Callable, Optional
+from typing import Any, Awaitable, Callable, Optional
 
 from vectordb.clustering.raft_config import RaftClusterConfig
 from vectordb.clustering.raft_state import (
@@ -83,7 +83,7 @@ class RaftNode:
         self._shutdown = False
 
         # State machine callback (optional, for applying committed entries)
-        self._state_machine_callback: Optional[Callable[[Any], None]] = None
+        self._state_machine_callback: Optional[Callable[[Any], Awaitable[None]]] = None
 
         logger.info(
             f"Raft node {self.node_id} initialized in {self.state.value} state, "
@@ -111,7 +111,7 @@ class RaftNode:
             await self._cancel_timers()
             logger.info(f"Raft node {self.node_id} stopped")
 
-    def set_state_machine_callback(self, callback: Callable[[Any], None]) -> None:
+    def set_state_machine_callback(self, callback: Callable[[Any], Awaitable[None]]) -> None:
         """Set the callback function to apply committed log entries to state machine.
 
         The callback will be invoked for each committed log entry that needs to be
@@ -119,14 +119,14 @@ class RaftNode:
         apply its command to the underlying state machine (e.g., SQLite database).
 
         Args:
-            callback: Function that takes a LogEntry and applies it to state machine.
-                     Signature: callback(entry: LogEntry) -> None
+            callback: Async function that takes a LogEntry and applies it to state machine.
+                     Signature: async callback(entry: LogEntry) -> None
 
         Example:
-            def apply_to_sqlite(entry: LogEntry):
+            async def apply_to_sqlite(entry: LogEntry):
                 if entry.command_type == "insert_chunk":
                     # Insert chunk into SQLite
-                    pass
+                    await chunk_repo.create(...)
 
             node.set_state_machine_callback(apply_to_sqlite)
         """
@@ -534,7 +534,7 @@ class RaftNode:
             # Apply to state machine via callback (if set)
             if hasattr(self, "_state_machine_callback") and self._state_machine_callback:
                 try:
-                    self._state_machine_callback(entry)
+                    await self._state_machine_callback(entry)
                     logger.debug(
                         f"Node {self.node_id}: Successfully applied entry {entry_index} "
                         f"to state machine"

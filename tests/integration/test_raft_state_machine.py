@@ -45,7 +45,7 @@ class TestStateMachineApplication:
         # Track applied entries
         applied_entries = []
 
-        def mock_callback(entry: LogEntry):
+        async def mock_callback(entry: LogEntry):
             applied_entries.append(entry)
 
         node.set_state_machine_callback(mock_callback)
@@ -96,7 +96,7 @@ class TestStateMachineApplication:
         # Track applied entries
         applied_entries = []
 
-        def mock_callback(entry: LogEntry):
+        async def mock_callback(entry: LogEntry):
             applied_entries.append(entry)
 
         node.set_state_machine_callback(mock_callback)
@@ -167,7 +167,7 @@ class TestStateMachineApplication:
 
         applied_entries = []
 
-        def mock_callback(entry: LogEntry):
+        async def mock_callback(entry: LogEntry):
             applied_entries.append(entry)
 
         node.set_state_machine_callback(mock_callback)
@@ -269,7 +269,7 @@ class TestStateMachineApplication:
 
         applied_count = [0]
 
-        def failing_callback(entry: LogEntry):
+        async def failing_callback(entry: LogEntry):
             applied_count[0] += 1
             if applied_count[0] == 2:
                 raise Exception("Simulated failure")
@@ -347,7 +347,7 @@ class TestStateMachineOrdering:
 
         applied_order = []
 
-        def track_callback(entry: LogEntry):
+        async def track_callback(entry: LogEntry):
             applied_order.append(entry.index)
 
         node.set_state_machine_callback(track_callback)
@@ -380,8 +380,8 @@ class TestStateMachineOrdering:
         applied_entries = []
         lock = asyncio.Lock()
 
-        def async_safe_callback(entry: LogEntry):
-            # Callback is sync but we track entries for verification
+        async def async_safe_callback(entry: LogEntry):
+            # Callback is async and we track entries for verification
             applied_entries.append(entry.index)
 
         node.set_state_machine_callback(async_safe_callback)
