@@ -25,11 +25,11 @@ $ python -c "import vectordb; print(vectordb.__file__)"
 
 ### Fix It
 
-Reinstall the package from YOUR workspace:
+Reinstall the package from YOUR workspace using `uv`:
 ```bash
-pip install -e /home/vagrant/workspace/homework-stackai-XXXXXXXX
+uv pip install -e /home/vagrant/workspace/homework-stackai-XXXXXXXX
 # Or simply (from your workspace directory):
-pip install -e .
+uv pip install -e .
 ```
 
 ### Verify It Worked
