@@ -80,19 +80,19 @@ resource "aws_db_instance" "temporal" {
 
   # Backup Configuration
   backup_retention_period = var.temporal_db_backup_retention_days
-  backup_window           = "03:00-04:00"  # UTC
-  maintenance_window      = "mon:04:00-mon:05:00"  # UTC
+  backup_window           = "03:00-04:00"         # UTC
+  maintenance_window      = "mon:04:00-mon:05:00" # UTC
 
   # Performance and Monitoring
-  performance_insights_enabled    = true
+  performance_insights_enabled          = true
   performance_insights_retention_period = 7
-  enabled_cloudwatch_logs_exports = ["postgresql", "upgrade"]
-  monitoring_interval             = 60
-  monitoring_role_arn             = aws_iam_role.rds_monitoring.arn
+  enabled_cloudwatch_logs_exports       = ["postgresql", "upgrade"]
+  monitoring_interval                   = 60
+  monitoring_role_arn                   = aws_iam_role.rds_monitoring.arn
 
   # Deletion Protection (enable for production)
-  deletion_protection = var.temporal_db_deletion_protection
-  skip_final_snapshot = var.environment != "production"
+  deletion_protection       = var.temporal_db_deletion_protection
+  skip_final_snapshot       = var.environment != "production"
   final_snapshot_identifier = var.environment == "production" ? "${var.project_name}-${var.environment}-temporal-final-${formatdate("YYYY-MM-DD-hhmm", timestamp())}" : null
 
   # Auto minor version upgrades
@@ -111,8 +111,8 @@ resource "aws_db_instance" "temporal" {
 
   lifecycle {
     # Prevent accidental deletion in production
-    prevent_destroy = false  # Set to true for production
-    ignore_changes  = [password]  # Password managed separately
+    prevent_destroy = false      # Set to true for production
+    ignore_changes  = [password] # Password managed separately
   }
 }
 

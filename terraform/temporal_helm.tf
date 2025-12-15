@@ -7,13 +7,13 @@ resource "helm_release" "temporal" {
   name       = "temporal"
   repository = "https://go.temporal.io/helm-charts"
   chart      = "temporal"
-  version    = "0.72.0"  # Latest stable version as of Dec 2025
+  version    = "0.72.0" # Latest stable version as of Dec 2025
   namespace  = "default"
 
   # Wait for the deployment to be ready
   wait          = true
   wait_for_jobs = true
-  timeout       = 600  # 10 minutes
+  timeout       = 600 # 10 minutes
 
   # Temporal configuration values
   values = [yamlencode({
@@ -29,7 +29,7 @@ resource "helm_release" "temporal" {
 
     # Server configuration with external PostgreSQL
     server = {
-      replicaCount = 1  # Single replica for staging
+      replicaCount = 1 # Single replica for staging
 
       # Resource limits - reduced for staging
       resources = {
@@ -61,7 +61,7 @@ resource "helm_release" "temporal" {
               maxConnLifetime = "1h"
               tls = {
                 enabled                = true
-                enableHostVerification = false  # Don't verify hostname for RDS
+                enableHostVerification = false # Don't verify hostname for RDS
               }
             }
           }
@@ -73,7 +73,7 @@ resource "helm_release" "temporal" {
               driver          = "postgres12"
               host            = aws_db_instance.temporal.address
               port            = 5432
-              database        = "temporal"  # Same DB for staging
+              database        = "temporal" # Same DB for staging
               user            = aws_db_instance.temporal.username
               password        = random_password.temporal_db_password.result
               maxConns        = 20
@@ -92,11 +92,11 @@ resource "helm_release" "temporal" {
     # Schema setup configuration
     schema = {
       setup = {
-        enabled = true
+        enabled      = true
         backoffLimit = 5
       }
       update = {
-        enabled = true  # Enable schema updates to apply migrations
+        enabled      = true # Enable schema updates to apply migrations
         backoffLimit = 5
       }
     }
