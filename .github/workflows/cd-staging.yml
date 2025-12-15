@@ -148,30 +148,63 @@ jobs:
         run: |
           echo "Performing initial deployment of all Kubernetes manifests..."
 
-          # Apply manifests in correct order
+          # Apply base manifests in correct order
           kubectl apply -f k8s/storageclass.yaml
           kubectl apply -f k8s/pvc.yaml
+
+          # Deploy Temporal infrastructure (for RAG workflows)
+          echo "Deploying Temporal server..."
+          kubectl apply -f k8s/temporal-server.yaml
+
+          # Wait for Temporal server to be ready before deploying workers
+          echo "Waiting for Temporal server to be ready..."
+          kubectl wait --for=condition=ready pod -l app=temporal,component=server --timeout=120s || true
+
+          # Deploy Temporal worker
+          echo "Deploying Temporal worker..."
+          kubectl apply -f k8s/temporal-worker.yaml
+
+          # Deploy main application
           kubectl apply -f k8s/service.yaml
           kubectl apply -f k8s/deployment.yaml
           kubectl apply -f k8s/ingress.yaml
 
-          echo "✅ Initial deployment manifests applied"
+          echo "✅ Initial deployment manifests applied (including Temporal)"
 
       - name: Update deployment with new image
         if: steps.check-deployment.outputs.exists == 'true'
         run: |
-          # Update the deployment image
+          # Update the main deployment image
           kubectl set image deployment/vectordb \
             vectordb=${{ needs.build-and-push.outputs.image_tag }} \
             -n default
 
-          # Annotate deployment with build info
+          # Update Temporal worker image (uses same image as main app)
+          if kubectl get deployment temporal-worker -n default &> /dev/null; then
+            echo "Updating Temporal worker image..."
+            kubectl set image deployment/temporal-worker \
+              worker=${{ needs.build-and-push.outputs.image_tag }} \
+              -n default
+          else
+            echo "⚠️ Temporal worker deployment not found, skipping update"
+          fi
+
+          # Annotate deployments with build info
           kubectl annotate deployment/vectordb \
             "deployment.kubernetes.io/revision=$(date +%s)" \
             "github.com/sha=${{ github.sha }}" \
             "github.com/actor=${{ github.actor }}" \
             --overwrite \
             -n default
+
+          if kubectl get deployment temporal-worker -n default &> /dev/null; then
+            kubectl annotate deployment/temporal-worker \
+              "deployment.kubernetes.io/revision=$(date +%s)" \
+              "github.com/sha=${{ github.sha }}" \
+              "github.com/actor=${{ github.actor }}" \
+              --overwrite \
+              -n default
+          fi
 
       - name: Update image for initial deployment
         if: steps.check-deployment.outputs.exists == 'false'
@@ -181,8 +214,20 @@ jobs:
             vectordb=${{ needs.build-and-push.outputs.image_tag }} \
             -n default
 
-          # Annotate deployment with build info
+          # Update Temporal worker image as well
+          kubectl set image deployment/temporal-worker \
+            worker=${{ needs.build-and-push.outputs.image_tag }} \
+            -n default
+
+          # Annotate deployments with build info
           kubectl annotate deployment/vectordb \
+            "deployment.kubernetes.io/revision=$(date +%s)" \
+            "github.com/sha=${{ github.sha }}" \
+            "github.com/actor=${{ github.actor }}" \
+            --overwrite \
+            -n default
+
+          kubectl annotate deployment/temporal-worker \
             "deployment.kubernetes.io/revision=$(date +%s)" \
             "github.com/sha=${{ github.sha }}" \
             "github.com/actor=${{ github.actor }}" \
@@ -191,10 +236,18 @@ jobs:
 
       - name: Wait for rollout to complete
         run: |
+          echo "Waiting for vectordb deployment rollout..."
           kubectl rollout status deployment/vectordb -n default --timeout=5m
+
+          # Wait for Temporal worker rollout if it exists
+          if kubectl get deployment temporal-worker -n default &> /dev/null; then
+            echo "Waiting for temporal-worker deployment rollout..."
+            kubectl rollout status deployment/temporal-worker -n default --timeout=5m
+          fi
 
       - name: Verify deployment
         run: |
+          echo "=== VectorDB Deployment ==="
           # Check pods are running
           kubectl get pods -n default -l app=vectordb
 
@@ -209,11 +262,32 @@ jobs:
           echo "Ready replicas: $READY"
 
           if [ "$DESIRED" != "$READY" ]; then
-            echo "❌ Deployment failed: Not all replicas are ready"
+            echo "❌ VectorDB deployment failed: Not all replicas are ready"
             exit 1
           fi
 
-          echo "✅ All replicas are ready"
+          echo "✅ VectorDB: All replicas are ready"
+
+          # Check Temporal components if they exist
+          if kubectl get deployment temporal-worker -n default &> /dev/null; then
+            echo ""
+            echo "=== Temporal Components ==="
+            kubectl get pods -n default -l app=temporal
+            kubectl get statefulset temporal-server -n default || true
+            kubectl get deployment temporal-worker -n default
+
+            # Check Temporal worker replicas
+            WORKER_DESIRED=$(kubectl get deployment temporal-worker -n default -o jsonpath='{.spec.replicas}')
+            WORKER_READY=$(kubectl get deployment temporal-worker -n default -o jsonpath='{.status.readyReplicas}')
+
+            echo "Temporal worker - Desired: $WORKER_DESIRED, Ready: $WORKER_READY"
+
+            if [ "$WORKER_DESIRED" != "$WORKER_READY" ]; then
+              echo "⚠️ Warning: Temporal worker replicas not all ready"
+            else
+              echo "✅ Temporal: All worker replicas are ready"
+            fi
+          fi
 
       - name: Run smoke tests
         run: |
@@ -246,14 +320,28 @@ jobs:
       - name: Get deployment info
         if: always()
         run: |
-          echo "=== Deployment Information ==="
+          echo "=== VectorDB Deployment Information ==="
           kubectl describe deployment vectordb -n default
           echo ""
-          echo "=== Pod Status ==="
+          echo "=== VectorDB Pod Status ==="
           kubectl get pods -n default -l app=vectordb
           echo ""
+
+          # Show Temporal information if it exists
+          if kubectl get deployment temporal-worker -n default &> /dev/null; then
+            echo "=== Temporal Server StatefulSet ==="
+            kubectl describe statefulset temporal-server -n default || true
+            echo ""
+            echo "=== Temporal Worker Deployment ==="
+            kubectl describe deployment temporal-worker -n default
+            echo ""
+            echo "=== Temporal Pod Status ==="
+            kubectl get pods -n default -l app=temporal
+            echo ""
+          fi
+
           echo "=== Recent Events ==="
-          kubectl get events -n default --sort-by='.lastTimestamp' | tail -20
+          kubectl get events -n default --sort-by='.lastTimestamp' | tail -30
 
   notify:
     name: Notify Deployment Status
