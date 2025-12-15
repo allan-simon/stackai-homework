@@ -228,6 +228,21 @@ jobs:
               -n default
           fi
 
+          # Ensure Temporal default namespace exists
+          echo "Ensuring Temporal default namespace exists..."
+          ADMIN_POD=$(kubectl get pods -n default -l app.kubernetes.io/component=admintools -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || echo "")
+          if [ -n "$ADMIN_POD" ]; then
+            if ! kubectl exec -n default $ADMIN_POD -- tctl namespace describe default &> /dev/null; then
+              echo "Creating Temporal default namespace..."
+              kubectl exec -n default $ADMIN_POD -- tctl namespace register default --retention 7
+              echo "✅ Temporal default namespace created"
+            else
+              echo "✅ Temporal default namespace already exists"
+            fi
+          else
+            echo "⚠️ Temporal admintools not found, skipping namespace creation"
+          fi
+
           # Annotate deployments with release info
           kubectl annotate deployment/vectordb \
             "deployment.kubernetes.io/revision=$(date +%s)" \
