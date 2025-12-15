@@ -146,6 +146,68 @@ class TestElectionLockReentrancy:
     """Test that elections complete without lock re-entrancy deadlock."""
 
     @pytest.mark.asyncio
+    async def test_start_election_is_called_without_deadlock(self, three_node_configs):
+        """Test that _start_election() is actually called (simpler test without mocking).
+
+        This test verifies the core fix: that _start_election() is called after
+        _on_election_timeout() releases the lock. With the bug, _start_election()
+        would deadlock trying to re-acquire the lock and never be called.
+
+        This test doesn't require complex mocking - it just verifies the method
+        is called by checking for the log message that appears at the start of
+        _start_election().
+        """
+        import logging
+
+        # Create a simple 1-node cluster (no network needed)
+        config = RaftClusterConfig(
+            node_id="node-1",
+            nodes=[RaftNodeConfig(node_id="node-1", host="localhost", port=9001)],
+            election_timeout_min_ms=100,
+            election_timeout_max_ms=150,
+        )
+        node = RaftNode(config)
+
+        # Capture log messages
+        logs_captured = []
+
+        class LogCapture(logging.Handler):
+            def emit(self, record):
+                logs_captured.append(record.getMessage())
+
+        handler = LogCapture()
+        handler.setLevel(logging.DEBUG)
+        logger = logging.getLogger("vectordb.clustering.raft_node")
+        logger.addHandler(handler)
+        original_level = logger.level
+        logger.setLevel(logging.DEBUG)
+
+        try:
+            await node.start()
+
+            # Wait for _start_election() to be called
+            async def check_start_election_called():
+                return any("Starting election for term" in log for log in logs_captured)
+
+            # With the bug: This would timeout because _start_election() never gets called
+            # With the fix: We should see the log within ~200ms
+            await wait_for_condition(
+                check_start_election_called,
+                timeout=2.0,
+                error_msg="_start_election() was not called (likely deadlocked)",
+            )
+
+            # Verify we got the log
+            assert any(
+                "Starting election for term" in log for log in logs_captured
+            ), f"_start_election() log not found. Logs captured: {logs_captured}"
+
+        finally:
+            logger.removeHandler(handler)
+            logger.setLevel(original_level)
+            await node.stop()
+
+    @pytest.mark.asyncio
     async def test_election_completes_without_deadlock(self, three_node_configs):
         """Test that a leader is elected when election timer fires naturally.
 
@@ -177,7 +239,8 @@ class TestElectionLockReentrancy:
                     return RequestVoteResponse(term=term, vote_granted=vote_granted)
             return None
 
-        with patch("vectordb.clustering.raft_rpc.RaftRPCClient") as mock_rpc_class:
+        # Patch at the module level where RaftNode imports it
+        with patch("vectordb.clustering.raft_node.RaftRPCClient") as mock_rpc_class:
             # Configure the mock RPC client
             mock_rpc_instance = AsyncMock()
             mock_rpc_instance.send_request_vote = mock_send_request_vote
@@ -250,7 +313,8 @@ class TestElectionLockReentrancy:
                     return RequestVoteResponse(term=term, vote_granted=vote_granted)
             return None
 
-        with patch("vectordb.clustering.raft_rpc.RaftRPCClient") as mock_rpc_class:
+        # Patch at the module level where RaftNode imports it
+        with patch("vectordb.clustering.raft_node.RaftRPCClient") as mock_rpc_class:
             mock_rpc_instance = AsyncMock()
             mock_rpc_instance.send_request_vote = mock_send_request_vote
             mock_rpc_instance.close = AsyncMock()
@@ -305,7 +369,8 @@ class TestElectionLockReentrancy:
             """Mock RPC that denies votes to force multiple elections."""
             return RequestVoteResponse(term=request.term, vote_granted=False)
 
-        with patch("vectordb.clustering.raft_rpc.RaftRPCClient") as mock_rpc_class:
+        # Patch at the module level where RaftNode imports it
+        with patch("vectordb.clustering.raft_node.RaftRPCClient") as mock_rpc_class:
             mock_rpc_instance = AsyncMock()
             mock_rpc_instance.send_request_vote = mock_send_request_vote_deny
             mock_rpc_instance.close = AsyncMock()
