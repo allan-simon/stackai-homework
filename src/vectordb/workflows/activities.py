@@ -193,8 +193,65 @@ async def generate_answer_activity(query: str, chunks: List[str]) -> str:
         raise
 
 
+@activity.defn(name="rerank_chunks_activity")
+async def rerank_chunks_activity(
+    query: str,
+    search_results: List[dict[str, Any]],
+    top_n: int | None = None,
+) -> List[dict[str, Any]]:
+    """Rerank search results using Cohere Rerank API.
+
+    This activity improves search quality by using cross-attention between
+    the query and retrieved chunks, going beyond simple vector similarity.
+
+    Args:
+        query: User's original query text
+        search_results: Search results from vector search
+        top_n: Number of top results to keep after reranking
+
+    Returns:
+        Reranked list of search results with updated scores
+
+    Raises:
+        Exception: If reranking fails after retries
+
+    Temporal Configuration:
+        - Retry on API failures (automatic)
+        - Timeout: 20 seconds (configured in workflow)
+        - Graceful degradation: Returns original results if API unavailable
+    """
+    activity.logger.info(f"Reranking {len(search_results)} results for query: '{query[:50]}...'")
+
+    try:
+        # Initialize rerank service
+        from ..services.rerank_service import RerankService
+
+        rerank_service = RerankService()
+
+        # Rerank the results
+        reranked_results = await rerank_service.rerank(
+            query=query,
+            documents=search_results,
+            top_n=top_n,
+        )
+
+        # Clean up
+        await rerank_service.close()
+
+        activity.logger.info(f"Reranking complete: returned {len(reranked_results)} results")
+
+        return reranked_results
+
+    except Exception as e:
+        activity.logger.error(f"Reranking failed: {e}")
+        # Graceful degradation: return original results
+        activity.logger.warning("Returning original search results without reranking")
+        return search_results
+
+
 __all__ = [
     "generate_embedding_activity",
     "vector_search_activity",
+    "rerank_chunks_activity",
     "generate_answer_activity",
 ]

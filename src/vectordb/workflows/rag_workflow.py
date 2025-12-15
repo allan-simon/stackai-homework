@@ -23,6 +23,7 @@ with workflow.unsafe.imports_passed_through():
     from .activities import (
         generate_answer_activity,
         generate_embedding_activity,
+        rerank_chunks_activity,
         vector_search_activity,
     )
 
@@ -60,15 +61,21 @@ class RAGWorkflowOutput:
 class RAGWorkflow:
     """Durable RAG workflow with automatic retry and crash recovery.
 
-    This workflow orchestrates three activities:
+    This workflow orchestrates four activities:
     1. Generate embedding from query text (Cohere API)
     2. Perform vector search to retrieve relevant chunks
-    3. Generate answer using LLM (AWS Bedrock)
+    3. Rerank chunks for better relevance (Cohere Rerank API)
+    4. Generate answer using LLM (AWS Bedrock)
 
     Each activity has:
     - Configurable timeout
     - Automatic retry on failures
     - Exponential backoff for transient errors
+
+    Progress tracking:
+    - Query workflow status during execution
+    - Observable progress via Temporal UI
+    - Cancellation via signals
 
     Example:
         >>> # Start workflow via Temporal client
@@ -84,6 +91,16 @@ class RAGWorkflow:
         ... )
     """
 
+    def __init__(self) -> None:
+        """Initialize workflow with progress tracking state."""
+        self._status = "initializing"
+        self._current_step = "starting"
+        self._progress = 0  # 0-100
+        self._chunks_retrieved = 0
+        self._chunks_after_rerank = 0
+        self._error: str | None = None
+        self._cancelled = False
+
     @workflow.run
     async def run(self, input: RAGWorkflowInput) -> RAGWorkflowOutput:
         """Execute the RAG workflow.
@@ -97,7 +114,8 @@ class RAGWorkflow:
         Workflow Steps:
             1. Generate embedding (30s timeout, retry on failure)
             2. Vector search (10s timeout, idempotent)
-            3. Generate answer (60s timeout, retry on failure)
+            3. Rerank chunks (20s timeout, retry on failure)
+            4. Generate answer (60s timeout, retry on failure)
 
         Raises:
             Exception: If any activity fails after retries
@@ -107,17 +125,28 @@ class RAGWorkflow:
             f"library={input.library_id}, k={input.k}"
         )
 
-        # Define retry policy for API calls (Cohere, AWS Bedrock)
-        api_retry_policy = RetryPolicy(
-            initial_interval=timedelta(seconds=1),
-            maximum_interval=timedelta(seconds=30),
-            backoff_coefficient=2.0,
-            maximum_attempts=5,  # Retry up to 5 times
-        )
+        self._status = "running"
 
-        # Step 1: Generate embedding from query text
-        workflow.logger.info("Step 1/3: Generating embedding from query text")
         try:
+            # Define retry policy for API calls (Cohere, AWS Bedrock)
+            api_retry_policy = RetryPolicy(
+                initial_interval=timedelta(seconds=1),
+                maximum_interval=timedelta(seconds=30),
+                backoff_coefficient=2.0,
+                maximum_attempts=5,  # Retry up to 5 times
+            )
+
+            # Step 1: Generate embedding from query text
+            self._current_step = "generating_embedding"
+            self._progress = 10
+            workflow.logger.info("Step 1/4: Generating embedding from query text")
+
+            # Check for cancellation
+            if self._cancelled:
+                workflow.logger.info("Workflow cancelled by user")
+                self._status = "cancelled"
+                raise Exception("Workflow cancelled by user")
+
             query_embedding = await workflow.execute_activity(
                 generate_embedding_activity,
                 input.query_text,
@@ -125,13 +154,19 @@ class RAGWorkflow:
                 retry_policy=api_retry_policy,
             )
             workflow.logger.info(f"Embedding generated: dimension={len(query_embedding)}")
-        except Exception as e:
-            workflow.logger.error(f"Failed to generate embedding: {e}")
-            raise
+            self._progress = 25
 
-        # Step 2: Perform vector search to retrieve relevant chunks
-        workflow.logger.info("Step 2/3: Performing vector search")
-        try:
+            # Step 2: Perform vector search to retrieve relevant chunks
+            self._current_step = "vector_search"
+            self._progress = 30
+            workflow.logger.info("Step 2/4: Performing vector search")
+
+            # Check for cancellation
+            if self._cancelled:
+                workflow.logger.info("Workflow cancelled by user")
+                self._status = "cancelled"
+                raise Exception("Workflow cancelled by user")
+
             search_results = await workflow.execute_activity(
                 vector_search_activity,
                 args=[
@@ -145,28 +180,61 @@ class RAGWorkflow:
                 retry_policy=RetryPolicy(maximum_attempts=3),
             )
             workflow.logger.info(f"Vector search completed: found {len(search_results)} results")
-        except Exception as e:
-            workflow.logger.error(f"Vector search failed: {e}")
-            raise
+            self._chunks_retrieved = len(search_results)
+            self._progress = 50
 
-        # Step 3: Generate answer using LLM
-        workflow.logger.info("Step 3/3: Generating answer using LLM")
+            if not search_results:
+                # No relevant chunks found
+                workflow.logger.warning("No relevant chunks found for query")
+                self._status = "completed"
+                self._progress = 100
+                return RAGWorkflowOutput(
+                    answer="I could not find any relevant information to answer your question.",
+                    sources=[],
+                    query_text=input.query_text,
+                    library_id=input.library_id,
+                    total_sources=0,
+                )
 
-        # Extract text chunks from search results
-        chunks = [result["content"] for result in search_results]
+            # Step 3: Rerank chunks for better relevance
+            self._current_step = "reranking"
+            self._progress = 55
+            workflow.logger.info("Step 3/4: Reranking chunks")
 
-        if not chunks:
-            # No relevant chunks found
-            workflow.logger.warning("No relevant chunks found for query")
-            return RAGWorkflowOutput(
-                answer="I could not find any relevant information to answer your question.",
-                sources=[],
-                query_text=input.query_text,
-                library_id=input.library_id,
-                total_sources=0,
+            # Check for cancellation
+            if self._cancelled:
+                workflow.logger.info("Workflow cancelled by user")
+                self._status = "cancelled"
+                raise Exception("Workflow cancelled by user")
+
+            reranked_results = await workflow.execute_activity(
+                rerank_chunks_activity,
+                args=[
+                    input.query_text,
+                    search_results,
+                    min(input.k, len(search_results)),  # Keep top k after reranking
+                ],
+                start_to_close_timeout=timedelta(seconds=20),
+                retry_policy=api_retry_policy,
             )
+            workflow.logger.info(f"Reranking completed: {len(reranked_results)} chunks")
+            self._chunks_after_rerank = len(reranked_results)
+            self._progress = 70
 
-        try:
+            # Step 4: Generate answer using LLM
+            self._current_step = "generating_answer"
+            self._progress = 75
+            workflow.logger.info("Step 4/4: Generating answer using LLM")
+
+            # Check for cancellation
+            if self._cancelled:
+                workflow.logger.info("Workflow cancelled by user")
+                self._status = "cancelled"
+                raise Exception("Workflow cancelled by user")
+
+            # Extract text chunks from reranked results
+            chunks = [result["content"] for result in reranked_results]
+
             answer = await workflow.execute_activity(
                 generate_answer_activity,
                 args=[input.query_text, chunks],
@@ -174,19 +242,61 @@ class RAGWorkflow:
                 retry_policy=api_retry_policy,
             )
             workflow.logger.info(f"Answer generated: length={len(answer)} chars")
+            self._progress = 100
+            self._status = "completed"
+            self._current_step = "done"
+
+            # Return workflow result
+            workflow.logger.info("RAG workflow completed successfully")
+            return RAGWorkflowOutput(
+                answer=answer,
+                sources=reranked_results,  # Use reranked results
+                query_text=input.query_text,
+                library_id=input.library_id,
+                total_sources=len(reranked_results),
+            )
+
         except Exception as e:
-            workflow.logger.error(f"Failed to generate answer: {e}")
+            workflow.logger.error(f"RAG workflow failed: {e}")
+            self._status = "failed"
+            self._error = str(e)
             raise
 
-        # Return workflow result
-        workflow.logger.info("RAG workflow completed successfully")
-        return RAGWorkflowOutput(
-            answer=answer,
-            sources=search_results,
-            query_text=input.query_text,
-            library_id=input.library_id,
-            total_sources=len(search_results),
-        )
+    @workflow.query
+    def get_status(self) -> dict:
+        """Query to get current workflow status (called via API or Temporal UI).
+
+        Returns:
+            Dictionary with current status, progress, and metrics
+
+        Example:
+            >>> # From API or during workflow execution
+            >>> status = await workflow_handle.query(RAGWorkflow.get_status)
+            >>> print(f"Progress: {status['progress']}%")
+        """
+        return {
+            "status": self._status,
+            "current_step": self._current_step,
+            "progress": self._progress,
+            "chunks_retrieved": self._chunks_retrieved,
+            "chunks_after_rerank": self._chunks_after_rerank,
+            "error": self._error,
+            "cancelled": self._cancelled,
+        }
+
+    @workflow.signal
+    def cancel(self) -> None:
+        """Signal to cancel the workflow (called via API).
+
+        The cancellation is cooperative - the workflow checks the flag
+        between activities and stops gracefully.
+
+        Example:
+            >>> # From API or Temporal UI
+            >>> await workflow_handle.signal(RAGWorkflow.cancel)
+        """
+        workflow.logger.info("Cancellation requested")
+        self._cancelled = True
 
 
 __all__ = ["RAGWorkflow", "RAGWorkflowInput", "RAGWorkflowOutput"]

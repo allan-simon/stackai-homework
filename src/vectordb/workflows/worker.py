@@ -19,6 +19,7 @@ from temporalio.worker import Worker
 from .activities import (
     generate_answer_activity,
     generate_embedding_activity,
+    rerank_chunks_activity,
     vector_search_activity,
 )
 from .rag_workflow import RAGWorkflow
@@ -68,6 +69,7 @@ async def run_worker():
         activities=[
             generate_embedding_activity,
             vector_search_activity,
+            rerank_chunks_activity,
             generate_answer_activity,
         ],
     )
@@ -76,7 +78,7 @@ async def run_worker():
     logger.info("Registered workflows: RAGWorkflow")
     logger.info(
         "Registered activities: generate_embedding_activity, "
-        "vector_search_activity, generate_answer_activity"
+        "vector_search_activity, rerank_chunks_activity, generate_answer_activity"
     )
     logger.info("Worker ready to process tasks...")
 
