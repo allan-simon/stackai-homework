@@ -109,26 +109,27 @@ class RaftStateMachine:
         )
 
         # Dispatch to appropriate handler based on command type
-        if command_type == "create_chunk":
-            await self._apply_create_chunk(command)
-        elif command_type == "update_chunk":
-            await self._apply_update_chunk(command)
-        elif command_type == "delete_chunk":
-            await self._apply_delete_chunk(command)
-        elif command_type == "create_document":
-            await self._apply_create_document(command)
-        elif command_type == "update_document":
-            await self._apply_update_document(command)
-        elif command_type == "delete_document":
-            await self._apply_delete_document(command)
-        elif command_type == "create_library":
-            await self._apply_create_library(command)
-        elif command_type == "update_library":
-            await self._apply_update_library(command)
-        elif command_type == "delete_library":
-            await self._apply_delete_library(command)
-        else:
-            raise ValueError(f"Unknown command type: {command_type}")
+        match command_type:
+            case "create_chunk":
+                await self._apply_create_chunk(command)
+            case "update_chunk":
+                await self._apply_update_chunk(command)
+            case "delete_chunk":
+                await self._apply_delete_chunk(command)
+            case "create_document":
+                await self._apply_create_document(command)
+            case "update_document":
+                await self._apply_update_document(command)
+            case "delete_document":
+                await self._apply_delete_document(command)
+            case "create_library":
+                await self._apply_create_library(command)
+            case "update_library":
+                await self._apply_update_library(command)
+            case "delete_library":
+                await self._apply_delete_library(command)
+            case _:
+                raise ValueError(f"Unknown command type: {command_type}")
 
     # =========================================================================
     # Chunk Operations
