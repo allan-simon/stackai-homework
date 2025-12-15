@@ -12,6 +12,7 @@ locals {
   # Protect against using wrong variables for workspace
   # Each environment should have its own VPC CIDR to prevent accidental cross-environment changes
   vpc_cidr_check = (
+    (terraform.workspace == "dev" && var.vpc_cidr == "10.0.0.0/16") ||
     (terraform.workspace == "staging" && var.vpc_cidr == "10.1.0.0/16") ||
     (terraform.workspace == "production" && var.vpc_cidr == "10.2.0.0/16")
   ) ? true : tobool("ERROR: VPC CIDR mismatch! Use: terraform plan -var-file=${terraform.workspace}.tfvars")
