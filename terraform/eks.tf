@@ -8,6 +8,10 @@ resource "aws_eks_cluster" "main" {
   role_arn = aws_iam_role.eks_cluster.arn
   version  = var.eks_cluster_version
 
+  lifecycle {
+    prevent_destroy = true
+  }
+
   vpc_config {
     subnet_ids              = module.vpc.private_subnets
     endpoint_private_access = true
@@ -172,6 +176,10 @@ resource "aws_eks_node_group" "main" {
     },
     each.value.tags
   )
+
+  lifecycle {
+    prevent_destroy = true
+  }
 
   depends_on = [
     aws_iam_role_policy_attachment.eks_worker_node_policy,
