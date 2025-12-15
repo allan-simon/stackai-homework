@@ -185,8 +185,10 @@ async def get_workflow_status(
 )
 async def health_check() -> dict[str, str]:
     """Health check for ingestion service"""
+    from ....version import __version__
+
     return {
         "status": "healthy",
         "service": "ingestion",
-        "version": "0.1.0",
+        "version": __version__,
     }

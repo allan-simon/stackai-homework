@@ -6,6 +6,8 @@ Returns formatted HTML for HTMX consumption
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
 
+from ...version import __version__
+
 router = APIRouter()
 
 
@@ -25,7 +27,7 @@ async def health_html() -> str:
     status_data = {
         "status": "healthy",
         "service": "vectordb",
-        "version": "0.1.0",
+        "version": __version__,
     }
 
     return f"""

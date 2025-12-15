@@ -25,6 +25,7 @@ Example:
     )
 """
 
+from ..version import __version__
 from .client import VectorDBClient
 from .exceptions import (
     VectorDBError,
@@ -35,8 +36,6 @@ from .exceptions import (
     VectorDBServerError,
 )
 
-__version__ = "0.1.0"
-
 __all__ = [
     "VectorDBClient",
     "VectorDBError",
@@ -45,4 +44,5 @@ __all__ = [
     "VectorDBValidationError",
     "VectorDBConflictError",
     "VectorDBServerError",
+    "__version__",
 ]

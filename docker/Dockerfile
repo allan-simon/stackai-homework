@@ -1,5 +1,15 @@
 FROM python:3.14-slim
 
+# Build arguments (passed from CI/CD)
+ARG VERSION=dev
+ARG VCS_REF=unknown
+ARG BUILD_DATE=unknown
+
+# Make build args available as environment variables at runtime
+ENV APP_VERSION=${VERSION} \
+    APP_VCS_REF=${VCS_REF} \
+    APP_BUILD_DATE=${BUILD_DATE}
+
 # Install UV (fast Python package manager)
 RUN pip install uv
 

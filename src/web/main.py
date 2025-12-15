@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
+from ..version import __version__
 from .html.health import router as health_router
 from .html.libraries import router as libraries_router
 
@@ -32,7 +33,7 @@ def create_web_app() -> FastAPI:
     _app = FastAPI(
         title="Web Frontend",
         description="HTMX-based web interface for Vector Database",
-        version="0.1.0",
+        version=__version__,
     )
 
     # Include HTML fragment endpoints (for HTMX)

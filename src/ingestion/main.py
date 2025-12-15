@@ -21,6 +21,7 @@ import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from ..version import __version__
 from .api.v1 import upload
 
 # Setup logging
@@ -48,7 +49,7 @@ def create_ingestion_app() -> FastAPI:
     app = FastAPI(
         title="Ingestion Service API",
         description="Document ingestion service with ZIP upload and Temporal workflows",
-        version="0.1.0",
+        version=__version__,
     )
 
     # CORS middleware (will inherit from parent in monolith mode, but keep for standalone)
