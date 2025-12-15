@@ -324,3 +324,7 @@ def create_vectordb_app() -> FastAPI:
         }
 
     return _app
+
+
+# Create the app instance (for backwards compatibility with tests and direct execution)
+app = create_vectordb_app()
