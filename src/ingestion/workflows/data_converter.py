@@ -11,14 +11,15 @@ import gzip
 import msgpack
 from temporalio.api.common.v1 import Payload
 from temporalio.converter import (
+    CompositePayloadConverter,
     DataConverter,
     DefaultPayloadConverter,
+    EncodingPayloadConverter,
     PayloadCodec,
-    PayloadConverter,
 )
 
 
-class MessagePackPayloadConverter(PayloadConverter):
+class MessagePackPayloadConverter(EncodingPayloadConverter):
     """
     Payload converter using MessagePack for efficient binary serialization.
 
@@ -27,33 +28,21 @@ class MessagePackPayloadConverter(PayloadConverter):
     - MessagePack: 4 bytes per float (native binary)
     """
 
-    encoding = "binary/msgpack"
+    @property
+    def encoding(self) -> str:
+        return "binary/msgpack"
 
-    def to_payloads(self, values) -> list[Payload]:
-        """Serialize values to MessagePack payloads."""
-        payloads = []
-        for value in values:
-            try:
-                data = msgpack.packb(value, use_bin_type=True)
-                payloads.append(
-                    Payload(
-                        metadata={"encoding": self.encoding.encode()},
-                        data=data,
-                    )
-                )
-            except Exception:
-                # Fall back - return None to let default converter handle it
-                return []
-        return payloads
+    def to_payload(self, value) -> Payload:
+        """Serialize value to MessagePack."""
+        data = msgpack.packb(value, use_bin_type=True)
+        return Payload(
+            metadata={"encoding": self.encoding.encode()},
+            data=data,
+        )
 
-    def from_payloads(self, payloads, type_hints=None):
-        """Deserialize MessagePack payloads to values."""
-        values = []
-        for payload in payloads:
-            if payload.metadata.get("encoding", b"").decode() != self.encoding:
-                raise ValueError("Not a MessagePack payload")
-            values.append(msgpack.unpackb(payload.data, raw=False))
-        return values
+    def from_payload(self, payload: Payload, type_hint=None):
+        """Deserialize MessagePack to value."""
+        return msgpack.unpackb(payload.data, raw=False)
 
 
 class GzipPayloadCodec(PayloadCodec):
@@ -127,11 +116,12 @@ def create_data_converter() -> DataConverter:
     - JSON: 3.0 MB ❌
     - MessagePack + Gzip: ~0.3-0.6 MB ✅
     """
-    # Create payload converter with MessagePack
-    payload_converter = DefaultPayloadConverter(
-        # Add MessagePack converter before JSON converter
-        custom_payload_converters=[MessagePackPayloadConverter()]
-    )
+    # Get default converters and add MessagePack
+    default_converter = DefaultPayloadConverter()
+    converters = [MessagePackPayloadConverter()] + list(default_converter.converters.values())
+
+    # Create composite converter
+    payload_converter = CompositePayloadConverter(*converters)
 
     # Create data converter with Gzip codec
     return DataConverter(
