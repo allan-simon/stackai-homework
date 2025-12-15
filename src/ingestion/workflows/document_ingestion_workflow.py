@@ -140,99 +140,117 @@ class DocumentIngestionWorkflow:
 
             self._current_progress = 50  # Detection complete
 
-            # Step 3: Apply adaptive chunking
-            self._current_step = "chunking"
-            workflow.logger.info("Step 3: Chunking files...")
+            # Step 3-5: Process files in batches to avoid memory issues
+            # Instead of chunk -> embed -> index all at once, we process in batches
+            self._current_step = "processing_batches"
+            workflow.logger.info("Step 3-5: Processing files in batches...")
 
-            chunking_result_data = await workflow.execute_activity(
-                "chunk_files",
-                args=[unzip_result_data["extract_dir"], detection_result_data["detected_files"]],
-                start_to_close_timeout=timedelta(minutes=10),
-                heartbeat_timeout=timedelta(seconds=30),
-                retry_policy=RetryPolicy(
-                    maximum_attempts=3,
-                    initial_interval=timedelta(seconds=2),
-                    maximum_interval=timedelta(seconds=30),
-                ),
-            )
+            # Batch size for processing (files per batch)
+            BATCH_SIZE = 30  # Process 30 files at a time
+            detected_files = detection_result_data["detected_files"]
+            total_files = len(detected_files)
 
-            # Track chunking errors
-            self._chunking_errors = len(chunking_result_data["failed_files"])
-            if chunking_result_data["failed_files"]:
-                for error in chunking_result_data["failed_files"]:
-                    self._errors.append(
-                        f"Chunking failed for {error['file_path']}: {error['error_message']}"
-                    )
-                workflow.logger.warning(f"Chunking: {self._chunking_errors} files failed")
+            workflow.logger.info(f"Processing {total_files} files in batches of {BATCH_SIZE}")
+
+            # Process batches
+            for batch_start in range(0, total_files, BATCH_SIZE):
+                batch_end = min(batch_start + BATCH_SIZE, total_files)
+                batch_files = detected_files[batch_start:batch_end]
+                batch_num = (batch_start // BATCH_SIZE) + 1
+                total_batches = (total_files + BATCH_SIZE - 1) // BATCH_SIZE
+
+                workflow.logger.info(
+                    f"Processing batch {batch_num}/{total_batches} "
+                    f"(files {batch_start+1}-{batch_end})"
+                )
+
+                # Step 3: Chunk this batch
+                self._current_step = f"chunking_batch_{batch_num}"
+                chunking_result_data = await workflow.execute_activity(
+                    "chunk_files",
+                    args=[unzip_result_data["extract_dir"], batch_files],
+                    start_to_close_timeout=timedelta(minutes=5),
+                    heartbeat_timeout=timedelta(seconds=30),
+                    retry_policy=RetryPolicy(
+                        maximum_attempts=3,
+                        initial_interval=timedelta(seconds=2),
+                        maximum_interval=timedelta(seconds=30),
+                    ),
+                )
+
+                # Track chunking errors
+                batch_chunking_errors = len(chunking_result_data["failed_files"])
+                self._chunking_errors += batch_chunking_errors
+                if chunking_result_data["failed_files"]:
+                    for error in chunking_result_data["failed_files"]:
+                        self._errors.append(
+                            f"Chunking failed for {error['file_path']}: {error['error_message']}"
+                        )
+
+                batch_chunks_created = chunking_result_data["total_chunks"]
+                self._chunks_created += batch_chunks_created
+                workflow.logger.info(
+                    f"Batch {batch_num}: {chunking_result_data['files_processed']} files chunked, "
+                    f"{batch_chunks_created} chunks created"
+                )
+
+                # Step 4: Generate embeddings for this batch
+                self._current_step = f"embedding_batch_{batch_num}"
+                embedding_result_data = await workflow.execute_activity(
+                    "generate_embeddings",
+                    chunking_result_data["chunked_files"],
+                    start_to_close_timeout=timedelta(minutes=10),
+                    heartbeat_timeout=timedelta(seconds=30),
+                    retry_policy=RetryPolicy(
+                        maximum_attempts=3,
+                        initial_interval=timedelta(seconds=5),
+                        maximum_interval=timedelta(seconds=60),
+                    ),
+                )
+
+                # Track embedding errors
+                batch_embedding_errors = len(embedding_result_data["failed_chunks"])
+                self._embedding_errors += batch_embedding_errors
+                if embedding_result_data["failed_chunks"]:
+                    for error in embedding_result_data["failed_chunks"]:
+                        self._errors.append(
+                            f"Embedding failed for {error['file_path']}: {error['error_message']}"
+                        )
+
+                batch_embeddings = embedding_result_data["total_embeddings"]
+                self._embeddings_created += batch_embeddings
+                workflow.logger.info(f"Batch {batch_num}: {batch_embeddings} embeddings created")
+
+                # Step 5: Index this batch
+                self._current_step = f"indexing_batch_{batch_num}"
+                indexing_result_data = await workflow.execute_activity(
+                    "index_chunks",
+                    args=[embedding_result_data["embedded_chunks"], input.library_id],
+                    start_to_close_timeout=timedelta(minutes=5),
+                    heartbeat_timeout=timedelta(seconds=30),
+                    retry_policy=RetryPolicy(
+                        maximum_attempts=3,
+                        initial_interval=timedelta(seconds=2),
+                        maximum_interval=timedelta(seconds=30),
+                    ),
+                )
+
+                # Track indexing results
+                batch_indexed = indexing_result_data["indexed_count"]
+                batch_index_errors = indexing_result_data["failed_count"]
+                self._chunks_indexed += batch_indexed
+                self._indexing_errors += batch_index_errors
+
+                workflow.logger.info(f"Batch {batch_num}: {batch_indexed} chunks indexed")
+
+                # Update progress based on batches completed
+                batch_progress = (batch_end / total_files) * 30  # 30% of progress for this phase
+                self._current_progress = 50 + int(batch_progress)
 
             workflow.logger.info(
-                f"Chunking complete: {chunking_result_data['files_processed']} succeeded, "
-                f"{self._chunking_errors} failed, {chunking_result_data['total_chunks']} chunks created"
-            )
-
-            self._chunks_created = chunking_result_data["total_chunks"]
-            self._current_progress = 60  # Chunking complete
-
-            # Step 4: Generate embeddings via Cohere API
-            self._current_step = "generating_embeddings"
-            workflow.logger.info("Step 4: Generating embeddings...")
-
-            embedding_result_data = await workflow.execute_activity(
-                "generate_embeddings",
-                chunking_result_data["chunked_files"],
-                start_to_close_timeout=timedelta(minutes=30),
-                heartbeat_timeout=timedelta(seconds=30),
-                retry_policy=RetryPolicy(
-                    maximum_attempts=3,
-                    initial_interval=timedelta(seconds=5),
-                    maximum_interval=timedelta(seconds=60),
-                ),
-            )
-
-            # Track embedding errors
-            self._embedding_errors = len(embedding_result_data["failed_chunks"])
-            if embedding_result_data["failed_chunks"]:
-                for error in embedding_result_data["failed_chunks"]:
-                    self._errors.append(
-                        f"Embedding failed for {error['file_path']}: {error['error_message']}"
-                    )
-                workflow.logger.warning(f"Embedding: {self._embedding_errors} chunks failed")
-
-            self._embeddings_created = embedding_result_data["total_embeddings"]
-            workflow.logger.info(
-                f"Embedding complete: {self._embeddings_created} embeddings created, "
-                f"{self._embedding_errors} failed"
-            )
-
-            self._current_progress = 80  # Embeddings complete
-
-            # Step 5: Index via VectorDB API
-            self._current_step = "indexing"
-            workflow.logger.info("Step 5: Indexing chunks...")
-
-            indexing_result_data = await workflow.execute_activity(
-                "index_chunks",
-                args=[embedding_result_data["embedded_chunks"], input.library_id],
-                start_to_close_timeout=timedelta(minutes=10),
-                heartbeat_timeout=timedelta(seconds=30),
-                retry_policy=RetryPolicy(
-                    maximum_attempts=3,
-                    initial_interval=timedelta(seconds=2),
-                    maximum_interval=timedelta(seconds=30),
-                ),
-            )
-
-            # Track indexing results
-            self._chunks_indexed = indexing_result_data["indexed_count"]
-            self._indexing_errors = indexing_result_data["failed_count"]
-
-            if self._indexing_errors > 0:
-                self._errors.append(f"Indexing failed for {self._indexing_errors} chunks")
-                workflow.logger.warning(f"Indexing: {self._indexing_errors} chunks failed")
-
-            workflow.logger.info(
-                f"Indexing complete: {self._chunks_indexed} chunks indexed, "
-                f"{self._indexing_errors} failed"
+                f"All batches complete: {self._files_processed} files, "
+                f"{self._chunks_created} chunks, {self._embeddings_created} embeddings, "
+                f"{self._chunks_indexed} indexed"
             )
 
             self._status = "completed"
