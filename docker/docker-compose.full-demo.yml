@@ -57,9 +57,9 @@ services:
       - demo-network
     depends_on:
       temporal:
-        condition: service_started
+        condition: service_healthy
       postgresql:
-        condition: service_started
+        condition: service_healthy
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
@@ -103,9 +103,9 @@ services:
       - demo-network
     depends_on:
       temporal:
-        condition: service_started
+        condition: service_healthy
       postgresql:
-        condition: service_started
+        condition: service_healthy
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
@@ -149,9 +149,9 @@ services:
       - demo-network
     depends_on:
       temporal:
-        condition: service_started
+        condition: service_healthy
       postgresql:
-        condition: service_started
+        condition: service_healthy
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
@@ -226,6 +226,12 @@ services:
       postgresql:
         condition: service_healthy
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "tctl", "--address", "localhost:7233", "cluster", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
 
   temporal-ui:
     image: temporalio/ui:2.34.0
@@ -238,7 +244,8 @@ services:
     networks:
       - demo-network
     depends_on:
-      - temporal
+      temporal:
+        condition: service_healthy
     restart: unless-stopped
 
   temporal-worker:
@@ -257,10 +264,14 @@ services:
     networks:
       - demo-network
     depends_on:
-      - temporal
-      - node-1
-      - node-2
-      - node-3
+      temporal:
+        condition: service_healthy
+      node-1:
+        condition: service_healthy
+      node-2:
+        condition: service_healthy
+      node-3:
+        condition: service_healthy
     restart: unless-stopped
 
   ingestion-worker:
@@ -285,10 +296,14 @@ services:
     networks:
       - demo-network
     depends_on:
-      - temporal
-      - node-1
-      - node-2
-      - node-3
+      temporal:
+        condition: service_healthy
+      node-1:
+        condition: service_healthy
+      node-2:
+        condition: service_healthy
+      node-3:
+        condition: service_healthy
     restart: unless-stopped
     # Memory limits to prevent OOM
     deploy:
