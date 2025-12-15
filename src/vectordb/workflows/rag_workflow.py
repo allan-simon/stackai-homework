@@ -23,6 +23,7 @@ with workflow.unsafe.imports_passed_through():
     from .activities import (
         generate_answer_activity,
         generate_embedding_activity,
+        rerank_chunks_activity,
         vector_search_activity,
     )
 
@@ -205,8 +206,6 @@ class RAGWorkflow:
                 workflow.logger.info("Workflow cancelled by user")
                 self._status = "cancelled"
                 raise Exception("Workflow cancelled by user")
-
-            from .activities import rerank_chunks_activity
 
             reranked_results = await workflow.execute_activity(
                 rerank_chunks_activity,
