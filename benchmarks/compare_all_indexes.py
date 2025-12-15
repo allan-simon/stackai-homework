@@ -257,7 +257,6 @@ class TestAllIndexesComparison:
             dimension=self.DIMENSION,
             M=self.HNSW_M,
             ef_construction=self.HNSW_EF_CONSTRUCTION,
-            max_elements=self.N_VECTORS,
         )
 
         start_time = time.time()
