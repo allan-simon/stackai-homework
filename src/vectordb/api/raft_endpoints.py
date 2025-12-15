@@ -99,7 +99,7 @@ async def request_vote(
     )
 
     # Call Raft node's vote handler
-    current_term, vote_granted = raft_node.handle_request_vote(
+    current_term, vote_granted = await raft_node.handle_request_vote(
         term=vote_request.term,
         candidate_id=vote_request.candidate_id,
         last_log_index=vote_request.last_log_index,
@@ -139,7 +139,7 @@ async def append_entries(
     )
 
     # Call Raft node's AppendEntries handler
-    current_term, success, match_index = raft_node.handle_append_entries(
+    current_term, success, match_index = await raft_node.handle_append_entries(
         term=entries_request.term,
         leader_id=entries_request.leader_id,
         prev_log_index=entries_request.prev_log_index,
@@ -169,8 +169,8 @@ async def get_raft_status(request: Request) -> dict:
 
     return {
         "node_id": raft_node.node_id,
-        "state": raft_node.get_state().value,
-        "term": raft_node.get_term(),
-        "leader_id": raft_node.get_leader_id(),
-        "is_leader": raft_node.is_leader(),
+        "state": (await raft_node.get_state()).value,
+        "term": await raft_node.get_term(),
+        "leader_id": await raft_node.get_leader_id(),
+        "is_leader": await raft_node.is_leader(),
     }
