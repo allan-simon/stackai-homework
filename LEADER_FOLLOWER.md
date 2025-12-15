@@ -834,9 +834,3 @@ async def handle_rpc():
 | Write (commit) | 1-2 RTT | ~1K-10K ops/sec |
 | Leader read | 1 RTT | ~10K-100K ops/sec |
 | Follower read (stale) | 0 RTT | Unlimited |
-
----
-
-**Document Version:** 1.0
-**Last Updated:** December 2024
-**Author:** Generated for Vector DB Homework Assignment
