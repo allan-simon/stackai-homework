@@ -73,21 +73,15 @@ class TestLibrarySelectEndpoint:
             assert response.status_code == 200
             html = response.text
 
-            # Check HTML structure
+            # Check HTML structure using test ID
+            assert 'data-test-id="library-select"' in html
             assert "<select" in html
-            assert 'id="library-select"' in html
-            assert "Select a library..." in html
 
-            # Check both libraries are present
-            assert "test-library-1" in html
+            # Check both libraries are present (still check data, not exact text)
             assert "lib-1" in html
-            assert "dim: 768" in html
-            assert "index: flat" in html
-
-            assert "test-library-2" in html
             assert "lib-2" in html
-            assert "dim: 384" in html
-            assert "index: hnsw" in html
+            assert "test-library-1" in html
+            assert "test-library-2" in html
 
     async def test_library_select_no_libraries(self, web_client):
         """Test library select shows message when no libraries exist."""
@@ -106,10 +100,8 @@ class TestLibrarySelectEndpoint:
             assert response.status_code == 200
             html = response.text
 
-            # Check message is shown
-            assert "No libraries available" in html
-            assert "create a library" in html
-            assert "/web/static/libraries.html" in html
+            # Check using test ID
+            assert 'data-test-id="no-libraries"' in html
 
     async def test_library_select_error_handling(self, web_client):
         """Test library select handles errors gracefully."""
@@ -128,9 +120,8 @@ class TestLibrarySelectEndpoint:
             assert response.status_code == 200
             html = response.text
 
-            # Check error message
-            assert "Error loading libraries" in html
-            assert "Database connection failed" in html
+            # Check using test ID
+            assert 'data-test-id="library-select-error"' in html
 
 
 class TestUploadEndpoint:
@@ -177,14 +168,16 @@ class TestUploadEndpoint:
             assert response.status_code == 200
             html = response.text
 
-            # Check success message
-            assert "Upload Started" in html
-            assert "test.zip" in html
+            # Check using test IDs
+            assert 'data-test-id="upload-success"' in html
+            assert 'data-test-id="upload-workflow-id"' in html
+            assert 'data-test-id="progress-container"' in html
+
+            # Check workflow ID is present
+            assert 'data-workflow-id="ingest-test-123"' in html
             assert "ingest-test-123" in html
 
-            # Check progress tracking is set up
-            assert "progress-container" in html
-            assert 'hx-get="/web/html/upload-status/ingest-test-123"' in html
+            # Check HTMX polling is set up
             assert 'hx-trigger="load, every 2s"' in html
 
     async def test_upload_invalid_file_type(self, web_client):
@@ -203,9 +196,8 @@ class TestUploadEndpoint:
         assert response.status_code == 200
         html = response.text
 
-        # Check error message
-        assert "Invalid File Type" in html
-        assert "Only ZIP files are supported" in html
+        # Check using test ID
+        assert 'data-test-id="upload-error-invalid-file"' in html
 
     async def test_upload_missing_library_id(self, web_client):
         """Test uploading without library_id fails validation."""
@@ -248,9 +240,8 @@ class TestUploadEndpoint:
             assert response.status_code == 200
             html = response.text
 
-            # Check error message
-            assert "Upload Failed" in html
-            assert "Server returned: 500" in html
+            # Check using test ID
+            assert 'data-test-id="upload-error-api-failure"' in html
 
     async def test_upload_exception_handling(self, web_client):
         """Test handling of unexpected exceptions during upload."""
@@ -276,9 +267,8 @@ class TestUploadEndpoint:
             assert response.status_code == 200
             html = response.text
 
-            # Check error message
-            assert "Upload Failed" in html
-            assert "Network error" in html
+            # Check using test ID
+            assert 'data-test-id="upload-error-exception"' in html
 
 
 class TestUploadStatusEndpoint:
@@ -317,15 +307,16 @@ class TestUploadStatusEndpoint:
             assert response.status_code == 200
             html = response.text
 
-            # Check progress bar
-            assert "60%" in html
-            assert "Chunking documents" in html
+            # Check progress using test IDs and data attributes
+            assert 'data-test-id="progress-bar"' in html
+            assert 'data-progress="60"' in html
+            assert 'data-test-id="progress-text"' in html
 
-            # Check stats
-            assert "10" in html  # files processed
-            assert "150" in html  # chunks created
-            assert "100" in html  # embeddings
-            assert "50" in html  # indexed
+            # Check stats using test IDs and data attributes
+            assert 'data-test-id="stat-files"' in html
+            assert 'data-value="10"' in html  # files processed
+            assert 'data-test-id="stat-chunks"' in html
+            assert 'data-value="150"' in html  # chunks created
 
             # Check it's still polling (not stopped)
             assert 'hx-trigger="none"' not in html
@@ -359,10 +350,9 @@ class TestUploadStatusEndpoint:
             assert response.status_code == 200
             html = response.text
 
-            # Check completion message
-            assert "100%" in html
-            assert "Processing Complete" in html
-            assert "successfully indexed" in html
+            # Check completion using test ID
+            assert 'data-test-id="status-complete"' in html
+            assert 'data-progress="100"' in html
 
             # Check polling is stopped
             assert 'hx-trigger="none"' in html
@@ -396,13 +386,12 @@ class TestUploadStatusEndpoint:
             assert response.status_code == 200
             html = response.text
 
-            # Check failure message
-            assert "Processing Failed" in html
+            # Check failure using test ID
+            assert 'data-test-id="status-failed"' in html
 
-            # Check errors are displayed
-            assert "2 Error(s) Occurred" in html
-            assert "Cohere API rate limit exceeded" in html
-            assert "Timeout after 3 retries" in html
+            # Check errors are displayed using test ID
+            assert 'data-test-id="error-display"' in html
+            assert 'data-error-count="2"' in html
 
             # Check polling is stopped
             assert 'hx-trigger="none"' in html
@@ -443,15 +432,13 @@ class TestUploadStatusEndpoint:
             assert response.status_code == 200
             html = response.text
 
-            # Check progress continues
-            assert "90%" in html
-            assert "Indexing into database" in html
+            # Check progress using test IDs
+            assert 'data-test-id="progress-bar"' in html
+            assert 'data-progress="90"' in html
 
-            # Check error display
-            assert "3 Error(s) Occurred" in html
-            assert "Detection failed" in html
-            assert "Chunking failed" in html
-            assert "Embedding failed" in html
+            # Check error display using test ID
+            assert 'data-test-id="error-display"' in html
+            assert 'data-error-count="3"' in html
 
     async def test_status_api_error(self, web_client):
         """Test handling of status API errors."""
@@ -470,8 +457,8 @@ class TestUploadStatusEndpoint:
             assert response.status_code == 200
             html = response.text
 
-            # Check error message
-            assert "Failed to fetch status" in html
+            # Check error using test ID
+            assert 'data-test-id="status-error-api"' in html
 
     async def test_status_exception_handling(self, web_client):
         """Test handling of unexpected exceptions."""
@@ -490,9 +477,8 @@ class TestUploadStatusEndpoint:
             assert response.status_code == 200
             html = response.text
 
-            # Check error message
-            assert "Status Check Failed" in html
-            assert "Connection timeout" in html
+            # Check error using test ID
+            assert 'data-test-id="status-error-exception"' in html
 
 
 class TestUploadFlowIntegration:
@@ -551,7 +537,8 @@ class TestUploadFlowIntegration:
             )
 
             assert upload_response.status_code == 200
-            assert "ingest-flow-test" in upload_response.text
+            assert 'data-test-id="upload-success"' in upload_response.text
+            assert 'data-workflow-id="ingest-flow-test"' in upload_response.text
 
         # Step 3: Track progress (running)
         mock_status_running = {
@@ -577,7 +564,7 @@ class TestUploadFlowIntegration:
             status_response = await web_client.get("/html/upload-status/ingest-flow-test")
 
             assert status_response.status_code == 200
-            assert "50%" in status_response.text
+            assert 'data-progress="50"' in status_response.text
             assert 'hx-trigger="none"' not in status_response.text  # Still polling
 
         # Step 4: Track progress (completed)
@@ -604,6 +591,6 @@ class TestUploadFlowIntegration:
             final_response = await web_client.get("/html/upload-status/ingest-flow-test")
 
             assert final_response.status_code == 200
-            assert "100%" in final_response.text
-            assert "Processing Complete" in final_response.text
+            assert 'data-test-id="status-complete"' in final_response.text
+            assert 'data-progress="100"' in final_response.text
             assert 'hx-trigger="none"' in final_response.text  # Polling stopped

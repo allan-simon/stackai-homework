@@ -51,7 +51,7 @@ async def get_library_select_html() -> str:
 
         if not libraries:
             return """
-            <x-no-libraries class="block bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+            <x-no-libraries class="block bg-yellow-50 border border-yellow-200 rounded-lg p-4" data-test-id="no-libraries">
                 <p class="text-yellow-800 text-sm font-medium">No libraries available</p>
                 <p class="text-yellow-600 text-xs mt-1">
                     Please <a href="/web/static/libraries.html" class="underline hover:text-yellow-800">create a library</a> first before uploading documents.
@@ -71,6 +71,7 @@ async def get_library_select_html() -> str:
         return f"""
         <select
             id="library-select"
+            data-test-id="library-select"
             class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
             onchange="document.getElementById('selected-library-id').value = this.value; updateUploadButton();"
         >
@@ -80,7 +81,7 @@ async def get_library_select_html() -> str:
 
     except Exception as e:
         return f"""
-        <x-error-state class="block text-red-600 text-sm">
+        <x-error-state class="block text-red-600 text-sm" data-test-id="library-select-error">
             <p>Error loading libraries: {str(e)}</p>
         </x-error-state>
         """
@@ -110,7 +111,7 @@ async def upload_file_html(
     # Validate file type
     if not file.filename or not file.filename.endswith(".zip"):
         return """
-        <x-error-state class="block bg-red-50 border border-red-200 rounded-lg p-6 text-center mt-4">
+        <x-error-state class="block bg-red-50 border border-red-200 rounded-lg p-6 text-center mt-4" data-test-id="upload-error-invalid-file">
             <p class="text-red-600 font-semibold">Invalid File Type</p>
             <p class="text-sm text-red-500 mt-2">Only ZIP files are supported</p>
         </x-error-state>
@@ -144,7 +145,7 @@ async def upload_file_html(
 
             if response.status_code != 202:
                 return f"""
-                <x-error-state class="block bg-red-50 border border-red-200 rounded-lg p-6 text-center mt-4">
+                <x-error-state class="block bg-red-50 border border-red-200 rounded-lg p-6 text-center mt-4" data-test-id="upload-error-api-failure">
                     <p class="text-red-600 font-semibold">Upload Failed</p>
                     <p class="text-sm text-red-500 mt-2">Server returned: {response.status_code}</p>
                     <p class="text-xs text-red-400 mt-1">{response.text}</p>
@@ -159,7 +160,7 @@ async def upload_file_html(
 
         # Return success with progress tracking
         return f"""
-        <x-upload-success class="block bg-white rounded-lg shadow p-6 mt-4">
+        <x-upload-success class="block bg-white rounded-lg shadow p-6 mt-4" data-test-id="upload-success">
             <x-success-header class="block text-center mb-6">
                 <div class="inline-flex items-center justify-center w-16 h-16 bg-green-100 rounded-full mb-4">
                     <svg class="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -167,13 +168,14 @@ async def upload_file_html(
                     </svg>
                 </div>
                 <h3 class="text-lg font-semibold text-gray-900">Upload Started</h3>
-                <p class="text-sm text-gray-600 mt-1">File: {file.filename}</p>
-                <p class="text-xs text-gray-500">Workflow ID: {workflow_id}</p>
+                <p class="text-sm text-gray-600 mt-1" data-test-id="upload-filename">File: {file.filename}</p>
+                <p class="text-xs text-gray-500" data-test-id="upload-workflow-id" data-workflow-id="{workflow_id}">Workflow ID: {workflow_id}</p>
             </x-success-header>
 
             <!-- Progress Container with HTMX Polling -->
             <div
                 id="progress-container"
+                data-test-id="progress-container"
                 hx-get="/web/html/upload-status/{workflow_id}"
                 hx-trigger="load, every 2s"
                 hx-swap="innerHTML"
@@ -195,7 +197,7 @@ async def upload_file_html(
             temp_file_path.unlink()
 
         return f"""
-        <x-error-state class="block bg-red-50 border border-red-200 rounded-lg p-6 text-center mt-4">
+        <x-error-state class="block bg-red-50 border border-red-200 rounded-lg p-6 text-center mt-4" data-test-id="upload-error-exception">
             <p class="text-red-600 font-semibold">Upload Failed</p>
             <p class="text-sm text-red-500 mt-2">{str(e)}</p>
         </x-error-state>
@@ -225,7 +227,7 @@ async def get_upload_status_html(workflow_id: str) -> str:
 
             if response.status_code != 200:
                 return """
-                <x-error class="block text-center py-4 text-red-600">
+                <x-error class="block text-center py-4 text-red-600" data-test-id="status-error-api">
                     <p class="font-semibold">Failed to fetch status</p>
                 </x-error>
                 """
@@ -271,30 +273,32 @@ async def get_upload_status_html(workflow_id: str) -> str:
             <div
                 class="bg-{status_color}-600 h-3 rounded-full transition-all duration-500"
                 style="width: {progress}%"
+                data-test-id="progress-bar"
+                data-progress="{progress}"
             ></div>
         </div>
-        <p class="text-center text-sm text-gray-600 mb-6">
+        <p class="text-center text-sm text-gray-600 mb-6" data-test-id="progress-text">
             <span class="font-semibold text-{status_color}-600">{progress}%</span> - {step_display}
         </p>
         """
 
         # Build stats grid
         stats = f"""
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-            <div class="bg-blue-50 rounded-lg p-4 text-center">
-                <p class="text-2xl font-bold text-blue-600">{files_processed}</p>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6" data-test-id="stats-grid">
+            <div class="bg-blue-50 rounded-lg p-4 text-center" data-test-id="stat-files">
+                <p class="text-2xl font-bold text-blue-600" data-value="{files_processed}">{files_processed}</p>
                 <p class="text-xs text-gray-600 mt-1">Files Processed</p>
             </div>
-            <div class="bg-green-50 rounded-lg p-4 text-center">
-                <p class="text-2xl font-bold text-green-600">{chunks_created}</p>
+            <div class="bg-green-50 rounded-lg p-4 text-center" data-test-id="stat-chunks">
+                <p class="text-2xl font-bold text-green-600" data-value="{chunks_created}">{chunks_created}</p>
                 <p class="text-xs text-gray-600 mt-1">Chunks Created</p>
             </div>
-            <div class="bg-purple-50 rounded-lg p-4 text-center">
-                <p class="text-2xl font-bold text-purple-600">{embeddings_created}</p>
+            <div class="bg-purple-50 rounded-lg p-4 text-center" data-test-id="stat-embeddings">
+                <p class="text-2xl font-bold text-purple-600" data-value="{embeddings_created}">{embeddings_created}</p>
                 <p class="text-xs text-gray-600 mt-1">Embeddings</p>
             </div>
-            <div class="bg-indigo-50 rounded-lg p-4 text-center">
-                <p class="text-2xl font-bold text-indigo-600">{chunks_indexed}</p>
+            <div class="bg-indigo-50 rounded-lg p-4 text-center" data-test-id="stat-indexed">
+                <p class="text-2xl font-bold text-indigo-600" data-value="{chunks_indexed}">{chunks_indexed}</p>
                 <p class="text-xs text-gray-600 mt-1">Indexed</p>
             </div>
         </div>
@@ -305,7 +309,7 @@ async def get_upload_status_html(workflow_id: str) -> str:
         if total_errors > 0:
             error_list = "\n".join([f"<li class='text-xs'>{error}</li>" for error in errors[:5]])
             error_html = f"""
-            <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-4">
+            <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-4" data-test-id="error-display" data-error-count="{total_errors}">
                 <p class="text-sm font-semibold text-yellow-800">⚠️ {total_errors} Error(s) Occurred</p>
                 <ul class="list-disc list-inside text-yellow-700 mt-2">
                     {error_list}
@@ -320,7 +324,7 @@ async def get_upload_status_html(workflow_id: str) -> str:
         # Build final status message
         if status == "completed":
             final_message = """
-            <div class="bg-green-50 border border-green-200 rounded-lg p-4 text-center">
+            <div class="bg-green-50 border border-green-200 rounded-lg p-4 text-center" data-test-id="status-complete">
                 <p class="text-green-800 font-semibold">🎉 Processing Complete!</p>
                 <p class="text-sm text-green-600 mt-1">Your documents have been successfully indexed.</p>
                 <a href="/web/static/libraries.html" class="inline-block mt-3 text-sm text-green-700 underline hover:text-green-900">
@@ -330,14 +334,14 @@ async def get_upload_status_html(workflow_id: str) -> str:
             """
         elif status == "failed":
             final_message = """
-            <div class="bg-red-50 border border-red-200 rounded-lg p-4 text-center">
+            <div class="bg-red-50 border border-red-200 rounded-lg p-4 text-center" data-test-id="status-failed">
                 <p class="text-red-800 font-semibold">❌ Processing Failed</p>
                 <p class="text-sm text-red-600 mt-1">The workflow encountered errors. Please check the logs.</p>
             </div>
             """
         else:
             final_message = """
-            <div class="text-center text-gray-600">
+            <div class="text-center text-gray-600" data-test-id="status-running">
                 <p class="text-sm">Processing in progress...</p>
             </div>
             """
@@ -353,7 +357,7 @@ async def get_upload_status_html(workflow_id: str) -> str:
 
     except Exception as e:
         return f"""
-        <x-error class="block text-center py-4 text-red-600">
+        <x-error class="block text-center py-4 text-red-600" data-test-id="status-error-exception">
             <p class="font-semibold">Status Check Failed</p>
             <p class="text-sm mt-2">{str(e)}</p>
         </x-error>
