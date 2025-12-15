@@ -287,6 +287,13 @@ services:
       - node-2
       - node-3
     restart: unless-stopped
+    # Memory limits to prevent OOM
+    deploy:
+      resources:
+        limits:
+          memory: 2G  # 2 GB limit (sufficient for processing ~159 files with 2 concurrent workflows)
+        reservations:
+          memory: 512M  # Reserve 512 MB minimum
 
 networks:
   demo-network:
