@@ -46,7 +46,7 @@ services:
       - RAFT_ELECTION_TIMEOUT_MAX_MS=300
       - RAFT_HEARTBEAT_INTERVAL_MS=50
       # Temporal Configuration
-      - TEMPORAL_HOST=temporal
+      - TEMPORAL_HOST=temporal:7233
       - TEMPORAL_NAMESPACE=default
     volumes:
       - node-1-data:/app/data
@@ -90,7 +90,7 @@ services:
       - RAFT_ELECTION_TIMEOUT_MAX_MS=300
       - RAFT_HEARTBEAT_INTERVAL_MS=50
       # Temporal Configuration
-      - TEMPORAL_HOST=temporal
+      - TEMPORAL_HOST=temporal:7233
       - TEMPORAL_NAMESPACE=default
     volumes:
       - node-2-data:/app/data
@@ -134,7 +134,7 @@ services:
       - RAFT_ELECTION_TIMEOUT_MAX_MS=300
       - RAFT_HEARTBEAT_INTERVAL_MS=50
       # Temporal Configuration
-      - TEMPORAL_HOST=temporal
+      - TEMPORAL_HOST=temporal:7233
       - TEMPORAL_NAMESPACE=default
     volumes:
       - node-3-data:/app/data
@@ -245,7 +245,7 @@ services:
     container_name: temporal-worker
     command: python -m vectordb.workflows.worker
     environment:
-      - TEMPORAL_HOST=temporal
+      - TEMPORAL_HOST=temporal:7233
       - TEMPORAL_NAMESPACE=default
       - LOG_LEVEL=INFO
       - COHERE_API_KEY=${COHERE_API_KEY:-pa6sRhnVAedMVClPAwoCvC1MjHKEwjtcGSTjWRMd}
