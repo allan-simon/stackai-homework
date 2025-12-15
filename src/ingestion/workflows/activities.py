@@ -552,7 +552,7 @@ async def generate_embeddings(chunked_files: List[dict]) -> EmbeddingResult:
                         file_path=chunk_info["file_path"],
                         chunk_index=chunk_info["chunk_index"],
                         chunk_content=chunk_info["content"],
-                        embedding=embedding,
+                        embedding=list(embedding),  # Cast to list[float]
                         metadata=chunk_info["metadata"],
                     )
                 )
