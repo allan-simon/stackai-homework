@@ -362,6 +362,90 @@ class TestDistributedWrites:
         finally:
             await node.stop()
 
+    async def test_state_machine_updates_document_chunk_list(self, single_node_config):
+        """Test that state machine calls document_repo.add_chunk_id when chunk is created.
+
+        This test catches Bug 2: forgetting to update the document's chunk list
+        after creating a chunk. We use mocks to verify the method is called.
+        """
+        from unittest.mock import AsyncMock, MagicMock
+        from vectordb.clustering.raft_state_machine import RaftStateMachine
+
+        node = RaftNode(single_node_config)
+        await node.start()
+        coordinator = RaftWriteCoordinator(node)
+
+        # Create mock repositories
+        mock_chunk_repo = MagicMock()
+        mock_chunk_repo.create = AsyncMock()
+        mock_chunk_repo.get_by_id = AsyncMock(return_value=None)  # Chunk doesn't exist yet
+
+        mock_document_repo = MagicMock()
+        mock_document_repo.add_chunk_id = AsyncMock()  # THIS is the critical call we're testing
+
+        mock_library_repo = MagicMock()
+
+        # Wire up state machine with mocked repos
+        state_machine = RaftStateMachine(
+            chunk_repo=mock_chunk_repo,
+            document_repo=mock_document_repo,
+            library_repo=mock_library_repo,
+            index_manager=None,
+        )
+        node.set_state_machine_callback(state_machine.apply_log_entry)
+
+        try:
+            # Make node the leader
+            await node._become_follower(1)
+            await node._become_candidate()
+            await node._become_leader()
+
+            # Start auto-commit
+            commit_task = await start_auto_commit(node)
+
+            try:
+                # Write a create_chunk entry
+                result = await coordinator.write(
+                    command_type="create_chunk",
+                    command={
+                        "chunk_id": "chunk-1",
+                        "document_id": "doc-1",
+                        "content": "Test chunk content",
+                        "vector": [0.1, 0.2, 0.3],
+                        "metadata": {},
+                    },
+                )
+
+                assert result["success"] is True
+
+                # Wait for state machine to apply entry
+                await asyncio.sleep(0.1)
+
+                # CRITICAL TEST: Verify chunk was created
+                mock_chunk_repo.create.assert_called_once()
+
+                # CRITICAL TEST: Verify document's chunk list was updated
+                # This is Bug 2 - if we forget to call add_chunk_id, this test fails
+                mock_document_repo.add_chunk_id.assert_called_once()
+
+                # Verify it was called with the correct arguments
+                call_args = mock_document_repo.add_chunk_id.call_args
+                assert call_args is not None
+                # First argument should be DocumentId("doc-1")
+                assert str(call_args[0][0]) == "doc-1"
+                # Second argument should be "chunk-1"
+                assert call_args[0][1] == "chunk-1"
+
+            finally:
+                commit_task.cancel()
+                try:
+                    await commit_task
+                except asyncio.CancelledError:
+                    pass
+
+        finally:
+            await node.stop()
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
