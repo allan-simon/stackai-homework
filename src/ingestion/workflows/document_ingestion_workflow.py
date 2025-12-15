@@ -146,9 +146,9 @@ class DocumentIngestionWorkflow:
             workflow.logger.info("Step 3-5: Processing files in batches...")
 
             # Batch size for processing (files per batch)
-            # Reduced to 2 to keep gRPC message size under 4MB limit
-            # Embeddings are large: 306 chunks = ~4.1MB, exceeds limit
-            BATCH_SIZE = 2  # Process 2 files at a time
+            # Reduced to 1 to keep gRPC message size under 4MB limit
+            # Even 2 files can generate 288 chunks = 3.87MB (1.2MB embeddings + metadata + JSON overhead)
+            BATCH_SIZE = 1  # Process 1 file at a time
             detected_files = detection_result_data["detected_files"]
             total_files = len(detected_files)
 
