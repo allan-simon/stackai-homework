@@ -1,5 +1,8 @@
 # Development Environment Configuration
 
+# Canary variable - must match workspace name
+confirm_environment = "dev"
+
 # AWS Configuration
 aws_region   = "eu-west-1"
 environment  = "dev"
