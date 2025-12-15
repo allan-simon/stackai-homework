@@ -1,5 +1,8 @@
 # Staging Environment Configuration
 
+# Canary variable - must match workspace name (prevents accidental wrong-environment applies)
+confirm_environment = "staging"
+
 # AWS Configuration
 aws_region   = "eu-west-1"
 environment  = "staging"

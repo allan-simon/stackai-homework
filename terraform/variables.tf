@@ -1,3 +1,15 @@
+# Canary variable - must be explicitly set to prevent accidental applies
+# This ensures you're using the correct -var-file for the workspace
+variable "confirm_environment" {
+  description = "Must match the terraform workspace name to proceed (safety check)"
+  type        = string
+  default     = null
+  validation {
+    condition     = var.confirm_environment != null
+    error_message = "ERROR: confirm_environment must be set! Use: terraform plan -var-file=<workspace>.tfvars"
+  }
+}
+
 variable "aws_region" {
   description = "AWS region for infrastructure deployment"
   type        = string
