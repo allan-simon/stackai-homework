@@ -344,7 +344,8 @@ class TestLeaderLogReplication:
             assert len(node.persistent.log) == 2
 
             # Mock RPC to verify entries are sent
-            with patch("vectordb.clustering.raft_rpc.RaftRPCClient") as mock_rpc_class:
+            # Patch where used (raft_node), not where defined (raft_rpc)
+            with patch("vectordb.clustering.raft_node.RaftRPCClient") as mock_rpc_class:
                 mock_rpc = AsyncMock()
                 mock_rpc_class.return_value = mock_rpc
 
@@ -387,7 +388,8 @@ class TestLeaderLogReplication:
             await node.append_entry(command={"b": 2}, command_type="test")
 
             # Mock successful replication
-            with patch("vectordb.clustering.raft_rpc.RaftRPCClient") as mock_rpc_class:
+            # Patch where used (raft_node), not where defined (raft_rpc)
+            with patch("vectordb.clustering.raft_node.RaftRPCClient") as mock_rpc_class:
                 mock_rpc = AsyncMock()
                 mock_rpc_class.return_value = mock_rpc
 
@@ -421,8 +423,8 @@ class TestLeaderLogReplication:
             peer_id = "node-2"
             node.leader.next_index[peer_id] = 5
 
-            # Mock rejection
-            with patch("vectordb.clustering.raft_rpc.RaftRPCClient") as mock_rpc_class:
+            # Mock rejection - patch where used, not where defined (due to module-level import)
+            with patch("vectordb.clustering.raft_node.RaftRPCClient") as mock_rpc_class:
                 mock_rpc = AsyncMock()
                 mock_rpc_class.return_value = mock_rpc
 

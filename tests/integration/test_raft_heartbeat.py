@@ -215,7 +215,8 @@ class TestLeaderHeartbeatSending:
             assert await node.get_state() == NodeState.LEADER
 
             # Mock the RPC client to verify heartbeats are sent
-            with patch("vectordb.clustering.raft_rpc.RaftRPCClient") as mock_rpc_class:
+            # Patch where used (raft_node), not where defined (raft_rpc)
+            with patch("vectordb.clustering.raft_node.RaftRPCClient") as mock_rpc_class:
                 mock_rpc = AsyncMock()
                 mock_rpc_class.return_value = mock_rpc
 
@@ -250,7 +251,8 @@ class TestLeaderHeartbeatSending:
             leader_term = await node.get_term()
 
             # Mock RPC client to return higher term
-            with patch("vectordb.clustering.raft_rpc.RaftRPCClient") as mock_rpc_class:
+            # Patch where used (raft_node), not where defined (raft_rpc)
+            with patch("vectordb.clustering.raft_node.RaftRPCClient") as mock_rpc_class:
                 mock_rpc = AsyncMock()
                 mock_rpc_class.return_value = mock_rpc
 

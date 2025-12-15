@@ -22,11 +22,14 @@ import time
 from typing import Any, Awaitable, Callable, Optional
 
 from vectordb.clustering.raft_config import RaftClusterConfig
+from vectordb.clustering.raft_rpc import RaftRPCClient
 from vectordb.clustering.raft_state import (
+    AppendEntriesRequest,
     NodeState,
     RaftLeaderState,
     RaftPersistentState,
     RaftVolatileState,
+    RequestVoteRequest,
 )
 
 logger = logging.getLogger(__name__)
@@ -282,18 +285,28 @@ class RaftNode:
         a heartbeat from the leader. Followers and Candidates will start
         a new election.
         """
+        logger.debug(f"Node {self.node_id}: _on_election_timeout() starting, acquiring lock...")
         async with self._lock:
+            logger.debug(f"Node {self.node_id}: Lock acquired in _on_election_timeout()")
             if self._shutdown:
                 return
 
             # Only Followers and Candidates start elections
-            if self.state in (NodeState.FOLLOWER, NodeState.CANDIDATE):
-                logger.info(
-                    f"Node {self.node_id}: Election timeout in {self.state.value} state "
-                    f"(term={self.persistent.current_term})"
-                )
-                await self._become_candidate()
-                await self._start_election()
+            if self.state not in (NodeState.FOLLOWER, NodeState.CANDIDATE):
+                return
+
+            logger.info(
+                f"Node {self.node_id}: Election timeout in {self.state.value} state "
+                f"(term={self.persistent.current_term})"
+            )
+            logger.debug(f"Node {self.node_id}: About to call _become_candidate()")
+            await self._become_candidate()
+            logger.debug(f"Node {self.node_id}: _become_candidate() completed, releasing lock...")
+
+        # Start election outside the lock to avoid re-entrancy issues
+        logger.debug(f"Node {self.node_id}: Lock released, about to call _start_election()")
+        await self._start_election()
+        logger.debug(f"Node {self.node_id}: _start_election() completed")
 
     def _reset_heartbeat_timer(self) -> None:
         """Reset the heartbeat timer (leaders only).
@@ -366,9 +379,6 @@ class RaftNode:
             leader_commit = self.volatile.commit_index
 
         # Send AppendEntries to all peers (outside lock)
-        from vectordb.clustering.raft_rpc import RaftRPCClient
-        from vectordb.clustering.raft_state import AppendEntriesRequest
-
         rpc_client = RaftRPCClient(timeout_seconds=0.5)
         try:
             for peer in self.config.get_peer_nodes():
@@ -890,9 +900,6 @@ class RaftNode:
             current_term = self.persistent.current_term
 
         # Send RequestVote RPCs to all peers (outside lock to avoid blocking)
-        from vectordb.clustering.raft_rpc import RaftRPCClient
-        from vectordb.clustering.raft_state import RequestVoteRequest
-
         rpc_client = RaftRPCClient(timeout_seconds=0.5)
         try:
             for peer in self.config.get_peer_nodes():
