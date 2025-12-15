@@ -152,24 +152,41 @@ jobs:
           kubectl apply -f k8s/storageclass.yaml
           kubectl apply -f k8s/pvc.yaml
 
-          # Deploy Temporal infrastructure (for RAG workflows)
-          echo "Deploying Temporal server..."
-          kubectl apply -f k8s/temporal-server.yaml
+          # Note: Temporal infrastructure is managed separately via Helm
+          # We only deploy our custom temporal-worker, not the Temporal server itself
 
-          # Wait for Temporal server to be ready before deploying workers
-          echo "Waiting for Temporal server to be ready..."
-          kubectl wait --for=condition=ready pod -l app=temporal,component=server --timeout=120s || true
+          # Check if there's a Helm-managed temporal-worker and remove it
+          if kubectl get deployment temporal-worker -n default -o jsonpath='{.metadata.labels.app\.kubernetes\.io/managed-by}' 2>/dev/null | grep -q "Helm"; then
+            echo "⚠️ Found Helm-managed temporal-worker, deleting it to replace with our custom worker..."
+            kubectl delete deployment temporal-worker -n default
+            echo "✅ Helm temporal-worker deleted"
+          fi
 
-          # Deploy Temporal worker
-          echo "Deploying Temporal worker..."
+          # Deploy our custom Temporal worker
+          echo "Deploying custom Temporal worker..."
           kubectl apply -f k8s/temporal-worker.yaml
+
+          # Ensure Temporal default namespace exists
+          echo "Ensuring Temporal default namespace exists..."
+          ADMIN_POD=$(kubectl get pods -n default -l app.kubernetes.io/component=admintools -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || echo "")
+          if [ -n "$ADMIN_POD" ]; then
+            if ! kubectl exec -n default $ADMIN_POD -- tctl namespace describe default &> /dev/null; then
+              echo "Creating Temporal default namespace..."
+              kubectl exec -n default $ADMIN_POD -- tctl namespace register default --retention 7
+              echo "✅ Temporal default namespace created"
+            else
+              echo "✅ Temporal default namespace already exists"
+            fi
+          else
+            echo "⚠️ Temporal admintools not found, skipping namespace creation"
+          fi
 
           # Deploy main application
           kubectl apply -f k8s/service.yaml
           kubectl apply -f k8s/deployment.yaml
           kubectl apply -f k8s/ingress.yaml
 
-          echo "✅ Initial deployment manifests applied (including Temporal)"
+          echo "✅ Initial deployment manifests applied"
 
       - name: Update deployment with new image
         if: steps.check-deployment.outputs.exists == 'true'
@@ -179,16 +196,42 @@ jobs:
             vectordb=${{ needs.build-and-push.outputs.image_tag }} \
             -n default
 
-          # Update Temporal worker deployment
+          # Handle Temporal worker deployment
           if kubectl get deployment temporal-worker -n default &> /dev/null; then
-            echo "Updating Temporal worker deployment..."
-            # Reapply the manifest to ensure spec is up-to-date, then update image
-            kubectl apply -f k8s/temporal-worker.yaml
+            # Check if it's Helm-managed
+            if kubectl get deployment temporal-worker -n default -o jsonpath='{.metadata.labels.app\.kubernetes\.io/managed-by}' 2>/dev/null | grep -q "Helm"; then
+              echo "⚠️ Found Helm-managed temporal-worker, replacing with our custom worker..."
+              kubectl delete deployment temporal-worker -n default
+              kubectl apply -f k8s/temporal-worker.yaml
+            else
+              echo "Updating custom Temporal worker deployment..."
+              # Reapply the manifest to ensure spec is up-to-date, then update image
+              kubectl apply -f k8s/temporal-worker.yaml
+            fi
             kubectl set image deployment/temporal-worker \
               worker=${{ needs.build-and-push.outputs.image_tag }} \
               -n default
           else
-            echo "⚠️ Temporal worker deployment not found, skipping update"
+            echo "⚠️ Temporal worker deployment not found, creating it..."
+            kubectl apply -f k8s/temporal-worker.yaml
+            kubectl set image deployment/temporal-worker \
+              worker=${{ needs.build-and-push.outputs.image_tag }} \
+              -n default
+          fi
+
+          # Ensure Temporal default namespace exists
+          echo "Ensuring Temporal default namespace exists..."
+          ADMIN_POD=$(kubectl get pods -n default -l app.kubernetes.io/component=admintools -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || echo "")
+          if [ -n "$ADMIN_POD" ]; then
+            if ! kubectl exec -n default $ADMIN_POD -- tctl namespace describe default &> /dev/null; then
+              echo "Creating Temporal default namespace..."
+              kubectl exec -n default $ADMIN_POD -- tctl namespace register default --retention 7
+              echo "✅ Temporal default namespace created"
+            else
+              echo "✅ Temporal default namespace already exists"
+            fi
+          else
+            echo "⚠️ Temporal admintools not found, skipping namespace creation"
           fi
 
           # Annotate deployments with build info

@@ -25,8 +25,8 @@ data:
   LOG_LEVEL: "INFO"
 
   # Temporal Configuration
-  # Temporal server gRPC endpoint for workflow execution
-  TEMPORAL_HOST: "temporal-server:7233"
+  # Temporal frontend gRPC endpoint for workflow execution (from Helm deployment)
+  TEMPORAL_HOST: "temporal-frontend:7233"
 
   # Note: COHERE_API_KEY is stored in k8s/secret.yaml for security
   # It is injected as an environment variable from the secret

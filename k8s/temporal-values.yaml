@@ -1,0 +1,97 @@
+# Temporal Helm Chart Values for Production/Staging
+#
+# This configuration disables Elasticsearch since we use PostgreSQL for both
+# the default store and visibility store.
+#
+# To deploy/upgrade Temporal with these values:
+#   helm repo add temporalio https://go.temporal.io/helm-charts
+#   helm repo update
+#
+#   # Install:
+#   helm install temporal temporalio/temporal \
+#     --namespace default \
+#     --values k8s/temporal-values.yaml
+#
+#   # Upgrade:
+#   helm upgrade temporal temporalio/temporal \
+#     --namespace default \
+#     --values k8s/temporal-values.yaml
+
+# Disable Elasticsearch completely
+# We use PostgreSQL RDS for both default and visibility stores
+elasticsearch:
+  enabled: false
+
+# Disable Cassandra (not used)
+cassandra:
+  enabled: false
+
+# Use external PostgreSQL (RDS)
+server:
+  replicaCount: 1
+
+  config:
+    persistence:
+      default:
+        driver: "sql"
+        sql:
+          driver: "postgres12"
+          host: "vectordb-staging-temporal.cl0seikcwelq.eu-west-1.rds.amazonaws.com"
+          port: 5432
+          database: "temporal"
+          user: "temporal"
+          # Password should be provided via secret
+          existingSecret: "temporal-default-store"
+          secretKey: "password"
+          maxConns: 20
+          maxIdleConns: 20
+          maxConnLifetime: "1h"
+          tls:
+            enabled: true
+            enableHostVerification: false
+
+      visibility:
+        driver: "sql"
+        sql:
+          driver: "postgres12"
+          host: "vectordb-staging-temporal.cl0seikcwelq.eu-west-1.rds.amazonaws.com"
+          port: 5432
+          database: "temporal"
+          user: "temporal"
+          # Password should be provided via secret
+          existingSecret: "temporal-visibility-store"
+          secretKey: "password"
+          maxConns: 20
+          maxIdleConns: 20
+          maxConnLifetime: "1h"
+          tls:
+            enabled: true
+            enableHostVerification: false
+
+# Don't deploy the generic Temporal worker
+# We deploy our custom worker separately via k8s/temporal-worker.yaml
+worker:
+  enabled: false
+
+# Web UI configuration
+web:
+  enabled: true
+  replicaCount: 1
+
+# Admin tools (for tctl commands)
+admintools:
+  enabled: true
+
+# Schema setup (creates tables on first install)
+schema:
+  setup:
+    enabled: true
+  update:
+    enabled: true
+
+# Grafana/Prometheus (optional, can disable to save resources)
+grafana:
+  enabled: false
+
+prometheus:
+  enabled: false
