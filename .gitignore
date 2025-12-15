@@ -63,3 +63,12 @@ Thumbs.db
 
 # Docker
 .dockerignore
+
+# Vagrant
+.vagrant/
+Vagrantfile
+
+# Project documentation (not for version control)
+HOMEWORK.md
+PLAN.md
+plan.md
