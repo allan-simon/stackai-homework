@@ -16,6 +16,7 @@ from .version import __version__
 
 from .api.exception_handlers import (
     handle_invalid_index_type,
+    handle_not_leader_error,
     handle_resource_already_exists,
     handle_resource_not_found,
     handle_validation_error,
@@ -103,6 +104,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
 
     # Initialize Raft if configured
     raft_node = None
+    write_coordinator = None
     import os
 
     if os.getenv("RAFT_NODE_ID"):
@@ -110,28 +112,35 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
             logger.info("Raft node ID configured, initializing Raft consensus...")
             from .clustering import RaftNode, create_cluster_config_from_env
             from .clustering.raft_state_machine import RaftStateMachine
+            from .clustering.raft_write_coordinator import RaftWriteCoordinator
 
             # Create Raft configuration
             raft_config = create_cluster_config_from_env()
             raft_node = RaftNode(raft_config)
 
-            # Create and wire up state machine
+            # Create and wire up state machine with IndexManager for index updates
             state_machine = RaftStateMachine(
                 chunk_repo=chunk_repo,
                 document_repo=document_repo,
                 library_repo=library_repo,
+                index_manager=index_manager,
             )
             raft_node.set_state_machine_callback(state_machine.apply_log_entry)
-            logger.info("RaftStateMachine callback registered")
+            logger.info("RaftStateMachine callback registered with IndexManager")
 
             # Start Raft node
             await raft_node.start()
 
-            # Store Raft node in app.state (FastAPI best practice)
+            # Create write coordinator for routing writes through Raft
+            write_coordinator = RaftWriteCoordinator(raft_node=raft_node)
+            logger.info("RaftWriteCoordinator initialized")
+
+            # Store Raft components in app.state (FastAPI best practice)
             app.state.raft_node = raft_node
+            app.state.write_coordinator = write_coordinator
 
             logger.info(
-                f"Raft node {raft_node.node_id} started with SQLite integration "
+                f"Raft node {raft_node.node_id} started with distributed write coordination "
                 f"({len(raft_config.nodes)}-node cluster)"
             )
         except Exception as e:
@@ -203,6 +212,11 @@ def create_vectordb_app() -> FastAPI:
     _app.add_exception_handler(ResourceAlreadyExistsError, handle_resource_already_exists)  # type: ignore[arg-type]
     _app.add_exception_handler(ValidationError, handle_validation_error)  # type: ignore[arg-type]
     _app.add_exception_handler(InvalidIndexTypeError, handle_invalid_index_type)  # type: ignore[arg-type]
+
+    # Raft-specific exception handlers
+    from .clustering.raft_write_coordinator import NotLeaderError
+
+    _app.add_exception_handler(NotLeaderError, handle_not_leader_error)  # type: ignore[arg-type]
 
     # Include API routers
     _app.include_router(libraries.router, prefix="/api/v1")

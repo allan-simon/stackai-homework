@@ -85,6 +85,9 @@ class RaftNode:
         # State machine callback (optional, for applying committed entries)
         self._state_machine_callback: Optional[Callable[[Any], Awaitable[None]]] = None
 
+        # Observable state: Event signaled when commit_index advances
+        self._commit_index_changed = asyncio.Event()
+
         logger.info(
             f"Raft node {self.node_id} initialized in {self.state.value} state, "
             f"term={self.persistent.current_term}"
@@ -503,6 +506,10 @@ class RaftNode:
                 )
                 # Apply newly committed entries to state machine
                 await self._apply_log_entries()
+
+                # Signal observers that commit_index has advanced
+                self._commit_index_changed.set()
+                self._commit_index_changed.clear()
 
     async def _apply_log_entries(self) -> None:
         """Apply committed log entries to the state machine.
@@ -986,6 +993,59 @@ class RaftNode:
         """
         async with self._lock:
             return self.state == NodeState.LEADER
+
+    async def wait_for_commit(self, min_index: int, timeout: float = 5.0) -> None:
+        """Wait until commit_index reaches or exceeds min_index.
+
+        This method provides deterministic synchronization for tests and applications
+        that need to wait for a specific log entry to be committed. It uses an event-based
+        approach instead of polling, making it efficient and responsive.
+
+        Args:
+            min_index: The minimum commit_index to wait for
+            timeout: Maximum time to wait in seconds (default 5.0)
+
+        Raises:
+            TimeoutError: If commit_index doesn't reach min_index within timeout
+            RuntimeError: If the node is shutdown during the wait
+
+        Example:
+            result = await coordinator.write("create_chunk", {...})
+            await node.wait_for_commit(result["index"])  # Wait for commit
+        """
+        start_time = asyncio.get_event_loop().time()
+
+        while True:
+            # Check current commit index
+            async with self._lock:
+                current_commit = self.volatile.commit_index
+                if current_commit >= min_index:
+                    return
+
+                if self._shutdown:
+                    raise RuntimeError("Node is shutdown")
+
+            # Check timeout
+            elapsed = asyncio.get_event_loop().time() - start_time
+            if elapsed >= timeout:
+                raise TimeoutError(
+                    f"Commit index did not reach {min_index} within {timeout}s "
+                    f"(current: {current_commit})"
+                )
+
+            # Wait for commit_index to change, with remaining timeout
+            remaining_timeout = timeout - elapsed
+            try:
+                await asyncio.wait_for(self._commit_index_changed.wait(), timeout=remaining_timeout)
+            except asyncio.TimeoutError:
+                # Re-check one last time in case we barely missed it
+                async with self._lock:
+                    if self.volatile.commit_index >= min_index:
+                        return
+                raise TimeoutError(
+                    f"Commit index did not reach {min_index} within {timeout}s "
+                    f"(current: {self.volatile.commit_index})"
+                )
 
     async def append_entry(self, command: dict[str, Any], command_type: str) -> int:
         """Append a new entry to the log (leader only).
