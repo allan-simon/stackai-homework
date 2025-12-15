@@ -225,6 +225,10 @@ class DocumentIngestionWorkflow:
 
                 # Step 5: Index this batch
                 self._current_step = f"indexing_batch_{batch_num}"
+                workflow.logger.info(f"🔵 [NEW] About to index batch {batch_num}")
+                workflow.logger.info(
+                    f"🔵 [NEW] embedding_result_data keys: {list(embedding_result_data.keys())}"
+                )
                 workflow.logger.info(
                     f"Starting indexing for batch {batch_num}: "
                     f"{len(embedding_result_data['embedded_chunks'])} chunks"
