@@ -146,3 +146,24 @@ output "aws_load_balancer_controller_policy_arn" {
   description = "ARN of the IAM policy for AWS Load Balancer Controller"
   value       = aws_iam_policy.aws_load_balancer_controller.arn
 }
+
+# Temporal Infrastructure Outputs
+output "temporal_server_deployed" {
+  description = "Indicates if Temporal server has been deployed"
+  value       = length(kubectl_manifest.temporal_server) > 0
+}
+
+output "temporal_worker_deployed" {
+  description = "Indicates if Temporal worker has been deployed"
+  value       = length(kubectl_manifest.temporal_worker) > 0
+}
+
+output "temporal_access_command" {
+  description = "Command to access Temporal Web UI"
+  value       = "kubectl port-forward svc/temporal-server 8233:8233 -n default"
+}
+
+output "temporal_server_endpoint" {
+  description = "Temporal server gRPC endpoint (internal to cluster)"
+  value       = "temporal-server:7233"
+}
