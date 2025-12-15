@@ -83,19 +83,22 @@ class TextChunker:
             if end < len(text):
                 # Look for sentence endings
                 breakpoints = ["\n\n", "\n", ". ", "! ", "? "]
-                best_break = end
+                best_break = None
 
                 for bp in breakpoints:
                     # Search backwards from end for breakpoint
                     last_bp = text.rfind(bp, start, end)
-                    # Ensure breakpoint allows for forward progress after applying overlap
-                    min_position = start + self.overlap + 1  # Minimum to make progress
-                    if last_bp != -1 and last_bp >= min_position:
-                        best_break = last_bp + len(bp)
-                        break
+                    if last_bp != -1:
+                        candidate_end = last_bp + len(bp)
+                        # Ensure this breakpoint allows forward progress after applying overlap
+                        # After this chunk, next start will be: candidate_end - overlap
+                        # This must be > start to make progress
+                        if candidate_end - self.overlap > start:
+                            best_break = candidate_end
+                            break
 
-                # Only use the breakpoint if it ensures progress
-                if best_break > start + self.overlap:
+                # Use the breakpoint if we found a valid one
+                if best_break is not None:
                     end = best_break
 
             # Extract chunk
