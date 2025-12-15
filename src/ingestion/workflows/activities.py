@@ -632,18 +632,11 @@ async def index_chunks(embedded_chunks: List[dict], library_id: str) -> Indexing
     failed_count = 0
     document_ids = []
 
-    # Get VectorDB node URLs from environment
-    # Support both single URL and comma-separated list for Raft cluster
-    vectordb_url_env = os.environ.get("VECTORDB_API_URL", "http://localhost:8000")
-    vectordb_urls: str | list[str]
-    if "," in vectordb_url_env:
-        # Multiple nodes - Raft cluster mode
-        vectordb_urls = [url.strip() for url in vectordb_url_env.split(",")]
-    else:
-        # Single node
-        vectordb_urls = vectordb_url_env
+    # Get VectorDB URL from environment
+    # SDK handles both single URL and comma-separated cluster URLs
+    vectordb_url = os.environ.get("VECTORDB_API_URL", "http://localhost:8000")
 
-    async with VectorDBClient(vectordb_urls, timeout=30.0) as client:
+    async with VectorDBClient(vectordb_url, timeout=30.0) as client:
         for file_idx, (file_path, file_chunks) in enumerate(chunks_by_file.items(), 1):
             try:
                 # Report progress

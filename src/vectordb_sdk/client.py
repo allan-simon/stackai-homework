@@ -35,6 +35,7 @@ class VectorDBClient:
 
     Args:
         base_url: Single node URL (e.g., "http://localhost:8000") OR
+                 comma-separated URLs (e.g., "http://node-1:8000,http://node-2:8000") OR
                  list of node URLs for Raft cluster (e.g., ["http://node-1:8000", ...])
         api_key: Optional API key for authentication (if enabled)
         timeout: Request timeout in seconds (default: 30)
@@ -45,7 +46,11 @@ class VectorDBClient:
         async with VectorDBClient("http://localhost:8000") as client:
             library = await client.create_library(...)
 
-        # Raft cluster (automatic leader discovery)
+        # Raft cluster - comma-separated string (convenient for env vars)
+        async with VectorDBClient("http://node-1:8000,http://node-2:8000,http://node-3:8000") as client:
+            library = await client.create_library(...)  # Automatically uses leader
+
+        # Raft cluster - list of URLs (programmatic)
         async with VectorDBClient([
             "http://node-1:8000",
             "http://node-2:8000",
@@ -61,12 +66,18 @@ class VectorDBClient:
         timeout: float = 30.0,
         raft_aware: bool | None = None,
     ):
-        # Handle both single URL and list of nodes
+        # Handle both single URL, comma-separated URLs, and list of nodes
         if isinstance(base_url, list):
             self.nodes = [url.rstrip("/") for url in base_url]
             self.base_url = self.nodes[0]  # Default to first node
             self.raft_aware = True if raft_aware is None else raft_aware
+        elif "," in base_url:
+            # Comma-separated URLs - parse and treat as cluster
+            self.nodes = [url.strip().rstrip("/") for url in base_url.split(",")]
+            self.base_url = self.nodes[0]  # Default to first node
+            self.raft_aware = True if raft_aware is None else raft_aware
         else:
+            # Single URL
             self.nodes = [base_url.rstrip("/")]
             self.base_url = base_url.rstrip("/")
             self.raft_aware = False if raft_aware is None else raft_aware
