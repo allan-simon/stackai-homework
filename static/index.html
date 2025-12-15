@@ -13,12 +13,12 @@
             <x-container class="block max-w-7xl mx-auto px-6 py-4">
                 <x-header-content class="block flex items-center justify-between">
                     <x-branding class="block">
-                        <h1 class="text-2xl font-bold text-gray-900">Vector Database</h1>
-                        <p class="text-sm text-gray-500 mt-1">REST API with SQLite + Custom Indexing</p>
+                        <a href="/web/static/index.html" class="block">
+                            <h1 class="text-2xl font-bold text-gray-900 hover:text-blue-600 transition">Vector Database</h1>
+                            <p class="text-sm text-gray-500 mt-1">REST API with SQLite + Custom Indexing</p>
+                        </a>
                     </x-branding>
                     <nav class="flex space-x-4">
-                        <a href="/web/static/libraries.html" class="text-gray-600 hover:text-gray-900 text-sm font-medium">Libraries</a>
-                        <a href="/web/static/upload.html" class="text-gray-600 hover:text-gray-900 text-sm font-medium">Upload</a>
                         <a href="/docs" class="text-gray-600 hover:text-gray-900 text-sm font-medium">API Docs</a>
                         <a href="/health" class="text-gray-600 hover:text-gray-900 text-sm font-medium">Health</a>
                     </nav>
@@ -51,18 +51,18 @@
 
                 <!-- Features Grid -->
                 <x-feature-grid class="block grid grid-cols-1 md:grid-cols-3 gap-6 mt-12">
-                    <article class="p-6 bg-blue-50 rounded-lg">
+                    <a href="/web/static/libraries.html" class="block p-6 bg-blue-50 rounded-lg hover:bg-blue-100 transition cursor-pointer">
                         <h3 class="before:content-['🗂️'] before:block before:text-3xl before:mb-3 font-semibold text-gray-900 mb-2">Libraries</h3>
                         <p class="text-sm text-gray-600">Manage your vector libraries</p>
-                    </article>
+                    </a>
                     <article class="p-6 bg-green-50 rounded-lg">
                         <h3 class="before:content-['🔍'] before:block before:text-3xl before:mb-3 font-semibold text-gray-900 mb-2">Search</h3>
                         <p class="text-sm text-gray-600">Fast k-NN vector search</p>
                     </article>
-                    <article class="p-6 bg-purple-50 rounded-lg">
+                    <a href="/web/static/upload.html" class="block p-6 bg-purple-50 rounded-lg hover:bg-purple-100 transition cursor-pointer">
                         <h3 class="before:content-['📄'] before:block before:text-3xl before:mb-3 font-semibold text-gray-900 mb-2">Documents</h3>
                         <p class="text-sm text-gray-600">Upload and index documents</p>
-                    </article>
+                    </a>
                 </x-feature-grid>
 
                 <!-- Tech Stack -->
