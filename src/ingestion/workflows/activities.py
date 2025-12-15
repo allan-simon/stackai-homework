@@ -415,12 +415,20 @@ async def chunk_files(
     Returns:
         ChunkingResult with chunked content and any errors
     """
+    # Log memory IMMEDIATELY before any imports or operations
+    log_memory_usage("chunk_files", "entry_point")
+
     import gc
+
+    log_memory_usage("chunk_files", "after_gc_import")
     from ..services.code_chunker import CodeChunker
+
+    log_memory_usage("chunk_files", "after_code_chunker_import")
     from ..services.text_chunker import TextChunker
 
-    log_memory_usage("chunk_files", "start")
+    log_memory_usage("chunk_files", "after_text_chunker_import")
     activity.logger.info(f"Chunking {len(detected_files)} files (batch_size={batch_size})")
+    log_memory_usage("chunk_files", "after_info_log")
 
     log_memory_usage("chunk_files", "before_creating_chunkers")
     code_chunker = CodeChunker()
