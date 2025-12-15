@@ -521,7 +521,7 @@ async def chunk_files(
                 if idx == 1:
                     log_memory_usage("chunk_files", "before_chunk_text")
 
-                text_chunks = text_chunker.chunk_text(content, file_path)
+                text_chunks = list(text_chunker.chunk_text(content, file_path))
 
                 if idx == 1:
                     log_memory_usage("chunk_files", f"after_chunk_text_{len(text_chunks)}_chunks")
