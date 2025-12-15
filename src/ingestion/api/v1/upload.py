@@ -5,13 +5,13 @@ Accepts ZIP files and triggers Temporal workflows for processing.
 """
 
 import os
-import tempfile
 import uuid
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from pydantic import BaseModel
 from temporalio.client import Client
+
+from ...storage import get_storage
 
 router = APIRouter(tags=["Ingestion"])
 
@@ -88,20 +88,18 @@ async def upload_file(
             detail="Only ZIP files are supported",
         )
 
-    # Step 2: Save file temporarily
-    # Create a temporary directory for uploads
-    upload_dir = Path(tempfile.gettempdir()) / "ingestion_uploads"
-    upload_dir.mkdir(exist_ok=True)
-
-    # Generate unique filename
+    # Step 2: Save file using storage abstraction
+    # Generate unique file key
     file_id = str(uuid.uuid4())
-    temp_file_path = upload_dir / f"{file_id}.zip"
+    file_key = f"{file_id}.zip"
+
+    # Get storage backend (auto-detects S3 vs local based on env)
+    storage = get_storage()
 
     try:
-        # Save uploaded file
+        # Save uploaded file to storage
         contents = await file.read()
-        with open(temp_file_path, "wb") as f:
-            f.write(contents)
+        storage.save_file(contents, file_key)
 
         # Step 3: Start Temporal workflow
         from ...workflows.document_ingestion_workflow import (
@@ -112,7 +110,7 @@ async def upload_file(
         workflow_id = f"ingest-{file_id}"
 
         workflow_input = DocumentIngestionInput(
-            file_path=str(temp_file_path),
+            file_key=file_key,
             library_id=library_id,
             user_id=None,  # TODO: Get from auth in future
         )
@@ -133,9 +131,12 @@ async def upload_file(
         )
 
     except Exception as e:
-        # Clean up file on error
-        if temp_file_path.exists():
-            temp_file_path.unlink()
+        # Clean up file on error if it was saved
+        try:
+            if storage.exists(file_key):
+                storage.delete_file(file_key)
+        except Exception:
+            pass  # Best effort cleanup
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to process upload: {e}",
