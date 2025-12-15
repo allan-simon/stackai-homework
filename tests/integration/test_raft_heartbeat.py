@@ -7,7 +7,7 @@ This test suite verifies Step 3 of the Raft implementation:
 - Stable leadership is maintained in a 3-node cluster
 """
 
-import time
+import asyncio
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -15,11 +15,6 @@ import pytest
 from vectordb.clustering.raft_config import RaftClusterConfig, RaftNodeConfig
 from vectordb.clustering.raft_node import RaftNode
 from vectordb.clustering.raft_state import NodeState
-
-# Skip all tests in this file - Raft converted to async, tests need conversion
-pytestmark = pytest.mark.skip(
-    reason="Raft converted to async - tests need async conversion (TODO: next PR)"
-)
 
 
 @pytest.fixture
@@ -54,18 +49,18 @@ def node_3_config(three_node_cluster_config):
 class TestHeartbeatMechanism:
     """Test heartbeat sending and receiving."""
 
-    def test_follower_receives_heartbeat_resets_timer(self, node_1_config):
+    async def test_follower_receives_heartbeat_resets_timer(self, node_1_config):
         """Test that follower resets election timer when receiving heartbeat."""
         node = RaftNode(node_1_config)
-        node.start()
+        await node.start()
 
         try:
             # Node starts as follower
-            assert node.get_state() == NodeState.FOLLOWER
-            initial_term = node.get_term()
+            assert await node.get_state() == NodeState.FOLLOWER
+            initial_term = await node.get_term()
 
             # Simulate receiving heartbeat from leader
-            term, success, match_index = node.handle_append_entries(
+            term, success, match_index = await node.handle_append_entries(
                 term=initial_term,
                 leader_id="node-2",
                 prev_log_index=0,
@@ -77,19 +72,19 @@ class TestHeartbeatMechanism:
             # Should accept heartbeat
             assert success is True
             assert term == initial_term
-            assert node.get_leader_id() == "node-2"
+            assert await node.get_leader_id() == "node-2"
 
             # Should still be follower
-            assert node.get_state() == NodeState.FOLLOWER
+            assert await node.get_state() == NodeState.FOLLOWER
 
             # Wait less than election timeout - should NOT become candidate
-            time.sleep(0.1)  # 100ms < 150ms min election timeout
-            assert node.get_state() == NodeState.FOLLOWER
+            await asyncio.sleep(0.1)  # 100ms < 150ms min election timeout
+            assert await node.get_state() == NodeState.FOLLOWER
 
         finally:
-            node.stop()
+            await node.stop()
 
-    def test_follower_becomes_candidate_without_heartbeat(self, node_1_config):
+    async def test_follower_becomes_candidate_without_heartbeat(self, node_1_config):
         """Test that follower becomes candidate when election timer expires."""
         # Use shorter timeout for faster test
         config = RaftClusterConfig(
@@ -99,34 +94,34 @@ class TestHeartbeatMechanism:
             election_timeout_max_ms=150,
         )
         node = RaftNode(config)
-        node.start()
+        await node.start()
 
         try:
             # Node starts as follower
-            assert node.get_state() == NodeState.FOLLOWER
+            assert await node.get_state() == NodeState.FOLLOWER
 
             # Wait for election timeout to expire
-            time.sleep(0.2)  # 200ms > max election timeout
+            await asyncio.sleep(0.2)  # 200ms > max election timeout
 
             # Should become candidate (no heartbeat received)
-            assert node.get_state() == NodeState.CANDIDATE
+            assert await node.get_state() == NodeState.CANDIDATE
 
         finally:
-            node.stop()
+            await node.stop()
 
-    def test_candidate_steps_down_on_heartbeat(self, node_1_config):
+    async def test_candidate_steps_down_on_heartbeat(self, node_1_config):
         """Test that candidate steps down to follower when receiving heartbeat from leader."""
         node = RaftNode(node_1_config)
-        node.start()
+        await node.start()
 
         try:
             # Force node to become candidate
-            node._become_candidate()
-            assert node.get_state() == NodeState.CANDIDATE
-            candidate_term = node.get_term()
+            await node._become_candidate()
+            assert await node.get_state() == NodeState.CANDIDATE
+            candidate_term = await node.get_term()
 
             # Receive heartbeat from leader in same term
-            term, success, match_index = node.handle_append_entries(
+            term, success, match_index = await node.handle_append_entries(
                 term=candidate_term,
                 leader_id="node-2",
                 prev_log_index=0,
@@ -136,25 +131,25 @@ class TestHeartbeatMechanism:
             )
 
             # Should step down to follower
-            assert node.get_state() == NodeState.FOLLOWER
-            assert node.get_leader_id() == "node-2"
+            assert await node.get_state() == NodeState.FOLLOWER
+            assert await node.get_leader_id() == "node-2"
             assert success is True
 
         finally:
-            node.stop()
+            await node.stop()
 
-    def test_node_rejects_stale_heartbeat(self, node_1_config):
+    async def test_node_rejects_stale_heartbeat(self, node_1_config):
         """Test that node rejects heartbeat with lower term."""
         node = RaftNode(node_1_config)
-        node.start()
+        await node.start()
 
         try:
             # Force node to term 5
-            node._become_follower(5)
-            assert node.get_term() == 5
+            await node._become_follower(5)
+            assert await node.get_term() == 5
 
             # Receive heartbeat from stale term
-            term, success, match_index = node.handle_append_entries(
+            term, success, match_index = await node.handle_append_entries(
                 term=3,  # Stale term
                 leader_id="node-2",
                 prev_log_index=0,
@@ -166,26 +161,26 @@ class TestHeartbeatMechanism:
             # Should reject
             assert success is False
             assert term == 5  # Return current term
-            assert node.get_leader_id() is None  # Don't update leader
+            assert await node.get_leader_id() is None  # Don't update leader
 
         finally:
-            node.stop()
+            await node.stop()
 
-    def test_node_steps_down_on_higher_term_heartbeat(self, node_1_config):
+    async def test_node_steps_down_on_higher_term_heartbeat(self, node_1_config):
         """Test that node steps down when receiving heartbeat with higher term."""
         node = RaftNode(node_1_config)
-        node.start()
+        await node.start()
 
         try:
             # Force node to be leader in term 3
-            node._become_follower(3)
-            node._become_candidate()
-            node._become_leader()
-            assert node.get_state() == NodeState.LEADER
-            assert node.get_term() == 4  # Candidate increments term
+            await node._become_follower(3)
+            await node._become_candidate()
+            await node._become_leader()
+            assert await node.get_state() == NodeState.LEADER
+            assert await node.get_term() == 4  # Candidate increments term
 
             # Receive heartbeat from higher term
-            term, success, match_index = node.handle_append_entries(
+            term, success, match_index = await node.handle_append_entries(
                 term=10,  # Higher term
                 leader_id="node-2",
                 prev_log_index=0,
@@ -195,29 +190,29 @@ class TestHeartbeatMechanism:
             )
 
             # Should step down to follower
-            assert node.get_state() == NodeState.FOLLOWER
-            assert node.get_term() == 10
-            assert node.get_leader_id() == "node-2"
+            assert await node.get_state() == NodeState.FOLLOWER
+            assert await node.get_term() == 10
+            assert await node.get_leader_id() == "node-2"
             assert success is True
 
         finally:
-            node.stop()
+            await node.stop()
 
 
 class TestLeaderHeartbeatSending:
     """Test leader heartbeat sending mechanism."""
 
-    def test_leader_sends_heartbeats_periodically(self, node_1_config):
+    async def test_leader_sends_heartbeats_periodically(self, node_1_config):
         """Test that leader sends periodic heartbeats to followers."""
         node = RaftNode(node_1_config)
-        node.start()
+        await node.start()
 
         try:
             # Make this node the leader
-            node._become_follower(1)
-            node._become_candidate()
-            node._become_leader()
-            assert node.get_state() == NodeState.LEADER
+            await node._become_follower(1)
+            await node._become_candidate()
+            await node._become_leader()
+            assert await node.get_state() == NodeState.LEADER
 
             # Mock the RPC client to verify heartbeats are sent
             with patch("vectordb.clustering.raft_rpc.RaftRPCClient") as mock_rpc_class:
@@ -228,31 +223,31 @@ class TestLeaderHeartbeatSending:
                 from vectordb.clustering.raft_state import AppendEntriesResponse
 
                 mock_rpc.send_append_entries.return_value = AppendEntriesResponse(
-                    term=node.get_term(), success=True, match_index=0
+                    term=await node.get_term(), success=True, match_index=0
                 )
 
                 # Trigger heartbeat manually
-                node._send_heartbeats()
+                await node._send_heartbeats()
 
                 # Verify heartbeats were sent to all peers
                 assert mock_rpc.send_append_entries.call_count == 2  # 2 peers
                 mock_rpc.close.assert_called_once()
 
         finally:
-            node.stop()
+            await node.stop()
 
-    def test_leader_steps_down_on_higher_term_response(self, node_1_config):
+    async def test_leader_steps_down_on_higher_term_response(self, node_1_config):
         """Test that leader steps down when follower responds with higher term."""
         node = RaftNode(node_1_config)
-        node.start()
+        await node.start()
 
         try:
             # Make this node the leader
-            node._become_follower(1)
-            node._become_candidate()
-            node._become_leader()
-            assert node.get_state() == NodeState.LEADER
-            leader_term = node.get_term()
+            await node._become_follower(1)
+            await node._become_candidate()
+            await node._become_leader()
+            assert await node.get_state() == NodeState.LEADER
+            leader_term = await node.get_term()
 
             # Mock RPC client to return higher term
             with patch("vectordb.clustering.raft_rpc.RaftRPCClient") as mock_rpc_class:
@@ -267,64 +262,64 @@ class TestLeaderHeartbeatSending:
                 )
 
                 # Send heartbeats
-                node._send_heartbeats()
+                await node._send_heartbeats()
 
                 # Should step down to follower
-                assert node.get_state() == NodeState.FOLLOWER
-                assert node.get_term() == leader_term + 5
+                assert await node.get_state() == NodeState.FOLLOWER
+                assert await node.get_term() == leader_term + 5
 
         finally:
-            node.stop()
+            await node.stop()
 
-    def test_heartbeat_timer_starts_when_becoming_leader(self, node_1_config):
+    async def test_heartbeat_timer_starts_when_becoming_leader(self, node_1_config):
         """Test that heartbeat timer is started when node becomes leader."""
         node = RaftNode(node_1_config)
-        node.start()
+        await node.start()
 
         try:
             # Node starts as follower - no heartbeat timer
-            assert node.get_state() == NodeState.FOLLOWER
+            assert await node.get_state() == NodeState.FOLLOWER
             assert node._heartbeat_timer is None
 
             # Become leader
-            node._become_follower(1)
-            node._become_candidate()
-            node._become_leader()
+            await node._become_follower(1)
+            await node._become_candidate()
+            await node._become_leader()
 
-            # Heartbeat timer should be active
+            # Heartbeat timer should be active (asyncio.Task)
             assert node._heartbeat_timer is not None
-            assert node._heartbeat_timer.is_alive()
+            assert not node._heartbeat_timer.done()
 
         finally:
-            node.stop()
+            await node.stop()
 
-    def test_heartbeat_timer_stopped_when_stepping_down(self, node_1_config):
+    async def test_heartbeat_timer_stopped_when_stepping_down(self, node_1_config):
         """Test that heartbeat timer is stopped when leader steps down."""
         node = RaftNode(node_1_config)
-        node.start()
+        await node.start()
 
         try:
             # Become leader
-            node._become_follower(1)
-            node._become_candidate()
-            node._become_leader()
+            await node._become_follower(1)
+            await node._become_candidate()
+            await node._become_leader()
             assert node._heartbeat_timer is not None
 
             # Step down to follower
-            node._become_follower(10)
+            await node._become_follower(10)
 
             # Heartbeat timer should be stopped
             assert node._heartbeat_timer is None
-            assert node.get_state() == NodeState.FOLLOWER
+            assert await node.get_state() == NodeState.FOLLOWER
 
         finally:
-            node.stop()
+            await node.stop()
 
 
 class TestLeadershipStability:
     """Test stable leadership maintenance in multi-node scenarios."""
 
-    def test_follower_does_not_election_with_heartbeats(self, node_1_config):
+    async def test_follower_does_not_election_with_heartbeats(self, node_1_config):
         """Test that follower doesn't start election while receiving heartbeats."""
         # Use custom timeout for testing
         config = RaftClusterConfig(
@@ -335,14 +330,14 @@ class TestLeadershipStability:
             heartbeat_interval_ms=50,
         )
         node = RaftNode(config)
-        node.start()
+        await node.start()
 
         try:
-            assert node.get_state() == NodeState.FOLLOWER
+            assert await node.get_state() == NodeState.FOLLOWER
 
             # Send heartbeats every 50ms for 300ms total
             for _ in range(6):
-                node.handle_append_entries(
+                await node.handle_append_entries(
                     term=1,
                     leader_id="node-2",
                     prev_log_index=0,
@@ -350,27 +345,27 @@ class TestLeadershipStability:
                     entries=[],
                     leader_commit=0,
                 )
-                time.sleep(0.05)
+                await asyncio.sleep(0.05)
 
             # Should still be follower (heartbeats prevent election)
-            assert node.get_state() == NodeState.FOLLOWER
-            assert node.get_leader_id() == "node-2"
+            assert await node.get_state() == NodeState.FOLLOWER
+            assert await node.get_leader_id() == "node-2"
 
         finally:
-            node.stop()
+            await node.stop()
 
-    def test_multiple_heartbeats_maintain_leadership(self, node_1_config):
+    async def test_multiple_heartbeats_maintain_leadership(self, node_1_config):
         """Test that continuous heartbeats maintain stable leadership."""
         node = RaftNode(node_1_config)
-        node.start()
+        await node.start()
 
         try:
-            assert node.get_state() == NodeState.FOLLOWER
-            initial_term = node.get_term()
+            assert await node.get_state() == NodeState.FOLLOWER
+            initial_term = await node.get_term()
 
             # Send 10 heartbeats
             for i in range(10):
-                term, success, _ = node.handle_append_entries(
+                term, success, _ = await node.handle_append_entries(
                     term=initial_term,
                     leader_id="node-2",
                     prev_log_index=0,
@@ -379,15 +374,15 @@ class TestLeadershipStability:
                     leader_commit=0,
                 )
                 assert success is True
-                time.sleep(0.02)
+                await asyncio.sleep(0.02)
 
             # Should still be follower with same leader
-            assert node.get_state() == NodeState.FOLLOWER
-            assert node.get_leader_id() == "node-2"
-            assert node.get_term() == initial_term
+            assert await node.get_state() == NodeState.FOLLOWER
+            assert await node.get_leader_id() == "node-2"
+            assert await node.get_term() == initial_term
 
         finally:
-            node.stop()
+            await node.stop()
 
 
 if __name__ == "__main__":
