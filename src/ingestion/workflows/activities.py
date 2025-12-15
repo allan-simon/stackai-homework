@@ -193,11 +193,22 @@ class DetectedFile:
 
 
 @dataclass
+class FileError:
+    """Error information for a failed file"""
+
+    file_path: str
+    error_message: str
+    error_type: str
+
+
+@dataclass
 class ContentDetectionResult:
     """Result from detecting content types for all files"""
 
     detected_files: List[DetectedFile]
     total_files: int
+    failed_files: List[FileError]
+    files_processed: int
 
 
 def detect_content_type_by_extension(filename: str) -> tuple[str, float]:
@@ -237,34 +248,62 @@ async def detect_content_types(extract_dir: str, files: List[str]) -> ContentDet
 
     Simple, fast, and practical approach. No LLM calls needed.
 
+    Reports progress via heartbeats and tracks errors for observability.
+
     Args:
         extract_dir: Directory containing extracted files
         files: List of file paths (relative to extract_dir)
 
     Returns:
-        ContentDetectionResult with detected types
+        ContentDetectionResult with detected types and any errors
     """
     activity.logger.info(f"Detecting content types for {len(files)} files")
 
     detected_files = []
+    failed_files = []
+    files_processed = 0
 
-    for file_path in files:
-        # Detect by extension
-        content_type, confidence = detect_content_type_by_extension(file_path)
+    for idx, file_path in enumerate(files, 1):
+        try:
+            # Report progress via heartbeat
+            activity.heartbeat({"files_processed": idx, "total_files": len(files)})
 
-        detected_files.append(
-            DetectedFile(
-                file_path=file_path,
-                content_type=content_type,
-                confidence=confidence,
+            # Detect by extension
+            content_type, confidence = detect_content_type_by_extension(file_path)
+
+            detected_files.append(
+                DetectedFile(
+                    file_path=file_path,
+                    content_type=content_type,
+                    confidence=confidence,
+                )
             )
-        )
 
-        activity.logger.info(f"{file_path}: {content_type} (confidence: {confidence:.2f})")
+            files_processed += 1
+            activity.logger.info(f"{file_path}: {content_type} (confidence: {confidence:.2f})")
+
+        except Exception as e:
+            error_msg = str(e)
+            error_type = type(e).__name__
+            activity.logger.error(f"Failed to detect type for {file_path}: {error_msg}")
+
+            failed_files.append(
+                FileError(
+                    file_path=file_path,
+                    error_message=error_msg,
+                    error_type=error_type,
+                )
+            )
+
+    activity.logger.info(
+        f"Detection complete: {files_processed} succeeded, {len(failed_files)} failed"
+    )
 
     return ContentDetectionResult(
         detected_files=detected_files,
         total_files=len(files),
+        failed_files=failed_files,
+        files_processed=files_processed,
     )
 
 
@@ -283,6 +322,8 @@ class ChunkingResult:
 
     chunked_files: List[ChunkedFile]
     total_chunks: int
+    failed_files: List[FileError]
+    files_processed: int
 
 
 @activity.defn(name="chunk_files")
@@ -294,12 +335,15 @@ async def chunk_files(extract_dir: str, detected_files: List[DetectedFile]) -> C
     - Code files: Semantic chunking by function/class
     - Text files: Sliding window with overlap
 
+    Reports progress via heartbeats and tracks errors for observability.
+    Individual file failures don't stop processing.
+
     Args:
         extract_dir: Directory containing files
         detected_files: Files with detected content types
 
     Returns:
-        ChunkingResult with chunked content
+        ChunkingResult with chunked content and any errors
     """
     from ..services.code_chunker import CodeChunker
     from ..services.text_chunker import TextChunker
@@ -310,12 +354,23 @@ async def chunk_files(extract_dir: str, detected_files: List[DetectedFile]) -> C
     text_chunker = TextChunker()
 
     chunked_files = []
+    failed_files = []
     total_chunks = 0
+    files_processed = 0
 
-    for detected_file in detected_files:
+    for idx, detected_file in enumerate(detected_files, 1):
         full_path = os.path.join(extract_dir, detected_file.file_path)
 
         try:
+            # Report progress via heartbeat
+            activity.heartbeat(
+                {
+                    "files_processed": idx,
+                    "total_files": len(detected_files),
+                    "chunks_created": total_chunks,
+                }
+            )
+
             # Read file content
             with open(full_path, "r", encoding="utf-8", errors="ignore") as f:
                 content = f.read()
@@ -358,6 +413,7 @@ async def chunk_files(extract_dir: str, detected_files: List[DetectedFile]) -> C
             )
 
             total_chunks += len(chunks)
+            files_processed += 1
 
             activity.logger.info(
                 f"{detected_file.file_path}: {len(chunks)} chunks "
@@ -365,15 +421,26 @@ async def chunk_files(extract_dir: str, detected_files: List[DetectedFile]) -> C
             )
 
         except Exception as e:
-            activity.logger.error(f"Failed to chunk {detected_file.file_path}: {e}")
-            # Skip this file
-            continue
+            error_msg = str(e)
+            error_type = type(e).__name__
+            activity.logger.error(f"Failed to chunk {detected_file.file_path}: {error_msg}")
+
+            failed_files.append(
+                FileError(
+                    file_path=detected_file.file_path,
+                    error_message=error_msg,
+                    error_type=error_type,
+                )
+            )
 
     activity.logger.info(
-        f"Chunking complete: {total_chunks} total chunks from {len(chunked_files)} files"
+        f"Chunking complete: {files_processed} succeeded, {len(failed_files)} failed, "
+        f"{total_chunks} total chunks"
     )
 
     return ChunkingResult(
         chunked_files=chunked_files,
         total_chunks=total_chunks,
+        failed_files=failed_files,
+        files_processed=files_processed,
     )
