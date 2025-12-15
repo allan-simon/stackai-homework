@@ -193,142 +193,134 @@ def create_vectordb_app() -> FastAPI:
     _app.include_router(rag.router, prefix="/api/v1")
     _app.include_router(raft_router)  # Raft RPC endpoints
 
-    return _app
+    # Define health/monitoring endpoints on _app (INSIDE factory function)
+    @_app.get("/health")
+    async def health_check():
+        """Health check endpoint (liveness probe).
 
-
-# Create the app instance (for backwards compatibility and direct execution)
-app = create_vectordb_app()
-
-
-@app.get("/health")
-async def health_check():
-    """Health check endpoint (liveness probe).
-
-    Returns 200 as long as the process is running.
-    """
-    return {
-        "status": "healthy",
-        "service": "vectordb",
-        "version": "0.1.0",
-    }
-
-
-@app.get("/ready")
-async def readiness_check(request: fastapi.Request):
-    """Readiness check endpoint (readiness probe).
-
-    Returns 200 when the system is ready to serve traffic (indexes loaded).
-    Returns 503 during warm-up period (index recovery in progress).
-
-    Kubernetes should use this endpoint for readiness probes.
-    """
-    from fastapi import status as http_status
-    from fastapi.responses import JSONResponse
-
-    # Get index manager from app state
-    index_manager = request.app.state.index_manager
-
-    if index_manager.is_warming_up():
-        return JSONResponse(
-            status_code=http_status.HTTP_503_SERVICE_UNAVAILABLE,
-            content={
-                "status": "warming_up",
-                "message": "System is recovering indexes from disk, please wait...",
-            },
-        )
-
-    return {
-        "status": "ready",
-        "service": "vectordb",
-        "version": "0.1.0",
-    }
-
-
-@app.get("/")
-async def root():
-    """Root endpoint"""
-    return {
-        "message": "Vector Database API",
-        "docs": "/docs",
-        "health": "/health",
-        "ready": "/ready",
-        "metrics": "/metrics",
-    }
-
-
-@app.get("/metrics")
-async def metrics():
-    """
-    Prometheus metrics endpoint for K8s monitoring.
-
-    Exposes Prometheus metrics in text format for scraping by Prometheus server.
-    Configure Prometheus to scrape this endpoint to collect lock statistics,
-    wait times, timeout counts, and current lock holders.
-
-    Example Prometheus config:
-        - job_name: 'vectordb'
-          kubernetes_sd_configs:
-            - role: pod
-          metrics_path: /metrics
-          relabel_configs:
-            - source_labels: [__meta_kubernetes_pod_label_app]
-              action: keep
-              regex: vectordb
-
-    Returns:
-        Prometheus metrics in text exposition format
-    """
-    return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
-
-
-@app.get("/api/v1/stats/locks")
-async def get_lock_stats():
-    """
-    Get in-memory lock statistics for debugging.
-
-    Returns per-lock statistics from IndexManager's lock instances.
-    Useful for debugging specific pod behavior, while Prometheus metrics
-    provide aggregated monitoring across all pods.
-
-    Returns:
-        JSON dictionary with lock statistics per library:
-        - read_acquisitions: Total successful read acquisitions
-        - write_acquisitions: Total successful write acquisitions
-        - read_timeouts: Total read acquisition timeouts
-        - write_timeouts: Total write acquisition timeouts
-        - avg_read_wait_time_seconds: Average read wait time
-        - avg_write_wait_time_seconds: Average write wait time
-        - lock_status: Current lock state (readers, writers, waiting_writers)
-
-    Example:
-        {
-            "library_123": {
-                "read_acquisitions": 1523,
-                "write_acquisitions": 42,
-                "avg_read_wait_time_seconds": 0.003,
-                "lock_status": {"readers": 2, "writers": 0, "waiting_writers": 0}
-            }
+        Returns 200 as long as the process is running.
+        """
+        return {
+            "status": "healthy",
+            "service": "vectordb",
+            "version": "0.1.0",
         }
-    """
-    # Get IndexManager from app state (may not be available in test scenarios)
-    index_manager = getattr(app.state, "index_manager", None)
 
-    # Collect stats from all locks in IndexManager
-    # Note: IndexManager will need to expose lock statistics
-    # For now, return basic structure showing the pattern
-    lock_stats = {}
+    @_app.get("/ready")
+    async def readiness_check(request: fastapi.Request):
+        """Readiness check endpoint (readiness probe).
 
-    if index_manager is None:
+        Returns 200 when the system is ready to serve traffic (indexes loaded).
+        Returns 503 during warm-up period (index recovery in progress).
+
+        Kubernetes should use this endpoint for readiness probes.
+        """
+        from fastapi import status as http_status
+        from fastapi.responses import JSONResponse
+
+        # Get index manager from app state
+        index_manager = request.app.state.index_manager
+
+        if index_manager.is_warming_up():
+            return JSONResponse(
+                status_code=http_status.HTTP_503_SERVICE_UNAVAILABLE,
+                content={
+                    "status": "warming_up",
+                    "message": "System is recovering indexes from disk, please wait...",
+                },
+            )
+
+        return {
+            "status": "ready",
+            "service": "vectordb",
+            "version": "0.1.0",
+        }
+
+    @_app.get("/")
+    async def root():
+        """Root endpoint"""
+        return {
+            "message": "Vector Database API",
+            "docs": "/docs",
+            "health": "/health",
+            "ready": "/ready",
+            "metrics": "/metrics",
+        }
+
+    @_app.get("/metrics")
+    async def metrics():
+        """
+        Prometheus metrics endpoint for K8s monitoring.
+
+        Exposes Prometheus metrics in text format for scraping by Prometheus server.
+        Configure Prometheus to scrape this endpoint to collect lock statistics,
+        wait times, timeout counts, and current lock holders.
+
+        Example Prometheus config:
+            - job_name: 'vectordb'
+              kubernetes_sd_configs:
+                - role: pod
+              metrics_path: /metrics
+              relabel_configs:
+                - source_labels: [__meta_kubernetes_pod_label_app]
+                  action: keep
+                  regex: vectordb
+
+        Returns:
+            Prometheus metrics in text exposition format
+        """
+        return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+    @_app.get("/api/v1/stats/locks")
+    async def get_lock_stats(request: fastapi.Request):
+        """
+        Get in-memory lock statistics for debugging.
+
+        Returns per-lock statistics from IndexManager's lock instances.
+        Useful for debugging specific pod behavior, while Prometheus metrics
+        provide aggregated monitoring across all pods.
+
+        Returns:
+            JSON dictionary with lock statistics per library:
+            - read_acquisitions: Total successful read acquisitions
+            - write_acquisitions: Total successful write acquisitions
+            - read_timeouts: Total read acquisition timeouts
+            - write_timeouts: Total write acquisition timeouts
+            - avg_read_wait_time_seconds: Average read wait time
+            - avg_write_wait_time_seconds: Average write wait time
+            - lock_status: Current lock state (readers, writers, waiting_writers)
+
+        Example:
+            {
+                "library_123": {
+                    "read_acquisitions": 1523,
+                    "write_acquisitions": 42,
+                    "avg_read_wait_time_seconds": 0.003,
+                    "lock_status": {"readers": 2, "writers": 0, "waiting_writers": 0}
+                }
+            }
+        """
+        # Get IndexManager from app state (may not be available in test scenarios)
+        index_manager = getattr(request.app.state, "index_manager", None)
+
+        # Collect stats from all locks in IndexManager
+        # Note: IndexManager will need to expose lock statistics
+        # For now, return basic structure showing the pattern
+        lock_stats: dict[str, dict] = {}
+
+        if index_manager is None:
+            return {
+                "locks": lock_stats,
+                "note": "IndexManager not initialized (app not fully started)",
+            }
+
+        # TODO: Once IndexManager uses RWLockWithStats, collect stats like:
+        # for library_id, lock in index_manager.get_locks():
+        #     lock_stats[library_id] = lock.get_stats()
+
         return {
             "locks": lock_stats,
-            "note": "IndexManager not initialized (app not fully started)",
+            "note": "Lock statistics will be populated when IndexManager integrates RWLockWithStats",
         }
 
-    # TODO: Once IndexManager uses RWLockWithStats, collect stats like:
-    # for library_id, lock in index_manager.get_locks():
-    #     lock_stats[library_id] = lock.get_stats()
-
-    return {
-        "locks": lock_stats,
-        "note": "Lock statistics will be populated when IndexManager integrates RWLockWithStats",
-    }
+    return _app

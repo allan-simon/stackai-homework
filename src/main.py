@@ -29,9 +29,15 @@ from ingestion.main import create_ingestion_app
 from vectordb.main import create_vectordb_app
 from web.main import create_web_app
 
-# Create the combined application using FastAPI sub-application mounting
-# VectorDB is at the root, Web is mounted at /web
+# Create monolith using VectorDB as base (it has lifespan, middleware, etc)
+# Then mount web and ingestion services as sub-apps
+# Note: We use vectordb as the base because it has the lifespan context manager
+# for database initialization, index recovery, and Temporal connection
 app = create_vectordb_app()
+
+# Update app metadata for monolith
+app.title = "Homework Stack-AI Vector Database - Monolith"
+app.description = "Combined VectorDB + Web + Ingestion services"
 
 # Mount Web frontend at /web
 web_app = create_web_app()
