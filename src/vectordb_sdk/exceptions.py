@@ -43,3 +43,14 @@ class VectorDBServerError(VectorDBError):
 
     def __init__(self, message: str = "Internal server error", status_code: int = 500):
         super().__init__(message, status_code=status_code)
+
+
+class VectorDBNotLeaderError(VectorDBError):
+    """Raised when a write operation is attempted on a non-leader node in a Raft cluster.
+
+    This exception signals that the SDK should rediscover the leader and retry.
+    """
+
+    def __init__(self, message: str = "Not the leader", leader_id: str | None = None):
+        super().__init__(message, status_code=500)
+        self.leader_id = leader_id
