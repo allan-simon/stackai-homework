@@ -33,21 +33,21 @@ class RaftRPCClient:
             timeout_seconds: Timeout for RPC calls (default 1 second)
         """
         self.timeout = timeout_seconds
-        self._client: Optional[httpx.Client] = None
+        self._client: Optional[httpx.AsyncClient] = None
 
-    def _get_client(self) -> httpx.Client:
-        """Get or create HTTP client."""
+    async def _get_client(self) -> httpx.AsyncClient:
+        """Get or create async HTTP client."""
         if self._client is None:
-            self._client = httpx.Client(timeout=self.timeout)
+            self._client = httpx.AsyncClient(timeout=self.timeout)
         return self._client
 
-    def close(self) -> None:
+    async def close(self) -> None:
         """Close the HTTP client and release resources."""
         if self._client is not None:
-            self._client.close()
+            await self._client.aclose()
             self._client = None
 
-    def send_request_vote(
+    async def send_request_vote(
         self, node_url: str, request: RequestVoteRequest
     ) -> Optional[RequestVoteResponse]:
         """Send RequestVote RPC to a peer node.
@@ -60,8 +60,8 @@ class RaftRPCClient:
             RequestVoteResponse if successful, None if RPC failed
         """
         try:
-            client = self._get_client()
-            response = client.post(
+            client = await self._get_client()
+            response = await client.post(
                 f"{node_url}/raft/request_vote",
                 json={
                     "term": request.term,
@@ -91,7 +91,7 @@ class RaftRPCClient:
             logger.error(f"Unexpected error in RequestVote RPC to {node_url}: {e}")
             return None
 
-    def send_append_entries(
+    async def send_append_entries(
         self, node_url: str, request: AppendEntriesRequest
     ) -> Optional[AppendEntriesResponse]:
         """Send AppendEntries RPC to a peer node.
@@ -104,8 +104,8 @@ class RaftRPCClient:
             AppendEntriesResponse if successful, None if RPC failed
         """
         try:
-            client = self._get_client()
-            response = client.post(
+            client = await self._get_client()
+            response = await client.post(
                 f"{node_url}/raft/append_entries",
                 json={
                     "term": request.term,
