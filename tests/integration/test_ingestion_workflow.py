@@ -10,10 +10,7 @@ Tests the complete ingestion pipeline including:
 
 import asyncio
 import io
-import os
-import tempfile
 import zipfile
-from pathlib import Path
 
 import pytest
 from temporalio.testing import WorkflowEnvironment
@@ -21,8 +18,9 @@ from temporalio.worker import Worker
 
 from temporalio import activity
 
-from ingestion.workflows.activities import chunk_files, detect_content_types, unzip_file
-from ingestion.workflows.document_ingestion_workflow import (
+from src.ingestion.storage import get_storage
+from src.ingestion.workflows.activities import chunk_files, detect_content_types, unzip_file
+from src.ingestion.workflows.document_ingestion_workflow import (
     DocumentIngestionInput,
     DocumentIngestionWorkflow,
 )
@@ -76,27 +74,29 @@ async def temporal_env():
 def create_test_zip():
     """Factory fixture to create test ZIP files with various content."""
 
-    def _create_zip(files: dict[str, str]) -> Path:
+    def _create_zip(files: dict[str, str]) -> str:
         """
-        Create a ZIP file with the given files.
+        Create a ZIP file with the given files and save to storage.
 
         Args:
             files: Dict mapping file paths to content
 
         Returns:
-            Path to the created ZIP file
+            File key (storage identifier) for the created ZIP file
         """
         zip_buffer = io.BytesIO()
         with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zip_file:
             for file_path, content in files.items():
                 zip_file.writestr(file_path, content)
 
-        # Write to temporary file
-        temp_file = tempfile.NamedTemporaryFile(mode="wb", suffix=".zip", delete=False)
-        temp_file.write(zip_buffer.getvalue())
-        temp_file.close()
+        # Save to storage using storage abstraction
+        import uuid
 
-        return Path(temp_file.name)
+        file_key = f"test-{uuid.uuid4()}.zip"
+        storage = get_storage()
+        storage.save_file(zip_buffer.getvalue(), file_key)
+
+        return file_key
 
     return _create_zip
 
@@ -220,7 +220,7 @@ async def test_successful_ingestion_all_files(
             result = await temporal_env.client.execute_workflow(
                 DocumentIngestionWorkflow.run,
                 DocumentIngestionInput(
-                    file_path=str(zip_path),
+                    file_key=zip_path,
                     library_id="test-library",
                     user_id="test-user",
                 ),
@@ -245,8 +245,14 @@ async def test_successful_ingestion_all_files(
             assert len(result.errors) == 0, f"Should have no errors, but got: {result.errors}"
 
     finally:
-        # Cleanup
-        os.unlink(zip_path)
+        # Cleanup: try to delete from storage (best effort)
+        # Note: successful workflows already delete the file, so this handles failures
+        try:
+            storage = get_storage()
+            if storage.exists(zip_path):
+                storage.delete_file(zip_path)
+        except Exception:
+            pass  # Best effort cleanup
 
 
 @pytest.mark.asyncio
@@ -284,7 +290,7 @@ async def test_partial_failure_continues_processing(
             result = await temporal_env.client.execute_workflow(
                 DocumentIngestionWorkflow.run,
                 DocumentIngestionInput(
-                    file_path=str(zip_path),
+                    file_key=zip_path,
                     library_id="test-library",
                     user_id="test-user",
                 ),
@@ -313,7 +319,7 @@ async def test_partial_failure_continues_processing(
                 ), "Errors should reference the problematic file"
 
     finally:
-        os.unlink(zip_path)
+        pass  # Cleanup handled by storage abstraction
 
 
 @pytest.mark.asyncio
@@ -347,7 +353,7 @@ async def test_progress_tracking_via_queries(
             handle = await temporal_env.client.start_workflow(
                 DocumentIngestionWorkflow.run,
                 DocumentIngestionInput(
-                    file_path=str(zip_path),
+                    file_key=zip_path,
                     library_id="test-library",
                     user_id="test-user",
                 ),
@@ -381,7 +387,7 @@ async def test_progress_tracking_via_queries(
             assert result.status == "success"
 
     finally:
-        os.unlink(zip_path)
+        pass  # Cleanup handled by storage abstraction
 
 
 @pytest.mark.asyncio
@@ -417,7 +423,7 @@ async def test_error_tracking_details(
             handle = await temporal_env.client.start_workflow(
                 DocumentIngestionWorkflow.run,
                 DocumentIngestionInput(
-                    file_path=str(zip_path),
+                    file_key=zip_path,
                     library_id="test-library",
                     user_id="test-user",
                 ),
@@ -439,7 +445,7 @@ async def test_error_tracking_details(
             assert "chunking_errors" in status
 
     finally:
-        os.unlink(zip_path)
+        pass  # Cleanup handled by storage abstraction
 
 
 @pytest.mark.asyncio
@@ -474,7 +480,7 @@ async def test_different_file_types_chunking(
             result = await temporal_env.client.execute_workflow(
                 DocumentIngestionWorkflow.run,
                 DocumentIngestionInput(
-                    file_path=str(zip_path),
+                    file_key=zip_path,
                     library_id="test-library",
                     user_id="test-user",
                 ),
@@ -499,7 +505,7 @@ async def test_different_file_types_chunking(
             assert len(result.errors) == 0, "Valid files of different types should not error"
 
     finally:
-        os.unlink(zip_path)
+        pass  # Cleanup handled by storage abstraction
 
 
 @pytest.mark.asyncio
@@ -526,7 +532,7 @@ async def test_empty_zip_handling(
             result = await temporal_env.client.execute_workflow(
                 DocumentIngestionWorkflow.run,
                 DocumentIngestionInput(
-                    file_path=str(zip_path),
+                    file_key=zip_path,
                     library_id="test-library",
                     user_id="test-user",
                 ),
@@ -539,4 +545,4 @@ async def test_empty_zip_handling(
             assert result.chunks_created == 0
 
     finally:
-        os.unlink(zip_path)
+        pass  # Cleanup handled by storage abstraction
