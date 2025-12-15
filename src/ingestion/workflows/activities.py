@@ -801,7 +801,7 @@ async def generate_embeddings(chunked_files: List[dict]) -> EmbeddingResult:
 
     log_memory_usage("generate_embeddings", "end")
     activity.logger.info(
-        f"Embedding complete: {chunks_processed} succeeded, {len(failed_chunks)} failed"
+        f"✅ Embedding complete [NEW CODE DEPLOYED]: {chunks_processed} succeeded, {len(failed_chunks)} failed"
     )
 
     return EmbeddingResult(
