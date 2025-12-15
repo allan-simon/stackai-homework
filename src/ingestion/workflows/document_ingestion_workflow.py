@@ -225,17 +225,27 @@ class DocumentIngestionWorkflow:
 
                 # Step 5: Index this batch
                 self._current_step = f"indexing_batch_{batch_num}"
-                indexing_result_data = await workflow.execute_activity(
-                    "index_chunks",
-                    args=[embedding_result_data["embedded_chunks"], input.library_id],
-                    start_to_close_timeout=timedelta(minutes=5),
-                    heartbeat_timeout=timedelta(seconds=30),
-                    retry_policy=RetryPolicy(
-                        maximum_attempts=3,
-                        initial_interval=timedelta(seconds=2),
-                        maximum_interval=timedelta(seconds=30),
-                    ),
+                workflow.logger.info(
+                    f"Starting indexing for batch {batch_num}: "
+                    f"{len(embedding_result_data['embedded_chunks'])} chunks"
                 )
+                try:
+                    indexing_result_data = await workflow.execute_activity(
+                        "index_chunks",
+                        args=[embedding_result_data["embedded_chunks"], input.library_id],
+                        start_to_close_timeout=timedelta(minutes=5),
+                        heartbeat_timeout=timedelta(seconds=30),
+                        retry_policy=RetryPolicy(
+                            maximum_attempts=3,
+                            initial_interval=timedelta(seconds=2),
+                            maximum_interval=timedelta(seconds=30),
+                        ),
+                    )
+                except Exception as e:
+                    workflow.logger.error(
+                        f"Failed to call index_chunks activity: {type(e).__name__}: {str(e)}"
+                    )
+                    raise
 
                 # Track indexing results
                 batch_indexed = indexing_result_data["indexed_count"]
