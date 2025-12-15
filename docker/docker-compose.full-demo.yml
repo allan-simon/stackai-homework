@@ -54,8 +54,10 @@ services:
     networks:
       - demo-network
     depends_on:
-      - temporal
-      - postgresql
+      temporal:
+        condition: service_started
+      postgresql:
+        condition: service_started
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
@@ -96,8 +98,10 @@ services:
     networks:
       - demo-network
     depends_on:
-      - temporal
-      - postgresql
+      temporal:
+        condition: service_started
+      postgresql:
+        condition: service_started
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
@@ -138,8 +142,10 @@ services:
     networks:
       - demo-network
     depends_on:
-      - temporal
-      - postgresql
+      temporal:
+        condition: service_started
+      postgresql:
+        condition: service_started
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
@@ -249,9 +255,9 @@ services:
       - demo-network
     depends_on:
       temporal:
-        condition: service_healthy
+        condition: service_started
       node-1:
-        condition: service_healthy
+        condition: service_started
     restart: unless-stopped
 
 networks:
