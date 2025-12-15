@@ -34,10 +34,17 @@ async def main():
     temporal_host = os.getenv("TEMPORAL_HOST", "localhost:7233")
     logger.info(f"Connecting to Temporal server at {temporal_host}")
 
+    # Log memory configuration
+    logger.info("Worker memory configuration:")
+    logger.info("  - max_concurrent_workflow_tasks: 2")
+    logger.info("  - max_cached_workflows: 3")
+    logger.info("  - max_concurrent_activities: 10")
+    logger.info("  Expected peak memory: ~600 MB (3 workflows × 200 MB)")
+
     client = await Client.connect(temporal_host)
     logger.info("Connected to Temporal server")
 
-    # Create worker
+    # Create worker with memory-safe concurrency limits
     worker = Worker(
         client,
         task_queue="ingestion-queue",
@@ -49,6 +56,12 @@ async def main():
             generate_embeddings,
             index_chunks,
         ],
+        # Memory optimization: Limit concurrent workflows to prevent OOM
+        # Each workflow holds ~100-200 MB in memory (batches, embeddings, history)
+        # With unlimited concurrency, 100+ workflows = 10-20 GB memory usage
+        max_concurrent_workflow_tasks=2,  # Max 2 workflows executing simultaneously
+        max_cached_workflows=3,  # Keep max 3 workflows in cache
+        max_concurrent_activities=10,  # Limit concurrent activities
     )
 
     logger.info("Starting Temporal worker for ingestion-queue")

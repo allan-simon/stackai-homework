@@ -16,6 +16,23 @@ from temporalio import activity
 
 logger = logging.getLogger(__name__)
 
+
+def log_memory_usage(activity_name: str, step: str):
+    """Log current memory usage for debugging OOM issues"""
+    try:
+        import psutil
+
+        process = psutil.Process(os.getpid())
+        mem_mb = process.memory_info().rss / 1024 / 1024
+        activity.logger.info(f"[MEMORY] {activity_name} - {step}: {mem_mb:.1f} MB")
+        return mem_mb
+    except ImportError:
+        # psutil not available, skip logging
+        pass
+    except Exception as e:
+        activity.logger.warning(f"Failed to log memory: {e}")
+
+
 # Zip bomb protection limits
 MAX_UNCOMPRESSED_SIZE = 1024 * 1024 * 1024  # 1 GB max uncompressed
 MAX_COMPRESSION_RATIO = 100  # Max 100:1 compression ratio
@@ -402,6 +419,7 @@ async def chunk_files(
     from ..services.code_chunker import CodeChunker
     from ..services.text_chunker import TextChunker
 
+    log_memory_usage("chunk_files", "start")
     activity.logger.info(f"Chunking {len(detected_files)} files (batch_size={batch_size})")
 
     code_chunker = CodeChunker()
@@ -519,6 +537,7 @@ async def chunk_files(
     gc.collect()
     gc.collect()  # Double collect to ensure cycles are cleaned
 
+    log_memory_usage("chunk_files", "end")
     activity.logger.info(
         f"Chunking complete: {files_processed} succeeded, {len(failed_files)} failed, "
         f"{total_chunks} total chunks"
@@ -574,6 +593,7 @@ async def generate_embeddings(chunked_files: List[dict]) -> EmbeddingResult:
     import cohere
     import os
 
+    log_memory_usage("generate_embeddings", "start")
     activity.logger.info(f"Generating embeddings for chunks from {len(chunked_files)} files")
 
     # Initialize Cohere client
@@ -600,6 +620,7 @@ async def generate_embeddings(chunked_files: List[dict]) -> EmbeddingResult:
         total_chunks += len(file_dict["chunks"])
 
     activity.logger.info(f"Total chunks to embed: {total_chunks}")
+    log_memory_usage("generate_embeddings", "after_counting")
 
     # Second pass: process in batches, building the list incrementally
     for file_dict in chunked_files:
@@ -723,6 +744,7 @@ async def generate_embeddings(chunked_files: List[dict]) -> EmbeddingResult:
     # Final cleanup
     gc.collect()
 
+    log_memory_usage("generate_embeddings", "end")
     activity.logger.info(
         f"Embedding complete: {chunks_processed} succeeded, {len(failed_chunks)} failed"
     )
@@ -733,6 +755,18 @@ async def generate_embeddings(chunked_files: List[dict]) -> EmbeddingResult:
         failed_chunks=failed_chunks,
         chunks_processed=chunks_processed,
     )
+
+
+@dataclass
+class EmbedAndIndexResult:
+    """Result from embedding and indexing chunks (combined operation)"""
+
+    embedded_count: int
+    indexed_count: int
+    failed_embedding: int
+    failed_indexing: int
+    library_id: str
+    document_ids: List[str]
 
 
 @dataclass
@@ -764,6 +798,7 @@ async def index_chunks(embedded_chunks: List[dict], library_id: str) -> Indexing
     """
     from vectordb_sdk import VectorDBClient
 
+    log_memory_usage("index_chunks", "start")
     activity.logger.info(f"Indexing {len(embedded_chunks)} chunks into library {library_id}")
 
     # Group chunks by file
@@ -823,6 +858,7 @@ async def index_chunks(embedded_chunks: List[dict], library_id: str) -> Indexing
                 activity.logger.error(f"Failed to index {file_path}: {e}")
                 failed_count += len(file_chunks)
 
+    log_memory_usage("index_chunks", "end")
     activity.logger.info(
         f"Indexing complete: {indexed_count} chunks indexed, {failed_count} failed"
     )
