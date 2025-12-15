@@ -20,7 +20,7 @@ from temporalio.common import RetryPolicy
 
 # Import activity types (not the actual functions, just for type hints)
 with workflow.unsafe.imports_passed_through():
-    from .activities import ChunkingResult, ContentDetectionResult, UnzipResult
+    pass
 
 logger = logging.getLogger(__name__)
 
@@ -85,7 +85,7 @@ class DocumentIngestionWorkflow:
             self._current_step = "unzipping"
             workflow.logger.info("Step 1: Unzipping file...")
 
-            unzip_result: UnzipResult = await workflow.execute_activity(
+            unzip_result_data = await workflow.execute_activity(
                 "unzip_file",
                 input.file_path,
                 start_to_close_timeout=timedelta(minutes=5),
@@ -97,20 +97,20 @@ class DocumentIngestionWorkflow:
             )
 
             workflow.logger.info(
-                f"Unzip complete: {unzip_result.file_count} files, "
-                f"{unzip_result.total_size / 1024 / 1024:.1f} MB"
+                f"Unzip complete: {unzip_result_data['file_count']} files, "
+                f"{unzip_result_data['total_size'] / 1024 / 1024:.1f} MB"
             )
 
-            self._files_processed = unzip_result.file_count
+            self._files_processed = unzip_result_data["file_count"]
             self._current_progress = 25  # Unzip complete
 
             # Step 2: Detect content types (extension-based)
             self._current_step = "detecting_content"
             workflow.logger.info("Step 2: Detecting content types...")
 
-            detection_result: ContentDetectionResult = await workflow.execute_activity(
+            detection_result_data = await workflow.execute_activity(
                 "detect_content_types",
-                args=[unzip_result.extract_dir, unzip_result.files],
+                args=[unzip_result_data["extract_dir"], unzip_result_data["files"]],
                 start_to_close_timeout=timedelta(minutes=10),
                 heartbeat_timeout=timedelta(seconds=30),
                 retry_policy=RetryPolicy(
@@ -121,16 +121,16 @@ class DocumentIngestionWorkflow:
             )
 
             # Track detection errors
-            self._detection_errors = len(detection_result.failed_files)
-            if detection_result.failed_files:
-                for error in detection_result.failed_files:
+            self._detection_errors = len(detection_result_data["failed_files"])
+            if detection_result_data["failed_files"]:
+                for error in detection_result_data["failed_files"]:
                     self._errors.append(
-                        f"Detection failed for {error.file_path}: {error.error_message}"
+                        f"Detection failed for {error['file_path']}: {error['error_message']}"
                     )
                 workflow.logger.warning(f"Content detection: {self._detection_errors} files failed")
 
             workflow.logger.info(
-                f"Content detection complete: {detection_result.files_processed} succeeded, "
+                f"Content detection complete: {detection_result_data['files_processed']} succeeded, "
                 f"{self._detection_errors} failed"
             )
 
@@ -140,9 +140,9 @@ class DocumentIngestionWorkflow:
             self._current_step = "chunking"
             workflow.logger.info("Step 3: Chunking files...")
 
-            chunking_result: ChunkingResult = await workflow.execute_activity(
+            chunking_result_data = await workflow.execute_activity(
                 "chunk_files",
-                args=[unzip_result.extract_dir, detection_result.detected_files],
+                args=[unzip_result_data["extract_dir"], detection_result_data["detected_files"]],
                 start_to_close_timeout=timedelta(minutes=10),
                 heartbeat_timeout=timedelta(seconds=30),
                 retry_policy=RetryPolicy(
@@ -153,20 +153,20 @@ class DocumentIngestionWorkflow:
             )
 
             # Track chunking errors
-            self._chunking_errors = len(chunking_result.failed_files)
-            if chunking_result.failed_files:
-                for error in chunking_result.failed_files:
+            self._chunking_errors = len(chunking_result_data["failed_files"])
+            if chunking_result_data["failed_files"]:
+                for error in chunking_result_data["failed_files"]:
                     self._errors.append(
-                        f"Chunking failed for {error.file_path}: {error.error_message}"
+                        f"Chunking failed for {error['file_path']}: {error['error_message']}"
                     )
                 workflow.logger.warning(f"Chunking: {self._chunking_errors} files failed")
 
             workflow.logger.info(
-                f"Chunking complete: {chunking_result.files_processed} succeeded, "
-                f"{self._chunking_errors} failed, {chunking_result.total_chunks} chunks created"
+                f"Chunking complete: {chunking_result_data['files_processed']} succeeded, "
+                f"{self._chunking_errors} failed, {chunking_result_data['total_chunks']} chunks created"
             )
 
-            self._chunks_created = chunking_result.total_chunks
+            self._chunks_created = chunking_result_data["total_chunks"]
             self._current_progress = 75  # Chunking complete
 
             # TODO PR 5: Step 4 - Generate embeddings
