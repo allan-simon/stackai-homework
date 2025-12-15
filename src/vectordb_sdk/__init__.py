@@ -25,7 +25,7 @@ Example:
     )
 """
 
-from ..version import __version__
+from .version import __version__
 from .client import VectorDBClient
 from .exceptions import (
     VectorDBError,

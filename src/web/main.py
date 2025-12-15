@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from ..version import __version__
+from .version import __version__
 from .html.health import router as health_router
 from .html.libraries import router as libraries_router
 

@@ -6,7 +6,7 @@ Returns formatted HTML for HTMX consumption
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
 
-from ...version import __version__
+from ..version import __version__
 
 router = APIRouter()
 

@@ -21,7 +21,7 @@ import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from ..version import __version__
+from .version import __version__
 from .api.v1 import upload
 
 # Setup logging
