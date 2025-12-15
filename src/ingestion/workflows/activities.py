@@ -369,7 +369,19 @@ async def chunk_files(
     files_processed = 0
 
     for idx, detected_file in enumerate(detected_files, 1):
-        full_path = os.path.join(extract_dir, detected_file.file_path)
+        # Handle both dict (from Temporal serialization) and DetectedFile objects
+        file_path = (
+            detected_file["file_path"]
+            if isinstance(detected_file, dict)
+            else detected_file.file_path
+        )
+        content_type = (
+            detected_file["content_type"]
+            if isinstance(detected_file, dict)
+            else detected_file.content_type
+        )
+
+        full_path = os.path.join(extract_dir, file_path)
 
         try:
             # Report progress via heartbeat
@@ -386,9 +398,9 @@ async def chunk_files(
                 content = f.read()
 
             # Choose chunking strategy based on content type
-            if detected_file.content_type == "code-python":
+            if content_type == "code-python":
                 # Semantic chunking for Python
-                code_chunks = code_chunker.chunk_python(content, detected_file.file_path)
+                code_chunks = code_chunker.chunk_python(content, file_path)
                 chunks = [chunk.content for chunk in code_chunks]
                 metadata = [
                     {
@@ -405,7 +417,7 @@ async def chunk_files(
 
             else:
                 # Text chunking for everything else (including other code types for now)
-                text_chunks = text_chunker.chunk_text(content, detected_file.file_path)
+                text_chunks = text_chunker.chunk_text(content, file_path)
                 chunks = [chunk.content for chunk in text_chunks]
                 metadata = [
                     {
@@ -425,7 +437,7 @@ async def chunk_files(
 
             chunked_files.append(
                 ChunkedFile(
-                    file_path=detected_file.file_path,
+                    file_path=file_path,
                     chunks=chunks,
                     chunk_metadata=metadata,
                 )
@@ -438,7 +450,7 @@ async def chunk_files(
             if idx % 10 == 0 or idx == len(detected_files):
                 activity.logger.info(
                     f"Progress: {idx}/{len(detected_files)} files, {total_chunks} chunks "
-                    f"(latest: {detected_file.file_path})"
+                    f"(latest: {file_path})"
                 )
 
             # Aggressive garbage collection every batch_size files
@@ -449,11 +461,11 @@ async def chunk_files(
         except Exception as e:
             error_msg = str(e)
             error_type = type(e).__name__
-            activity.logger.error(f"Failed to chunk {detected_file.file_path}: {error_msg}")
+            activity.logger.error(f"Failed to chunk {file_path}: {error_msg}")
 
             failed_files.append(
                 FileError(
-                    file_path=detected_file.file_path,
+                    file_path=file_path,
                     error_message=error_msg,
                     error_type=error_type,
                 )
