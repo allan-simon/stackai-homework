@@ -200,10 +200,41 @@ class ContentDetectionResult:
     total_files: int
 
 
+def detect_content_type_by_extension(filename: str) -> tuple[str, float]:
+    """
+    Detect content type by file extension.
+
+    Simple, fast, and free. Good enough for most use cases.
+
+    Args:
+        filename: Filename with extension
+
+    Returns:
+        Tuple of (content_type, confidence)
+    """
+    ext = filename.lower().split(".")[-1] if "." in filename else ""
+
+    if ext in ["py", "pyw"]:
+        return "code-python", 0.95
+    elif ext in ["js", "ts", "jsx", "tsx", "mjs"]:
+        return "code-javascript", 0.95
+    elif ext in ["java", "c", "cpp", "h", "hpp", "go", "rs", "rb", "php", "cs", "swift"]:
+        return "code-other", 0.90
+    elif ext in ["md", "markdown"]:
+        return "markdown", 0.95
+    elif ext in ["txt", "rst", "adoc"]:
+        return "text", 0.90
+    else:
+        # Unknown extension, default to text
+        return "text", 0.50
+
+
 @activity.defn(name="detect_content_types")
 async def detect_content_types(extract_dir: str, files: List[str]) -> ContentDetectionResult:
     """
-    Detect content types for extracted files using LLM.
+    Detect content types for extracted files using file extensions.
+
+    Simple, fast, and practical approach. No LLM calls needed.
 
     Args:
         extract_dir: Directory containing extracted files
@@ -212,44 +243,23 @@ async def detect_content_types(extract_dir: str, files: List[str]) -> ContentDet
     Returns:
         ContentDetectionResult with detected types
     """
-    from ..services.llm_service import LLMService
-
     activity.logger.info(f"Detecting content types for {len(files)} files")
 
-    llm_service = LLMService()
     detected_files = []
 
     for file_path in files:
-        full_path = os.path.join(extract_dir, file_path)
+        # Detect by extension
+        content_type, confidence = detect_content_type_by_extension(file_path)
 
-        try:
-            # Read file content
-            with open(full_path, "r", encoding="utf-8", errors="ignore") as f:
-                content = f.read()
-
-            # Detect content type
-            content_type, confidence = await llm_service.detect_content_type(content, file_path)
-
-            detected_files.append(
-                DetectedFile(
-                    file_path=file_path,
-                    content_type=content_type,
-                    confidence=confidence,
-                )
+        detected_files.append(
+            DetectedFile(
+                file_path=file_path,
+                content_type=content_type,
+                confidence=confidence,
             )
+        )
 
-            activity.logger.info(f"{file_path}: {content_type} (confidence: {confidence:.2f})")
-
-        except Exception as e:
-            activity.logger.warning(f"Failed to detect type for {file_path}: {e}")
-            # Default to text
-            detected_files.append(
-                DetectedFile(
-                    file_path=file_path,
-                    content_type="text",
-                    confidence=0.1,
-                )
-            )
+        activity.logger.info(f"{file_path}: {content_type} (confidence: {confidence:.2f})")
 
     return ContentDetectionResult(
         detected_files=detected_files,
