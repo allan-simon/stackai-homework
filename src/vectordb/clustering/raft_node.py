@@ -22,11 +22,14 @@ import time
 from typing import Any, Awaitable, Callable, Optional
 
 from vectordb.clustering.raft_config import RaftClusterConfig
+from vectordb.clustering.raft_rpc import RaftRPCClient
 from vectordb.clustering.raft_state import (
+    AppendEntriesRequest,
     NodeState,
     RaftLeaderState,
     RaftPersistentState,
     RaftVolatileState,
+    RequestVoteRequest,
 )
 
 logger = logging.getLogger(__name__)
@@ -376,9 +379,6 @@ class RaftNode:
             leader_commit = self.volatile.commit_index
 
         # Send AppendEntries to all peers (outside lock)
-        from vectordb.clustering.raft_rpc import RaftRPCClient
-        from vectordb.clustering.raft_state import AppendEntriesRequest
-
         rpc_client = RaftRPCClient(timeout_seconds=0.5)
         try:
             for peer in self.config.get_peer_nodes():
@@ -900,9 +900,6 @@ class RaftNode:
             current_term = self.persistent.current_term
 
         # Send RequestVote RPCs to all peers (outside lock to avoid blocking)
-        from vectordb.clustering.raft_rpc import RaftRPCClient
-        from vectordb.clustering.raft_state import RequestVoteRequest
-
         rpc_client = RaftRPCClient(timeout_seconds=0.5)
         try:
             for peer in self.config.get_peer_nodes():
