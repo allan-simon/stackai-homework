@@ -13,6 +13,9 @@ The infrastructure uses the **AWS VPC Module** (industry best practice) and incl
   - Multi-AZ NAT for production (high availability)
 - **Route Tables**: Separate routing for public and private subnets
 - **VPC Flow Logs**: Network traffic logging to CloudWatch
+- **Kubernetes Resources**:
+  - **AWS Load Balancer Controller**: Deployed via Helm for ALB/NLB management
+  - **Temporal Workflow Engine**: Deployed via kubectl provider for durable workflows (demo config with SQLite)
 
 ## Module Architecture
 
@@ -33,6 +36,36 @@ We use **Terraform Workspaces** with environment-specific variable files:
 | **staging** | 10.1.0.0/16 | Single NAT | 14 days | ~$40 |
 | **production** | 10.2.0.0/16 | Multi-AZ NAT (HA) | 30 days | ~$105 |
 
+## Temporal Workflow Engine
+
+⚠️ **DEMO CONFIGURATION - NOT FOR PRODUCTION USE** ⚠️
+
+Terraform deploys Temporal infrastructure using the kubectl provider to apply our custom K8s manifests:
+
+**What gets deployed:**
+- Temporal Server (StatefulSet with SQLite backend, 1 replica)
+- Temporal Worker (Deployment, 2 replicas)
+- Services (headless + ClusterIP for server)
+
+**Demo setup uses:**
+- SQLite for Temporal's internal state (single node)
+- Persistent volume for data storage
+- Suitable for interview/demo scale only
+
+**For production, you should:**
+1. Use the official Temporal Helm chart
+2. Use PostgreSQL, MySQL, or Cassandra (not SQLite)
+3. Deploy multiple replicas with proper clustering
+4. Use managed database services (e.g., AWS RDS)
+
+**Access Temporal Web UI:**
+```bash
+kubectl port-forward svc/temporal-server 8233:8233 -n default
+open http://localhost:8233
+```
+
+The manifests are sourced from `../k8s/temporal-server.yaml` and `../k8s/temporal-worker.yaml`.
+
 ## Prerequisites
 
 1. **AWS CLI** configured with appropriate credentials:
@@ -50,6 +83,8 @@ We use **Terraform Workspaces** with environment-specific variable files:
    - Route Tables, Elastic IPs
    - CloudWatch Log Groups
    - IAM Roles and Policies
+   - EKS Clusters and Node Groups
+   - Kubernetes resources (via kubectl provider)
 
 ## Quick Start - Development Environment
 
@@ -161,6 +196,8 @@ terraform workspace select production
 ## Outputs
 
 After applying, Terraform will output:
+
+**Network Outputs:**
 - `vpc_id` - VPC ID
 - `vpc_cidr` - VPC CIDR block
 - `public_subnet_ids` - List of public subnet IDs
@@ -170,6 +207,18 @@ After applying, Terraform will output:
 - `availability_zones` - Availability zones used
 - `public_route_table_ids` - Public route table IDs
 - `private_route_table_ids` - Private route table IDs
+
+**EKS Outputs:**
+- `eks_cluster_id` - EKS cluster name
+- `eks_cluster_endpoint` - EKS API endpoint
+- `kubectl_config_command` - Command to configure kubectl
+- `ecr_repository_url` - ECR repository URL
+
+**Temporal Outputs:**
+- `temporal_server_deployed` - Whether Temporal server is deployed
+- `temporal_worker_deployed` - Whether Temporal worker is deployed
+- `temporal_access_command` - Command to access Temporal Web UI
+- `temporal_server_endpoint` - Temporal gRPC endpoint (internal)
 
 ## State Management
 
