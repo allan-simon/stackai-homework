@@ -198,20 +198,40 @@ class DocumentIngestionWorkflow:
 
                 # Step 4: Generate embeddings for this batch
                 self._current_step = f"embedding_batch_{batch_num}"
-                embedding_result_data = await workflow.execute_activity(
-                    "generate_embeddings",
-                    chunking_result_data["chunked_files"],
-                    start_to_close_timeout=timedelta(minutes=10),
-                    heartbeat_timeout=timedelta(seconds=30),
-                    retry_policy=RetryPolicy(
-                        maximum_attempts=3,
-                        initial_interval=timedelta(seconds=5),
-                        maximum_interval=timedelta(seconds=60),
-                    ),
-                )
+                workflow.logger.info(f"🟢 About to call generate_embeddings for batch {batch_num}")
+
+                try:
+                    embedding_result_data = await workflow.execute_activity(
+                        "generate_embeddings",
+                        chunking_result_data["chunked_files"],
+                        start_to_close_timeout=timedelta(minutes=10),
+                        heartbeat_timeout=timedelta(seconds=30),
+                        retry_policy=RetryPolicy(
+                            maximum_attempts=3,
+                            initial_interval=timedelta(seconds=5),
+                            maximum_interval=timedelta(seconds=60),
+                        ),
+                    )
+                    workflow.logger.info(f"🟢 generate_embeddings returned for batch {batch_num}")
+                    workflow.logger.info(f"🟢 Result type: {type(embedding_result_data)}")
+                    workflow.logger.info(
+                        f"🟢 Result keys: {list(embedding_result_data.keys()) if isinstance(embedding_result_data, dict) else 'NOT A DICT'}"
+                    )
+                except Exception as e:
+                    workflow.logger.error(f"🔴 generate_embeddings failed: {type(e).__name__}: {e}")
+                    raise
 
                 # Track embedding errors
-                batch_embedding_errors = len(embedding_result_data["failed_chunks"])
+                try:
+                    workflow.logger.info("🟢 Accessing failed_chunks...")
+                    batch_embedding_errors = len(embedding_result_data["failed_chunks"])
+                    workflow.logger.info(f"🟢 Got {batch_embedding_errors} failed chunks")
+                except Exception as e:
+                    workflow.logger.error(
+                        f"🔴 Failed to access failed_chunks: {type(e).__name__}: {e}"
+                    )
+                    raise
+
                 self._embedding_errors += batch_embedding_errors
                 if embedding_result_data["failed_chunks"]:
                     for error in embedding_result_data["failed_chunks"]:
@@ -219,7 +239,16 @@ class DocumentIngestionWorkflow:
                             f"Embedding failed for {error['file_path']}: {error['error_message']}"
                         )
 
-                batch_embeddings = embedding_result_data["total_embeddings"]
+                try:
+                    workflow.logger.info("🟢 Accessing total_embeddings...")
+                    batch_embeddings = embedding_result_data["total_embeddings"]
+                    workflow.logger.info(f"🟢 Got {batch_embeddings} total embeddings")
+                except Exception as e:
+                    workflow.logger.error(
+                        f"🔴 Failed to access total_embeddings: {type(e).__name__}: {e}"
+                    )
+                    raise
+
                 self._embeddings_created += batch_embeddings
                 workflow.logger.info(f"Batch {batch_num}: {batch_embeddings} embeddings created")
 
