@@ -457,6 +457,110 @@ class TestDistributedWrites:
         finally:
             await node.stop()
 
+    async def test_chunk_creation_updates_document_behavior(self, single_node_config):
+        """Test that chunk creation updates document chunk list (behavior-based, not mocks).
+
+        IMPROVED: Tests actual behavior using in-memory repositories instead of mocking
+        implementation details. This is more robust and tests what actually matters.
+        """
+        # Add test_utils to path for imports
+        import sys
+        from pathlib import Path
+
+        test_utils_path = str(Path(__file__).parent.parent / "test_utils")
+        if test_utils_path not in sys.path:
+            sys.path.insert(0, test_utils_path)
+
+        from raft_test_repos import (  # noqa: E402
+            InMemoryChunkRepository,
+            InMemoryDocumentRepository,
+            InMemoryLibraryRepository,
+        )
+        from vectordb.clustering.raft_state_machine import RaftStateMachine  # noqa: E402
+        from vectordb.domain.models.document import Document  # noqa: E402
+        from datetime import UTC, datetime  # noqa: E402
+
+        node = RaftNode(single_node_config)
+        await node.start()
+        coordinator = RaftWriteCoordinator(node)
+
+        # Create in-memory repositories that track actual state
+        chunk_repo = InMemoryChunkRepository()
+        doc_repo = InMemoryDocumentRepository()
+        library_repo = InMemoryLibraryRepository()
+
+        # Create a test document with empty chunk list
+        test_doc = Document(
+            document_id="doc-1",
+            library_id="lib-1",
+            title="Test Doc",
+            content="",
+            metadata={},
+            chunk_ids=[],  # Initially empty
+            created_at=datetime.now(UTC),
+        )
+        await doc_repo.create(test_doc)
+
+        # Wire up state machine with in-memory repos
+        state_machine = RaftStateMachine(
+            chunk_repo=chunk_repo,
+            document_repo=doc_repo,
+            library_repo=library_repo,
+            index_manager=None,
+        )
+        node.set_state_machine_callback(state_machine.apply_log_entry)
+
+        try:
+            # Make node the leader
+            await node._become_follower(1)
+            await node._become_candidate()
+            await node._become_leader()
+
+            # Start auto-commit
+            commit_task = await start_auto_commit(node)
+
+            try:
+                # Write a create_chunk entry
+                result = await coordinator.write(
+                    command_type="create_chunk",
+                    command={
+                        "chunk_id": "chunk-1",
+                        "document_id": "doc-1",
+                        "content": "Test chunk content",
+                        "vector": [0.1, 0.2, 0.3],
+                        "metadata": {},
+                    },
+                )
+
+                assert result["success"] is True
+
+                # IMPROVED: Use wait_for_commit instead of arbitrary sleep
+                await node.wait_for_commit(result["index"], timeout=1.0)
+
+                # TEST BEHAVIOR: Check the actual state, not method calls
+                doc = await doc_repo.get_by_id("doc-1")
+                assert doc is not None
+                assert "chunk-1" in doc.chunk_ids, (
+                    f"Bug 2 not caught! Document chunk list not updated. "
+                    f"Expected ['chunk-1'], got {doc.chunk_ids}"
+                )
+
+                # Also verify chunk was created
+                chunk = await chunk_repo.get_by_id("chunk-1")
+                assert chunk is not None
+                assert chunk.document_id == "doc-1"
+                assert chunk.content == "Test chunk content"
+
+            finally:
+                commit_task.cancel()
+                try:
+                    await commit_task
+                except asyncio.CancelledError:
+                    pass
+
+        finally:
+            await node.stop()
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
