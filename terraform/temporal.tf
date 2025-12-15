@@ -52,7 +52,7 @@ resource "kubectl_manifest" "temporal_worker" {
   yaml_body = each.value
 
   # Wait for the Deployment to be ready
-  wait = true
+  wait             = true
   wait_for_rollout = true
 
   # Worker depends on Temporal server being available
