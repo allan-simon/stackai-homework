@@ -7,6 +7,7 @@ repositories (chunks, documents, libraries).
 
 import asyncio
 import logging
+from datetime import UTC, datetime
 from typing import Any
 
 from vectordb.clustering.raft_state import LogEntry
@@ -18,6 +19,25 @@ from vectordb.repositories.document import DocumentRepository
 from vectordb.repositories.library import LibraryRepository
 
 logger = logging.getLogger(__name__)
+
+
+def _parse_datetime(value: Any) -> datetime:
+    """Parse datetime from various formats.
+
+    Args:
+        value: Datetime as string, datetime object, or None
+
+    Returns:
+        Parsed datetime object, or current UTC time if None
+    """
+    if value is None:
+        return datetime.now(UTC)
+    if isinstance(value, datetime):
+        return value
+    if isinstance(value, str):
+        # Parse ISO format string
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return datetime.now(UTC)
 
 
 class RaftStateMachine:
@@ -126,7 +146,7 @@ class RaftStateMachine:
             content=command["content"],
             vector=command["vector"],
             metadata=command.get("metadata", {}),
-            created_at=command.get("created_at"),
+            created_at=_parse_datetime(command.get("created_at")),
         )
 
         # Check if chunk already exists (idempotency)
@@ -194,8 +214,10 @@ class RaftStateMachine:
             document_id=command["document_id"],
             library_id=command["library_id"],
             title=command.get("title", ""),
+            content=command.get("content", ""),
             metadata=command.get("metadata", {}),
-            created_at=command.get("created_at"),
+            chunk_ids=command.get("chunk_ids", []),
+            created_at=_parse_datetime(command.get("created_at")),
         )
 
         # Check if document already exists (idempotency)
@@ -263,8 +285,11 @@ class RaftStateMachine:
             library_id=command["library_id"],
             name=command["name"],
             description=command.get("description", ""),
+            vector_dimension=command.get("vector_dimension", 384),
+            index_type=command.get("index_type", "flat"),
+            index_config=command.get("index_config", {}),
             metadata=command.get("metadata", {}),
-            created_at=command.get("created_at"),
+            created_at=_parse_datetime(command.get("created_at")),
         )
 
         # Check if library already exists (idempotency)
