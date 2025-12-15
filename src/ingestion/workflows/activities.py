@@ -112,17 +112,18 @@ def check_zip_safety(zip_path: str) -> None:
 
 
 @activity.defn(name="unzip_file")
-async def unzip_file(file_path: str) -> UnzipResult:
+async def unzip_file(file_key: str) -> UnzipResult:
     """
     Extract a ZIP file with zip bomb protection.
 
     This activity:
-    1. Validates the ZIP file is safe (no zip bombs)
-    2. Extracts to a temporary directory
-    3. Returns information about extracted files
+    1. Retrieves the file from storage (S3 or local)
+    2. Validates the ZIP file is safe (no zip bombs)
+    3. Extracts to a temporary directory
+    4. Returns information about extracted files
 
     Args:
-        file_path: Path to the ZIP file to extract
+        file_key: Storage key for the ZIP file (e.g., "abc-123.zip")
 
     Returns:
         UnzipResult with extraction details
@@ -130,24 +131,34 @@ async def unzip_file(file_path: str) -> UnzipResult:
     Raises:
         ZipBombException: If the file appears to be a zip bomb
     """
-    activity.logger.info(f"Extracting ZIP file: {file_path}")
+    from ...storage import get_storage
 
-    # Step 1: Safety checks
+    activity.logger.info(f"Retrieving ZIP file from storage: {file_key}")
+
+    # Step 1: Get file from storage (downloads if S3, returns path if local)
+    storage = get_storage()
+    zip_file_path = storage.get_file(file_key)
+    activity.logger.info(f"File retrieved: {zip_file_path}")
+
+    # Track whether we need to clean up the downloaded file
+    should_cleanup_zip = True  # Always cleanup the downloaded/temp zip file
+
     try:
-        check_zip_safety(file_path)
-    except ZipBombException as e:
-        activity.logger.error(f"Zip bomb detected: {e.message}")
-        raise
+        # Step 2: Safety checks
+        try:
+            check_zip_safety(str(zip_file_path))
+        except ZipBombException as e:
+            activity.logger.error(f"Zip bomb detected: {e.message}")
+            raise
 
-    # Step 2: Extract to temporary directory
-    extract_dir = tempfile.mkdtemp(prefix="ingestion_")
-    activity.logger.info(f"Extracting to: {extract_dir}")
+        # Step 3: Extract to temporary directory
+        extract_dir = tempfile.mkdtemp(prefix="ingestion_")
+        activity.logger.info(f"Extracting to: {extract_dir}")
 
-    try:
-        with zipfile.ZipFile(file_path, "r") as zip_file:
+        with zipfile.ZipFile(str(zip_file_path), "r") as zip_file:
             zip_file.extractall(extract_dir)
 
-        # Step 3: Collect file information
+        # Step 4: Collect file information
         extracted_files = []
         total_size = 0
 
@@ -172,6 +183,31 @@ async def unzip_file(file_path: str) -> UnzipResult:
             f"{result.total_size / 1024 / 1024:.1f} MB"
         )
 
+        # Step 5: Clean up the ZIP file from storage after successful extraction
+        # Note: We delete from storage after successful extraction
+        # The extracted files remain for processing by subsequent activities
+        try:
+            activity.logger.info(f"Cleaning up ZIP file from storage: {file_key}")
+            storage.delete_file(file_key)
+        except Exception as cleanup_error:
+            # Log but don't fail - extraction was successful
+            activity.logger.warning(f"Failed to cleanup ZIP file: {cleanup_error}")
+
+        # Step 6: Clean up the downloaded local ZIP file copy
+        # (important for S3 downloads which create temp files)
+        import shutil
+
+        if should_cleanup_zip and zip_file_path.exists():
+            try:
+                # If it's in a temp directory created by storage.get_file(), remove parent dir
+                if zip_file_path.parent.name.startswith("s3_download_"):
+                    shutil.rmtree(zip_file_path.parent, ignore_errors=True)
+                else:
+                    zip_file_path.unlink()
+                activity.logger.info(f"Cleaned up local ZIP file: {zip_file_path}")
+            except Exception as e:
+                activity.logger.warning(f"Failed to cleanup local ZIP: {e}")
+
         return result
 
     except Exception as e:
@@ -179,6 +215,14 @@ async def unzip_file(file_path: str) -> UnzipResult:
         import shutil
 
         shutil.rmtree(extract_dir, ignore_errors=True)
+
+        # Clean up downloaded ZIP file
+        if should_cleanup_zip and zip_file_path.exists():
+            if zip_file_path.parent.name.startswith("s3_download_"):
+                shutil.rmtree(zip_file_path.parent, ignore_errors=True)
+            else:
+                zip_file_path.unlink()
+
         activity.logger.error(f"Extraction failed: {e}")
         raise
 

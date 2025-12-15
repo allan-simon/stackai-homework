@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 class DocumentIngestionInput:
     """Input parameters for document ingestion workflow"""
 
-    file_path: str
+    file_key: str  # File identifier in storage (e.g., "abc-123.zip")
     library_id: str
     user_id: str | None = None
 
@@ -81,7 +81,7 @@ class DocumentIngestionWorkflow:
         Returns:
             DocumentIngestionResult with processing summary
         """
-        workflow.logger.info(f"Starting document ingestion workflow for file: {input.file_path}")
+        workflow.logger.info(f"Starting document ingestion workflow for file: {input.file_key}")
         self._status = "running"
 
         try:
@@ -91,7 +91,7 @@ class DocumentIngestionWorkflow:
 
             unzip_result_data = await workflow.execute_activity(
                 "unzip_file",
-                input.file_path,
+                input.file_key,
                 start_to_close_timeout=timedelta(minutes=5),
                 retry_policy=RetryPolicy(
                     maximum_attempts=3,
