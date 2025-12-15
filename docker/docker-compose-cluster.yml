@@ -1,5 +1,3 @@
-version: '3.8'
-
 # 3-Node Raft Cluster Configuration
 #
 # This docker-compose file sets up a 3-node Raft consensus cluster for testing
