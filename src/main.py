@@ -20,15 +20,15 @@ This architecture allows:
 - Same Docker image, different entry points
 """
 
+from ingestion.main import create_ingestion_app
 from vectordb.main import create_vectordb_app
 
 # Create the combined application
 # VectorDB is the main/core service, so it's at the root (no prefix)
 app = create_vectordb_app()
 
-# Future: Mount ingestion service when implemented
-# from ingestion.main import create_ingestion_app
-# app.mount("/ingest", create_ingestion_app())
+# Mount ingestion service at /ingest
+app.mount("/ingest", create_ingestion_app())
 
 # The app is now ready to be run with:
 # uvicorn src.main:app --host 0.0.0.0 --port 8000
