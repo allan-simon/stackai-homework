@@ -109,6 +109,13 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
+            // Get plan output and truncate if needed
+            const planOutput = `${{ steps.plan.outputs.stdout }}`;
+            const maxLength = 60000; // GitHub comment limit is ~65k, leave some buffer
+            const truncatedPlan = planOutput.length > maxLength
+              ? planOutput.substring(0, maxLength) + '\n\n... (output truncated, download artifact for full plan)'
+              : planOutput;
+
             const output = `#### Terraform Plan for \`${{ matrix.environment }}\` 📋
 
             #### Terraform Format and Style 🖌\`${{ steps.fmt.outcome }}\`
@@ -119,10 +126,12 @@ jobs:
             <details><summary>Show Plan</summary>
 
             \`\`\`terraform
-            ${{ steps.plan.outputs.stdout }}
+            ${truncatedPlan}
             \`\`\`
 
             </details>
+
+            ${planOutput.length > maxLength ? '⚠️ **Plan output was truncated.** Download the \`tfplan-${{ matrix.environment }}\` artifact for the complete plan.' : ''}
 
             *Pushed by: @${{ github.actor }}, Action: \`${{ github.event_name }}\`*`;
 
