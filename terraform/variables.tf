@@ -150,3 +150,40 @@ variable "eks_node_groups" {
   }))
   default = {}
 }
+
+# RDS PostgreSQL for Temporal
+variable "temporal_db_instance_class" {
+  description = "RDS instance class for Temporal database"
+  type        = string
+  default     = "db.t4g.micro"
+}
+
+variable "temporal_db_allocated_storage" {
+  description = "Allocated storage for Temporal database (GB)"
+  type        = number
+  default     = 20
+}
+
+variable "temporal_db_max_allocated_storage" {
+  description = "Maximum storage for autoscaling (GB)"
+  type        = number
+  default     = 100
+}
+
+variable "temporal_db_backup_retention_days" {
+  description = "Number of days to retain backups"
+  type        = number
+  default     = 7
+}
+
+variable "temporal_db_multi_az" {
+  description = "Enable multi-AZ deployment for high availability"
+  type        = bool
+  default     = false
+}
+
+variable "temporal_db_deletion_protection" {
+  description = "Enable deletion protection for the database"
+  type        = bool
+  default     = false
+}
