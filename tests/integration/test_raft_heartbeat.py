@@ -8,7 +8,7 @@ This test suite verifies Step 3 of the Raft implementation:
 """
 
 import asyncio
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -216,7 +216,7 @@ class TestLeaderHeartbeatSending:
 
             # Mock the RPC client to verify heartbeats are sent
             with patch("vectordb.clustering.raft_rpc.RaftRPCClient") as mock_rpc_class:
-                mock_rpc = MagicMock()
+                mock_rpc = AsyncMock()
                 mock_rpc_class.return_value = mock_rpc
 
                 # Mock successful heartbeat response
@@ -251,7 +251,7 @@ class TestLeaderHeartbeatSending:
 
             # Mock RPC client to return higher term
             with patch("vectordb.clustering.raft_rpc.RaftRPCClient") as mock_rpc_class:
-                mock_rpc = MagicMock()
+                mock_rpc = AsyncMock()
                 mock_rpc_class.return_value = mock_rpc
 
                 from vectordb.clustering.raft_state import AppendEntriesResponse
