@@ -54,6 +54,38 @@ class Settings(BaseSettings):
         description="Logging level (DEBUG, INFO, WARNING, ERROR, CRITICAL)",
     )
 
+    # Raft Cluster Configuration
+    raft_enabled: bool = Field(
+        default=False,
+        description="Enable Raft consensus clustering",
+    )
+    raft_node_id: str | None = Field(
+        default=None,
+        description="This node's ID (required if raft_enabled=true)",
+    )
+    raft_nodes: str = Field(
+        default="node-1@localhost:9001,node-2@localhost:9002,node-3@localhost:9003",
+        description="Comma-separated list of nodes: node-id@host:port",
+    )
+    raft_election_timeout_min_ms: int = Field(
+        default=150,
+        ge=50,
+        le=1000,
+        description="Minimum election timeout in milliseconds",
+    )
+    raft_election_timeout_max_ms: int = Field(
+        default=300,
+        ge=100,
+        le=2000,
+        description="Maximum election timeout in milliseconds",
+    )
+    raft_heartbeat_interval_ms: int = Field(
+        default=50,
+        ge=10,
+        le=500,
+        description="Heartbeat interval in milliseconds (must be < election timeout)",
+    )
+
     # Cohere API (for text-to-embedding conversion)
     # Required for text search endpoint
     cohere_api_key: str = Field(
@@ -99,6 +131,40 @@ class Settings(BaseSettings):
         if v_upper not in allowed:
             raise ValueError(f"log_level must be one of {allowed}, got {v}")
         return v_upper
+
+    @field_validator("raft_node_id")
+    @classmethod
+    def validate_raft_node_id(cls, v: str | None, info) -> str | None:
+        """Validate that raft_node_id is set when raft is enabled."""
+        # Note: info.data contains already-validated fields
+        raft_enabled = info.data.get("raft_enabled", False)
+        if raft_enabled and not v:
+            raise ValueError("raft_node_id is required when raft_enabled=true")
+        return v
+
+    @field_validator("raft_election_timeout_max_ms")
+    @classmethod
+    def validate_election_timeout_max(cls, v: int, info) -> int:
+        """Validate that max election timeout > min election timeout."""
+        min_timeout = info.data.get("raft_election_timeout_min_ms", 150)
+        if v <= min_timeout:
+            raise ValueError(
+                f"raft_election_timeout_max_ms ({v}) must be greater than "
+                f"raft_election_timeout_min_ms ({min_timeout})"
+            )
+        return v
+
+    @field_validator("raft_heartbeat_interval_ms")
+    @classmethod
+    def validate_heartbeat_interval(cls, v: int, info) -> int:
+        """Validate that heartbeat interval < election timeout."""
+        min_timeout = info.data.get("raft_election_timeout_min_ms", 150)
+        if v >= min_timeout:
+            raise ValueError(
+                f"raft_heartbeat_interval_ms ({v}) must be less than "
+                f"raft_election_timeout_min_ms ({min_timeout})"
+            )
+        return v
 
 
 # Global settings instance
