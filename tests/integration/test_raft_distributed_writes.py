@@ -561,6 +561,138 @@ class TestDistributedWrites:
         finally:
             await node.stop()
 
+    async def test_write_with_test_harness(self):
+        """Test writes using the clean test harness (no manual state transitions).
+
+        IMPROVED: Uses RaftTestCluster which handles:
+        - Node lifecycle (start/stop)
+        - Real leader election (not _become_leader())
+        - Automatic replication
+        - Clean context manager interface
+
+        This is the LEAST BRITTLE approach - no manual state transitions!
+        """
+        # Add test_utils to path
+        import sys
+        from pathlib import Path
+
+        test_utils_path = str(Path(__file__).parent.parent / "test_utils")
+        if test_utils_path not in sys.path:
+            sys.path.insert(0, test_utils_path)
+
+        from raft_test_cluster import RaftTestCluster  # noqa: E402
+        from raft_test_repos import (  # noqa: E402
+            InMemoryChunkRepository,
+            InMemoryDocumentRepository,
+            InMemoryLibraryRepository,
+        )
+        from vectordb.clustering.raft_state_machine import RaftStateMachine  # noqa: E402
+        from vectordb.domain.models.document import Document  # noqa: E402
+        from datetime import UTC, datetime  # noqa: E402
+
+        # Create in-memory repositories
+        chunk_repo = InMemoryChunkRepository()
+        doc_repo = InMemoryDocumentRepository()
+        library_repo = InMemoryLibraryRepository()
+
+        # Create test document
+        test_doc = Document(
+            document_id="doc-1",
+            library_id="lib-1",
+            title="Test Doc",
+            content="",
+            metadata={},
+            chunk_ids=[],
+            created_at=datetime.now(UTC),
+        )
+        await doc_repo.create(test_doc)
+
+        # Use the clean test harness!
+        async with RaftTestCluster(node_count=1) as cluster:
+            # Wire up state machine
+            state_machine = RaftStateMachine(
+                chunk_repo=chunk_repo,
+                document_repo=doc_repo,
+                library_repo=library_repo,
+                index_manager=None,
+            )
+            cluster.leader.set_state_machine_callback(state_machine.apply_log_entry)
+
+            # Write through the cluster (handles everything!)
+            result = await cluster.write(
+                command_type="create_chunk",
+                command={
+                    "chunk_id": "chunk-1",
+                    "document_id": "doc-1",
+                    "content": "Test chunk content",
+                    "vector": [0.1, 0.2, 0.3],
+                    "metadata": {},
+                },
+            )
+
+            assert result["success"] is True
+
+            # Verify behavior
+            doc = await doc_repo.get_by_id("doc-1")
+            assert doc is not None
+            assert "chunk-1" in doc.chunk_ids
+
+            chunk = await chunk_repo.get_by_id("chunk-1")
+            assert chunk is not None
+            assert chunk.content == "Test chunk content"
+
+    async def test_multi_node_replication_with_harness(self):
+        """Test real multi-node replication using the test harness.
+
+        ULTIMATE TEST: Shows the cleanest possible approach:
+        - No manual state transitions
+        - Real leader election
+        - Actual replication between nodes
+        - Behavior-based assertions
+
+        This is production-like testing!
+        """
+        # Add test_utils to path
+        import sys
+        from pathlib import Path
+
+        test_utils_path = str(Path(__file__).parent.parent / "test_utils")
+        if test_utils_path not in sys.path:
+            sys.path.insert(0, test_utils_path)
+
+        from raft_test_cluster import RaftTestCluster  # noqa: E402
+
+        # 3-node cluster with real leader election!
+        async with RaftTestCluster(node_count=3) as cluster:
+            # Verify we have a leader
+            leader = cluster.leader
+            assert await leader.is_leader()
+
+            # Write through the cluster
+            result = await cluster.write(
+                command_type="test_command",
+                command={"data": "test"},
+                timeout=2.0,
+            )
+
+            assert result["success"] is True
+
+            # Wait a moment for replication to all nodes (heartbeat interval is 20ms)
+            await asyncio.sleep(0.1)
+
+            # Verify ALL nodes have the entry in their logs
+            for node in cluster.nodes:
+                assert len(node.persistent.log) == 1
+                assert node.persistent.log[0].command_type == "test_command"
+                assert node.persistent.log[0].command["data"] == "test"
+
+            # Verify ALL nodes have committed the entry
+            for node in cluster.nodes:
+                assert node.volatile.commit_index >= 1, (
+                    f"Node {node.node_id} hasn't committed entry "
+                    f"(commit_index={node.volatile.commit_index})"
+                )
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
