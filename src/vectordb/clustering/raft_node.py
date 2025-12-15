@@ -311,7 +311,7 @@ class RaftNode:
         """
         # Get current state under lock
         with self._lock:
-            if self.state != NodeState.LEADER:
+            if self.state != NodeState.LEADER or self.leader is None:
                 return
 
             current_term = self.persistent.current_term
@@ -326,7 +326,7 @@ class RaftNode:
             for peer in self.config.get_peer_nodes():
                 with self._lock:
                     # Check we're still leader
-                    if self.state != NodeState.LEADER:
+                    if self.state != NodeState.LEADER or self.leader is None:
                         break
 
                     # Get next_index for this follower
@@ -374,6 +374,7 @@ class RaftNode:
                     # Check if we're still leader in the same term
                     if (
                         self.state != NodeState.LEADER
+                        or self.leader is None
                         or self.persistent.current_term != current_term
                     ):
                         logger.debug(
