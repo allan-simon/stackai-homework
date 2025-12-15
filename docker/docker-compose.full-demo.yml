@@ -218,7 +218,7 @@ services:
         condition: service_healthy
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "tctl", "--address", "localhost:7233", "cluster", "health"]
+      test: ["CMD", "sh", "-c", "nc -z 127.0.0.1 7233 || nc -z $(hostname -i) 7233"]
       interval: 10s
       timeout: 5s
       retries: 10
