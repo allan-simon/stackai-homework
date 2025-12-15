@@ -7,15 +7,19 @@ repositories (chunks, documents, libraries).
 
 import logging
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any, Optional
 
 from vectordb.clustering.raft_state import LogEntry
 from vectordb.domain.models.chunk import Chunk
 from vectordb.domain.models.document import Document
 from vectordb.domain.models.library import Library
+from vectordb.domain.types import DocumentId
 from vectordb.repositories.chunk import ChunkRepository
 from vectordb.repositories.document import DocumentRepository
 from vectordb.repositories.library import LibraryRepository
+
+if TYPE_CHECKING:
+    from vectordb.services.index_manager import IndexManager
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +59,7 @@ class RaftStateMachine:
         chunk_repo: ChunkRepository,
         document_repo: DocumentRepository,
         library_repo: LibraryRepository,
+        index_manager: Optional["IndexManager"] = None,
     ):
         """Initialize the state machine with repository dependencies.
 
@@ -62,10 +67,12 @@ class RaftStateMachine:
             chunk_repo: Repository for chunk operations
             document_repo: Repository for document operations
             library_repo: Repository for library operations
+            index_manager: Optional index manager for vector index operations
         """
         self.chunk_repo = chunk_repo
         self.document_repo = document_repo
         self.library_repo = library_repo
+        self.index_manager = index_manager
 
     async def apply_log_entry(self, entry: LogEntry) -> None:
         """Apply a committed log entry to the database.
@@ -114,10 +121,10 @@ class RaftStateMachine:
     # =========================================================================
 
     async def _apply_create_chunk(self, command: dict[str, Any]) -> None:
-        """Apply create_chunk operation to database.
+        """Apply create_chunk operation to database and index.
 
         Args:
-            command: Dict containing chunk data (chunk_id, document_id, content, etc.)
+            command: Dict containing chunk data (chunk_id, document_id, content, vector, library_id, etc.)
         """
         chunk = Chunk(
             chunk_id=command["chunk_id"],
@@ -134,8 +141,25 @@ class RaftStateMachine:
             logger.debug(f"Chunk {chunk.chunk_id} already exists, skipping create (idempotent)")
             return
 
+        # Create chunk in database
         await self.chunk_repo.create(chunk)
-        logger.info(f"Created chunk {chunk.chunk_id}")
+
+        # Add chunk_id to document's chunk list
+        await self.document_repo.add_chunk_id(DocumentId(chunk.document_id), chunk.chunk_id)
+
+        # Add to vector index if IndexManager is available
+        if self.index_manager and "library_id" in command:
+            try:
+                index = await self.index_manager.get_index(command["library_id"])
+                index.insert(chunk.chunk_id, chunk.vector)
+                logger.info(
+                    f"Created chunk {chunk.chunk_id} and added to index for library {command['library_id']}"
+                )
+            except Exception as e:
+                logger.error(f"Failed to add chunk {chunk.chunk_id} to index: {e}")
+                # Don't fail the entire operation if index update fails
+        else:
+            logger.info(f"Created chunk {chunk.chunk_id} (no index update)")
 
     async def _apply_update_chunk(self, command: dict[str, Any]) -> None:
         """Apply update_chunk operation to database.

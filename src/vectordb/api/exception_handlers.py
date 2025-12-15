@@ -9,6 +9,7 @@ import logging
 from fastapi import Request, status
 from fastapi.responses import JSONResponse
 
+from ..clustering.raft_write_coordinator import NotLeaderError
 from ..domain.exceptions import (
     InvalidIndexTypeError,
     ResourceAlreadyExistsError,
@@ -72,6 +73,25 @@ async def handle_invalid_index_type(request: Request, exc: InvalidIndexTypeError
                 "error": "invalid_index_type",
                 "message": str(exc),
                 "valid_types": exc.valid_types,
+            }
+        },
+    )
+
+
+async def handle_not_leader_error(request: Request, exc: NotLeaderError) -> JSONResponse:
+    """Convert NotLeaderError to 503 response with leader information.
+
+    This tells clients that this node is not the leader and they should
+    retry the request on the leader node.
+    """
+    logger.info(f"Write attempted on non-leader node: {exc}")
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={
+            "detail": {
+                "error": "not_leader",
+                "message": str(exc),
+                "retry": "Please retry this write operation on the leader node",
             }
         },
     )

@@ -65,8 +65,11 @@ def get_chunk_service(
     document_repo: Annotated[DocumentRepository, Depends(get_document_repository)],
     library_repo: Annotated[LibraryRepository, Depends(get_library_repository)],
     index_manager: Annotated[IndexManager, Depends(get_index_manager)],
+    request: Request,
 ) -> ChunkService:
-    return ChunkService(chunk_repo, document_repo, library_repo, index_manager)
+    # Get write coordinator if Raft is enabled
+    write_coordinator = getattr(request.app.state, "write_coordinator", None)
+    return ChunkService(chunk_repo, document_repo, library_repo, index_manager, write_coordinator)
 
 
 def get_search_service(

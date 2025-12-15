@@ -1,7 +1,9 @@
 """Chunk service for business logic operations."""
 
 import logging
+from typing import Optional
 
+from ..clustering.raft_write_coordinator import RaftWriteCoordinator
 from ..domain.exceptions import ResourceNotFoundError, ValidationError
 from ..domain.models.chunk import Chunk
 from ..domain.schemas.chunk import ChunkCreate, ChunkResponse, ChunkUpdate
@@ -27,6 +29,7 @@ class ChunkService:
         document_repository: DocumentRepository,
         library_repository: LibraryRepository,
         index_manager: IndexManager,
+        write_coordinator: Optional[RaftWriteCoordinator] = None,
     ):
         """Initialize the chunk service.
 
@@ -35,11 +38,13 @@ class ChunkService:
             document_repository: Document repository for validation and updates
             library_repository: Library repository for validation
             index_manager: Index manager for vector index operations
+            write_coordinator: Optional Raft write coordinator for distributed writes
         """
         self.chunk_repo = chunk_repository
         self.document_repo = document_repository
         self.library_repo = library_repository
         self.index_manager = index_manager
+        self.write_coordinator = write_coordinator
 
     async def create_chunk(self, document_id: str, create_data: ChunkCreate) -> ChunkResponse:
         """Create a new chunk with validation.
@@ -54,6 +59,7 @@ class ChunkService:
         Raises:
             ResourceNotFoundError: If document does not exist
             ValidationError: If validation fails
+            NotLeaderError: If Raft is enabled and this node is not the leader
         """
         # Validate document exists
         document = await self.document_repo.get_by_id(document_id)
@@ -84,20 +90,51 @@ class ChunkService:
             metadata=create_data.metadata,
         )
 
-        # Persist to database
-        created = await self.chunk_repo.create(chunk)
+        # Route through Raft if coordinator is available
+        if self.write_coordinator:
+            logger.info(f"Routing chunk creation through Raft: {chunk.chunk_id}")
 
-        # Add chunk_id to document's chunk list
-        await self.document_repo.add_chunk_id(DocumentId(document_id), created.chunk_id)
+            # Prepare command for Raft log entry
+            command = {
+                "chunk_id": chunk.chunk_id,
+                "document_id": chunk.document_id,
+                "content": chunk.content,
+                "vector": chunk.vector,
+                "metadata": chunk.metadata,
+                "created_at": chunk.created_at.isoformat(),
+                "library_id": document.library_id,  # For index updates
+            }
 
-        # Add vector to index
-        index = await self.index_manager.get_index(document.library_id)
-        index.insert(created.chunk_id, created.vector)
+            # Replicate through Raft consensus
+            await self.write_coordinator.write(
+                command_type="create_chunk",
+                command=command,
+            )
 
-        logger.info(
-            f"Created chunk: {created.chunk_id} for document {created.document_id} "
-            f"and added to index for library {document.library_id}"
-        )
+            # After commit, the state machine will have applied it
+            # Fetch the created chunk from repository
+            created = await self.chunk_repo.get_by_id(chunk.chunk_id)
+            if created is None:
+                # This shouldn't happen, but handle gracefully
+                raise Exception(f"Chunk {chunk.chunk_id} not found after Raft commit")
+
+            logger.info(f"Chunk {created.chunk_id} created via Raft and replicated to cluster")
+        else:
+            # Single-node mode: Direct database write
+            logger.debug(f"Creating chunk directly (no Raft): {chunk.chunk_id}")
+            created = await self.chunk_repo.create(chunk)
+
+            # Add chunk_id to document's chunk list
+            await self.document_repo.add_chunk_id(DocumentId(document_id), created.chunk_id)
+
+            # Add vector to index
+            index = await self.index_manager.get_index(document.library_id)
+            index.insert(created.chunk_id, created.vector)
+
+            logger.info(
+                f"Created chunk: {created.chunk_id} for document {created.document_id} "
+                f"and added to index for library {document.library_id}"
+            )
 
         return self._to_response(created)
 
