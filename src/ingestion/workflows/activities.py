@@ -131,7 +131,7 @@ async def unzip_file(file_key: str) -> UnzipResult:
     Raises:
         ZipBombException: If the file appears to be a zip bomb
     """
-    from ...storage import get_storage
+    from ..storage import get_storage
 
     activity.logger.info(f"Retrieving ZIP file from storage: {file_key}")
 
