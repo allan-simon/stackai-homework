@@ -7,7 +7,6 @@ This solves the 2MB payload limit by:
 """
 
 import gzip
-from typing import Optional
 
 import msgpack
 from temporalio.api.common.v1 import Payload
@@ -30,24 +29,31 @@ class MessagePackPayloadConverter(PayloadConverter):
 
     encoding = "binary/msgpack"
 
-    def to_payload(self, value) -> Optional[Payload]:
-        """Serialize value to MessagePack."""
-        try:
-            data = msgpack.packb(value, use_bin_type=True)
-            return Payload(
-                metadata={"encoding": self.encoding.encode()},
-                data=data,
-            )
-        except Exception:
-            # Fall back to default converter for unsupported types
-            return None
+    def to_payloads(self, values) -> list[Payload]:
+        """Serialize values to MessagePack payloads."""
+        payloads = []
+        for value in values:
+            try:
+                data = msgpack.packb(value, use_bin_type=True)
+                payloads.append(
+                    Payload(
+                        metadata={"encoding": self.encoding.encode()},
+                        data=data,
+                    )
+                )
+            except Exception:
+                # Fall back - return None to let default converter handle it
+                return []
+        return payloads
 
-    def from_payload(self, payload: Payload, type_hint=None):
-        """Deserialize MessagePack to value."""
-        if payload.metadata.get("encoding", b"").decode() != self.encoding:
-            raise ValueError("Not a MessagePack payload")
-
-        return msgpack.unpackb(payload.data, raw=False)
+    def from_payloads(self, payloads, type_hints=None):
+        """Deserialize MessagePack payloads to values."""
+        values = []
+        for payload in payloads:
+            if payload.metadata.get("encoding", b"").decode() != self.encoding:
+                raise ValueError("Not a MessagePack payload")
+            values.append(msgpack.unpackb(payload.data, raw=False))
+        return values
 
 
 class GzipPayloadCodec(PayloadCodec):
