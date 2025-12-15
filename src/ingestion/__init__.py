@@ -14,4 +14,6 @@ The ingestion service is designed to be:
 - Observable: Provides progress tracking and status updates
 """
 
-__version__ = "0.1.0"
+from .version import __version__
+
+__all__ = ["__version__"]

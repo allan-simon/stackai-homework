@@ -12,6 +12,8 @@ from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
+from .version import __version__
+
 from .api.exception_handlers import (
     handle_invalid_index_type,
     handle_resource_already_exists,
@@ -166,7 +168,7 @@ def create_vectordb_app() -> FastAPI:
     _app = FastAPI(
         title="Vector Database API",
         description="Production-ready Vector Database REST API with SQLite + custom indexing algorithms",
-        version="0.1.0",
+        version=__version__,
         lifespan=lifespan,
         debug=settings.debug,
     )
@@ -203,7 +205,7 @@ def create_vectordb_app() -> FastAPI:
         return {
             "status": "healthy",
             "service": "vectordb",
-            "version": "0.1.0",
+            "version": __version__,
         }
 
     @_app.get("/ready")
@@ -233,7 +235,7 @@ def create_vectordb_app() -> FastAPI:
         return {
             "status": "ready",
             "service": "vectordb",
-            "version": "0.1.0",
+            "version": __version__,
         }
 
     @_app.get("/")
