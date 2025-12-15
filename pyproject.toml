@@ -48,6 +48,26 @@ markers = [
     "stress: marks tests as stress tests (not run by default, use -m stress)",
 ]
 
+[tool.mypy]
+python_version = "3.14"
+warn_return_any = false
+warn_unused_configs = true
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+
+[[tool.mypy.overrides]]
+module = [
+    "aiosqlite.*",
+    "httpx.*",
+    "fastapi.*",
+    "uvicorn.*",
+    "cohere.*",
+    "temporalio.*",
+    "prometheus_client.*",
+    "numpy.*",
+]
+ignore_missing_imports = true
+
 [dependency-groups]
 dev = [
     "httpx>=0.28.1",

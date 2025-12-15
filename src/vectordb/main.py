@@ -108,7 +108,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
 
             raft_config = create_cluster_config_from_env()
             raft_node = RaftNode(raft_config)
-            raft_node.start()
+            await raft_node.start()
 
             # Store Raft node in app.state (FastAPI best practice)
             app.state.raft_node = raft_node
@@ -143,7 +143,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
     # Cleanup Raft on shutdown
     if raft_node is not None:
         logger.info("Stopping Raft node...")
-        raft_node.stop()
+        await raft_node.stop()
         logger.info("Raft node stopped")
 
     # Cleanup
