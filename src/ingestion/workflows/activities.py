@@ -181,3 +181,188 @@ async def unzip_file(file_path: str) -> UnzipResult:
         shutil.rmtree(extract_dir, ignore_errors=True)
         activity.logger.error(f"Extraction failed: {e}")
         raise
+
+
+@dataclass
+class DetectedFile:
+    """Result from detecting a single file's content type"""
+
+    file_path: str
+    content_type: str
+    confidence: float
+
+
+@dataclass
+class ContentDetectionResult:
+    """Result from detecting content types for all files"""
+
+    detected_files: List[DetectedFile]
+    total_files: int
+
+
+@activity.defn(name="detect_content_types")
+async def detect_content_types(extract_dir: str, files: List[str]) -> ContentDetectionResult:
+    """
+    Detect content types for extracted files using LLM.
+
+    Args:
+        extract_dir: Directory containing extracted files
+        files: List of file paths (relative to extract_dir)
+
+    Returns:
+        ContentDetectionResult with detected types
+    """
+    from ..services.llm_service import LLMService
+
+    activity.logger.info(f"Detecting content types for {len(files)} files")
+
+    llm_service = LLMService()
+    detected_files = []
+
+    for file_path in files:
+        full_path = os.path.join(extract_dir, file_path)
+
+        try:
+            # Read file content
+            with open(full_path, "r", encoding="utf-8", errors="ignore") as f:
+                content = f.read()
+
+            # Detect content type
+            content_type, confidence = await llm_service.detect_content_type(content, file_path)
+
+            detected_files.append(
+                DetectedFile(
+                    file_path=file_path,
+                    content_type=content_type,
+                    confidence=confidence,
+                )
+            )
+
+            activity.logger.info(f"{file_path}: {content_type} (confidence: {confidence:.2f})")
+
+        except Exception as e:
+            activity.logger.warning(f"Failed to detect type for {file_path}: {e}")
+            # Default to text
+            detected_files.append(
+                DetectedFile(
+                    file_path=file_path,
+                    content_type="text",
+                    confidence=0.1,
+                )
+            )
+
+    return ContentDetectionResult(
+        detected_files=detected_files,
+        total_files=len(files),
+    )
+
+
+@dataclass
+class ChunkedFile:
+    """Result from chunking a single file"""
+
+    file_path: str
+    chunks: List[str]
+    chunk_metadata: List[dict]  # Metadata for each chunk (line numbers, names, etc.)
+
+
+@dataclass
+class ChunkingResult:
+    """Result from chunking all files"""
+
+    chunked_files: List[ChunkedFile]
+    total_chunks: int
+
+
+@activity.defn(name="chunk_files")
+async def chunk_files(extract_dir: str, detected_files: List[DetectedFile]) -> ChunkingResult:
+    """
+    Chunk files based on their detected content type.
+
+    Applies adaptive chunking:
+    - Code files: Semantic chunking by function/class
+    - Text files: Sliding window with overlap
+
+    Args:
+        extract_dir: Directory containing files
+        detected_files: Files with detected content types
+
+    Returns:
+        ChunkingResult with chunked content
+    """
+    from ..services.code_chunker import CodeChunker
+    from ..services.text_chunker import TextChunker
+
+    activity.logger.info(f"Chunking {len(detected_files)} files")
+
+    code_chunker = CodeChunker()
+    text_chunker = TextChunker()
+
+    chunked_files = []
+    total_chunks = 0
+
+    for detected_file in detected_files:
+        full_path = os.path.join(extract_dir, detected_file.file_path)
+
+        try:
+            # Read file content
+            with open(full_path, "r", encoding="utf-8", errors="ignore") as f:
+                content = f.read()
+
+            # Choose chunking strategy based on content type
+            if detected_file.content_type == "code-python":
+                # Semantic chunking for Python
+                code_chunks = code_chunker.chunk_python(content, detected_file.file_path)
+                chunks = [chunk.content for chunk in code_chunks]
+                metadata = [
+                    {
+                        "type": chunk.chunk_type,
+                        "name": chunk.name,
+                        "line_start": chunk.line_start,
+                        "line_end": chunk.line_end,
+                    }
+                    for chunk in code_chunks
+                ]
+
+            else:
+                # Text chunking for everything else (including other code types for now)
+                text_chunks = text_chunker.chunk_text(content, detected_file.file_path)
+                chunks = [chunk.content for chunk in text_chunks]
+                metadata = [
+                    {
+                        "type": "text",
+                        "char_start": chunk.char_start,
+                        "char_end": chunk.char_end,
+                        "chunk_index": chunk.chunk_index,
+                    }
+                    for chunk in text_chunks
+                ]
+
+            chunked_files.append(
+                ChunkedFile(
+                    file_path=detected_file.file_path,
+                    chunks=chunks,
+                    chunk_metadata=metadata,
+                )
+            )
+
+            total_chunks += len(chunks)
+
+            activity.logger.info(
+                f"{detected_file.file_path}: {len(chunks)} chunks "
+                f"(type: {detected_file.content_type})"
+            )
+
+        except Exception as e:
+            activity.logger.error(f"Failed to chunk {detected_file.file_path}: {e}")
+            # Skip this file
+            continue
+
+    activity.logger.info(
+        f"Chunking complete: {total_chunks} total chunks from {len(chunked_files)} files"
+    )
+
+    return ChunkingResult(
+        chunked_files=chunked_files,
+        total_chunks=total_chunks,
+    )

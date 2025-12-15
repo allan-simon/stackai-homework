@@ -20,7 +20,7 @@ from temporalio.common import RetryPolicy
 
 # Import activity types (not the actual functions, just for type hints)
 with workflow.unsafe.imports_passed_through():
-    from .activities import UnzipResult
+    from .activities import ChunkingResult, ContentDetectionResult, UnzipResult
 
 logger = logging.getLogger(__name__)
 
@@ -100,8 +100,46 @@ class DocumentIngestionWorkflow:
 
             self._files_processed = unzip_result.file_count
 
-            # TODO PR 4: Step 2 - Detect content types (LLM-based)
-            # TODO PR 4: Step 3 - Apply adaptive chunking
+            # Step 2: Detect content types (LLM-based)
+            self._current_step = "detecting_content"
+            workflow.logger.info("Step 2: Detecting content types...")
+
+            detection_result: ContentDetectionResult = await workflow.execute_activity(
+                "detect_content_types",
+                args=[unzip_result.extract_dir, unzip_result.files],
+                start_to_close_timeout=timedelta(minutes=10),
+                retry_policy=RetryPolicy(
+                    maximum_attempts=3,
+                    initial_interval=timedelta(seconds=2),
+                    maximum_interval=timedelta(seconds=30),
+                ),
+            )
+
+            workflow.logger.info(
+                f"Content detection complete: {detection_result.total_files} files analyzed"
+            )
+
+            # Step 3: Apply adaptive chunking
+            self._current_step = "chunking"
+            workflow.logger.info("Step 3: Chunking files...")
+
+            chunking_result: ChunkingResult = await workflow.execute_activity(
+                "chunk_files",
+                args=[unzip_result.extract_dir, detection_result.detected_files],
+                start_to_close_timeout=timedelta(minutes=10),
+                retry_policy=RetryPolicy(
+                    maximum_attempts=3,
+                    initial_interval=timedelta(seconds=2),
+                    maximum_interval=timedelta(seconds=30),
+                ),
+            )
+
+            workflow.logger.info(
+                f"Chunking complete: {chunking_result.total_chunks} chunks created"
+            )
+
+            self._chunks_created = chunking_result.total_chunks
+
             # TODO PR 5: Step 4 - Generate embeddings
             # TODO PR 5: Step 5 - Index via VectorDB API
 
