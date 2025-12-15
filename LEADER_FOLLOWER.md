@@ -6,6 +6,8 @@ This document explains the distributed consensus implementation for the Vector D
 
 **Key Achievement:** Full Raft consensus protocol with write coordinator, leader election, log replication, and comprehensive testing.
 
+**Important Note:** This is a custom Raft implementation for demonstration and learning purposes. **Production systems should use battle-tested solutions** like etcd, Consul, or vetted libraries (PySyncObj). Implementing consensus algorithms from scratch carries significant risk - subtle bugs can lead to data loss or split-brain scenarios. This implementation demonstrates understanding of distributed systems, not production readiness.
+
 ---
 
 ## Table of Contents
@@ -376,9 +378,62 @@ Throughput increase: 100x
 
 ## Production Considerations
 
-### What We Would Add for Production
+### Production Reality: Use Proven Solutions
 
-#### 1. Observability & Monitoring 📊
+**For real production systems, don't implement Raft from scratch.** Use battle-tested options:
+
+#### Option 1: etcd (Recommended)
+```python
+# Use etcd as coordination service
+import etcd3
+
+etcd = etcd3.client()
+
+# Leader election
+with etcd.lock('leader'):
+    # This node is leader
+    handle_writes()
+
+# Distributed KV store
+etcd.put('/config/leader', 'node-1')
+leader = etcd.get('/config/leader')
+```
+
+**Why etcd:**
+- Battle-tested (Kubernetes uses it)
+- 10+ years of production hardening
+- Comprehensive tooling (metrics, backups, monitoring)
+- Handles all Raft complexity for you
+
+#### Option 2: HashiCorp Consul
+- Service mesh + consensus
+- Built-in service discovery
+- Health checking
+- Multi-datacenter support
+
+#### Option 3: Vetted Python Libraries
+- **PySyncObj**: Mature Python Raft library
+- **raft.py**: Reference implementation
+- Still risky - prefer separate service (etcd/Consul)
+
+**Why Not Custom Implementation:**
+- Consensus bugs are subtle and catastrophic
+- Years of edge case handling in etcd/Consul
+- Active security patches
+- Performance optimizations
+- Production tooling ecosystem
+
+**When Custom Makes Sense:**
+- Educational purposes (like this project)
+- Research prototypes
+- Very specific constraints etcd/Consul can't meet
+- You have a distributed systems team to maintain it
+
+---
+
+### Additional Production Needs
+
+#### 1. Observability & Monitoring
 
 **Metrics (Prometheus):**
 ```python
