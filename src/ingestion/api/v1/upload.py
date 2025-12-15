@@ -104,7 +104,7 @@ async def upload_file(
             f.write(contents)
 
         # Step 3: Start Temporal workflow
-        from ..workflows.document_ingestion_workflow import (
+        from ...workflows.document_ingestion_workflow import (
             DocumentIngestionInput,
             DocumentIngestionWorkflow,
         )
@@ -128,7 +128,7 @@ async def upload_file(
         return UploadResponse(
             message=f"File uploaded successfully: {file.filename}",
             workflow_id=workflow_id,
-            workflow_run_id=handle.first_execution_run_id,
+            workflow_run_id=handle.first_execution_run_id or workflow_id,
             status="accepted",
         )
 
@@ -162,7 +162,7 @@ async def get_workflow_status(
         Workflow status including progress and errors
     """
     try:
-        from ..workflows.document_ingestion_workflow import DocumentIngestionWorkflow
+        from ...workflows.document_ingestion_workflow import DocumentIngestionWorkflow
 
         handle = temporal_client.get_workflow_handle(workflow_id)
 
