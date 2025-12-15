@@ -205,16 +205,27 @@ jobs:
             vectordb=${{ needs.build-and-push.outputs.image_tag }} \
             -n default
 
-          # Update Temporal worker deployment
+          # Handle Temporal worker deployment
           if kubectl get deployment temporal-worker -n default &> /dev/null; then
-            echo "Updating Temporal worker deployment..."
-            # Reapply the manifest to ensure spec is up-to-date, then update image
-            kubectl apply -f k8s/temporal-worker.yaml
+            # Check if it's Helm-managed
+            if kubectl get deployment temporal-worker -n default -o jsonpath='{.metadata.labels.app\.kubernetes\.io/managed-by}' 2>/dev/null | grep -q "Helm"; then
+              echo "⚠️ Found Helm-managed temporal-worker, replacing with our custom worker..."
+              kubectl delete deployment temporal-worker -n default
+              kubectl apply -f k8s/temporal-worker.yaml
+            else
+              echo "Updating custom Temporal worker deployment..."
+              # Reapply the manifest to ensure spec is up-to-date, then update image
+              kubectl apply -f k8s/temporal-worker.yaml
+            fi
             kubectl set image deployment/temporal-worker \
               worker=${{ needs.build-and-push.outputs.image_tag }} \
               -n default
           else
-            echo "⚠️ Temporal worker deployment not found, skipping update"
+            echo "⚠️ Temporal worker deployment not found, creating it..."
+            kubectl apply -f k8s/temporal-worker.yaml
+            kubectl set image deployment/temporal-worker \
+              worker=${{ needs.build-and-push.outputs.image_tag }} \
+              -n default
           fi
 
           # Annotate deployments with release info
