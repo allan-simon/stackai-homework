@@ -239,8 +239,8 @@ class TestElectionLockReentrancy:
                     return RequestVoteResponse(term=term, vote_granted=vote_granted)
             return None
 
-        # Patch at the module level where RaftNode imports it
-        with patch("vectordb.clustering.raft_node.RaftRPCClient") as mock_rpc_class:
+        # Patch at the original module location (local imports will get the patched version)
+        with patch("vectordb.clustering.raft_rpc.RaftRPCClient") as mock_rpc_class:
             # Configure the mock RPC client
             mock_rpc_instance = AsyncMock()
             mock_rpc_instance.send_request_vote = mock_send_request_vote
@@ -313,8 +313,8 @@ class TestElectionLockReentrancy:
                     return RequestVoteResponse(term=term, vote_granted=vote_granted)
             return None
 
-        # Patch at the module level where RaftNode imports it
-        with patch("vectordb.clustering.raft_node.RaftRPCClient") as mock_rpc_class:
+        # Patch at the original module location (local imports will get the patched version)
+        with patch("vectordb.clustering.raft_rpc.RaftRPCClient") as mock_rpc_class:
             mock_rpc_instance = AsyncMock()
             mock_rpc_instance.send_request_vote = mock_send_request_vote
             mock_rpc_instance.close = AsyncMock()
@@ -369,8 +369,8 @@ class TestElectionLockReentrancy:
             """Mock RPC that denies votes to force multiple elections."""
             return RequestVoteResponse(term=request.term, vote_granted=False)
 
-        # Patch at the module level where RaftNode imports it
-        with patch("vectordb.clustering.raft_node.RaftRPCClient") as mock_rpc_class:
+        # Patch at the original module location (local imports will get the patched version)
+        with patch("vectordb.clustering.raft_rpc.RaftRPCClient") as mock_rpc_class:
             mock_rpc_instance = AsyncMock()
             mock_rpc_instance.send_request_vote = mock_send_request_vote_deny
             mock_rpc_instance.close = AsyncMock()
