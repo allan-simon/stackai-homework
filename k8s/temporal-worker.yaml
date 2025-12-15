@@ -36,6 +36,9 @@ spec:
         app.kubernetes.io/component: worker
         app.kubernetes.io/part-of: temporal
     spec:
+      # Use service account with IRSA for S3 access
+      serviceAccountName: ingestion-service-account
+
       containers:
       - name: worker
         # Use the same image as the vectordb API since it contains the workflow code

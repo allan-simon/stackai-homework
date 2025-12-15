@@ -162,3 +162,34 @@ output "temporal_frontend_endpoint" {
   description = "Temporal frontend gRPC endpoint (internal to cluster)"
   value       = "temporal-frontend.default.svc.cluster.local:7233"
 }
+
+# S3 Ingestion Storage Outputs
+output "s3_ingestion_bucket_name" {
+  description = "Name of the S3 bucket for ingestion file uploads"
+  value       = aws_s3_bucket.ingestion_uploads.bucket
+}
+
+output "s3_ingestion_bucket_arn" {
+  description = "ARN of the S3 bucket for ingestion file uploads"
+  value       = aws_s3_bucket.ingestion_uploads.arn
+}
+
+output "ingestion_service_account_role_arn" {
+  description = "ARN of the IAM role for ingestion service account (IRSA)"
+  value       = aws_iam_role.ingestion_service_account.arn
+}
+
+output "ingestion_service_account_role_name" {
+  description = "Name of the IAM role for ingestion service account"
+  value       = aws_iam_role.ingestion_service_account.name
+}
+
+output "kubectl_apply_ingestion_sa_command" {
+  description = "Command to apply ingestion service account with correct IAM role ARN"
+  value       = "sed -i 's|PLACEHOLDER_IAM_ROLE_ARN|${aws_iam_role.ingestion_service_account.arn}|g' k8s/serviceaccount-ingestion.yaml && kubectl apply -f k8s/serviceaccount-ingestion.yaml"
+}
+
+output "kubectl_update_configmap_command" {
+  description = "Command to update ConfigMap with S3 bucket name"
+  value       = "sed -i 's|PLACEHOLDER_S3_BUCKET_NAME|${aws_s3_bucket.ingestion_uploads.bucket}|g' k8s/configmap.yaml && kubectl apply -f k8s/configmap.yaml"
+}
