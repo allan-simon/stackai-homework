@@ -13,7 +13,6 @@ from temporalio.api.common.v1 import Payload
 from temporalio.converter import (
     CompositePayloadConverter,
     DataConverter,
-    DefaultPayloadConverter,
     EncodingPayloadConverter,
     PayloadCodec,
 )
@@ -116,15 +115,28 @@ def create_data_converter() -> DataConverter:
     - JSON: 3.0 MB ❌
     - MessagePack + Gzip: ~0.3-0.6 MB ✅
     """
-    # Get default converters and add MessagePack
-    default_converter = DefaultPayloadConverter()
-    converters = [MessagePackPayloadConverter()] + list(default_converter.converters.values())
-
-    # Create composite converter
-    payload_converter = CompositePayloadConverter(*converters)
-
-    # Create data converter with Gzip codec
-    return DataConverter(
-        payload_converter_class=payload_converter.__class__,
-        payload_codec=GzipPayloadCodec(),
+    # Create composite converter with MessagePack + all default converters
+    # MessagePack first (highest priority), then fall back to defaults
+    from temporalio.converter import (
+        BinaryNullPayloadConverter,
+        BinaryPlainPayloadConverter,
+        BinaryProtoPayloadConverter,
+        JSONPlainPayloadConverter,
+        JSONProtoPayloadConverter,
     )
+
+    payload_converter = CompositePayloadConverter(
+        MessagePackPayloadConverter(),
+        BinaryNullPayloadConverter(),
+        BinaryPlainPayloadConverter(),
+        JSONProtoPayloadConverter(),
+        BinaryProtoPayloadConverter(),
+        JSONPlainPayloadConverter(),
+    )
+
+    # Create data converter with custom payload converter and Gzip codec
+    # We use object.__setattr__ to bypass the frozen dataclass
+    data_converter = DataConverter(payload_codec=GzipPayloadCodec())
+    object.__setattr__(data_converter, "payload_converter", payload_converter)
+
+    return data_converter
