@@ -60,11 +60,15 @@ class DocumentIngestionWorkflow:
         self._status = "initializing"
         self._files_processed = 0
         self._chunks_created = 0
+        self._embeddings_created = 0
+        self._chunks_indexed = 0
         self._errors: list[str] = []
         self._current_step = "starting"
         self._current_progress = 0  # 0-100
         self._detection_errors = 0
         self._chunking_errors = 0
+        self._embedding_errors = 0
+        self._indexing_errors = 0
 
     @workflow.run
     async def run(self, input: DocumentIngestionInput) -> DocumentIngestionResult:
@@ -167,10 +171,69 @@ class DocumentIngestionWorkflow:
             )
 
             self._chunks_created = chunking_result_data["total_chunks"]
-            self._current_progress = 75  # Chunking complete
+            self._current_progress = 60  # Chunking complete
 
-            # TODO PR 5: Step 4 - Generate embeddings
-            # TODO PR 5: Step 5 - Index via VectorDB API
+            # Step 4: Generate embeddings via Cohere API
+            self._current_step = "generating_embeddings"
+            workflow.logger.info("Step 4: Generating embeddings...")
+
+            embedding_result_data = await workflow.execute_activity(
+                "generate_embeddings",
+                chunking_result_data["chunked_files"],
+                start_to_close_timeout=timedelta(minutes=30),
+                heartbeat_timeout=timedelta(seconds=30),
+                retry_policy=RetryPolicy(
+                    maximum_attempts=3,
+                    initial_interval=timedelta(seconds=5),
+                    maximum_interval=timedelta(seconds=60),
+                ),
+            )
+
+            # Track embedding errors
+            self._embedding_errors = len(embedding_result_data["failed_chunks"])
+            if embedding_result_data["failed_chunks"]:
+                for error in embedding_result_data["failed_chunks"]:
+                    self._errors.append(
+                        f"Embedding failed for {error['file_path']}: {error['error_message']}"
+                    )
+                workflow.logger.warning(f"Embedding: {self._embedding_errors} chunks failed")
+
+            self._embeddings_created = embedding_result_data["total_embeddings"]
+            workflow.logger.info(
+                f"Embedding complete: {self._embeddings_created} embeddings created, "
+                f"{self._embedding_errors} failed"
+            )
+
+            self._current_progress = 80  # Embeddings complete
+
+            # Step 5: Index via VectorDB API
+            self._current_step = "indexing"
+            workflow.logger.info("Step 5: Indexing chunks...")
+
+            indexing_result_data = await workflow.execute_activity(
+                "index_chunks",
+                args=[embedding_result_data["embedded_chunks"], input.library_id],
+                start_to_close_timeout=timedelta(minutes=10),
+                heartbeat_timeout=timedelta(seconds=30),
+                retry_policy=RetryPolicy(
+                    maximum_attempts=3,
+                    initial_interval=timedelta(seconds=2),
+                    maximum_interval=timedelta(seconds=30),
+                ),
+            )
+
+            # Track indexing results
+            self._chunks_indexed = indexing_result_data["indexed_count"]
+            self._indexing_errors = indexing_result_data["failed_count"]
+
+            if self._indexing_errors > 0:
+                self._errors.append(f"Indexing failed for {self._indexing_errors} chunks")
+                workflow.logger.warning(f"Indexing: {self._indexing_errors} chunks failed")
+
+            workflow.logger.info(
+                f"Indexing complete: {self._chunks_indexed} chunks indexed, "
+                f"{self._indexing_errors} failed"
+            )
 
             self._status = "completed"
             self._current_step = "done"
@@ -210,9 +273,13 @@ class DocumentIngestionWorkflow:
             "progress": self._current_progress,  # 0-100
             "files_processed": self._files_processed,
             "chunks_created": self._chunks_created,
+            "embeddings_created": self._embeddings_created,
+            "chunks_indexed": self._chunks_indexed,
             "errors": self._errors,
             "detection_errors": self._detection_errors,
             "chunking_errors": self._chunking_errors,
+            "embedding_errors": self._embedding_errors,
+            "indexing_errors": self._indexing_errors,
             "total_errors": len(self._errors),
         }
 

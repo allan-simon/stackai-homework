@@ -10,7 +10,7 @@ import os
 import tempfile
 import zipfile
 from dataclasses import dataclass
-from typing import List
+from typing import List, cast
 
 from temporalio import activity
 
@@ -443,4 +443,251 @@ async def chunk_files(extract_dir: str, detected_files: List[DetectedFile]) -> C
         total_chunks=total_chunks,
         failed_files=failed_files,
         files_processed=files_processed,
+    )
+
+
+@dataclass
+class EmbeddedChunk:
+    """A chunk with its embedding"""
+
+    file_path: str
+    chunk_index: int
+    chunk_content: str
+    embedding: List[float]
+    metadata: dict
+
+
+@dataclass
+class EmbeddingResult:
+    """Result from generating embeddings"""
+
+    embedded_chunks: List[EmbeddedChunk]
+    total_embeddings: int
+    failed_chunks: List[FileError]
+    chunks_processed: int
+
+
+@activity.defn(name="generate_embeddings")
+async def generate_embeddings(chunked_files: List[dict]) -> EmbeddingResult:
+    """
+    Generate embeddings for all chunks using Cohere API.
+
+    Processes chunks in batches for efficiency and reports progress via heartbeats.
+    Individual chunk failures don't stop processing.
+
+    Args:
+        chunked_files: List of ChunkedFile dicts with chunks to embed
+
+    Returns:
+        EmbeddingResult with embeddings and any errors
+    """
+    import cohere
+    import os
+
+    activity.logger.info(f"Generating embeddings for chunks from {len(chunked_files)} files")
+
+    # Initialize Cohere client
+    api_key = os.getenv("COHERE_API_KEY")
+    if not api_key:
+        raise ValueError("COHERE_API_KEY environment variable not set")
+
+    co = cohere.Client(api_key)
+
+    embedded_chunks = []
+    failed_chunks = []
+    chunks_processed = 0
+
+    # Batch size for Cohere API (max 96 per request)
+    BATCH_SIZE = 96
+
+    # Collect all chunks to embed
+    all_chunks_to_embed = []
+    for file_dict in chunked_files:
+        file_path = file_dict["file_path"]
+        chunks = file_dict["chunks"]
+        metadata_list = file_dict["chunk_metadata"]
+
+        for chunk_idx, (chunk_content, chunk_metadata) in enumerate(zip(chunks, metadata_list)):
+            all_chunks_to_embed.append(
+                {
+                    "file_path": file_path,
+                    "chunk_index": chunk_idx,
+                    "content": chunk_content,
+                    "metadata": chunk_metadata,
+                }
+            )
+
+    total_chunks = len(all_chunks_to_embed)
+    activity.logger.info(f"Total chunks to embed: {total_chunks}")
+
+    # Process in batches
+    for batch_start in range(0, total_chunks, BATCH_SIZE):
+        batch_end = min(batch_start + BATCH_SIZE, total_chunks)
+        batch = all_chunks_to_embed[batch_start:batch_end]
+
+        try:
+            # Report progress
+            activity.heartbeat(
+                {
+                    "chunks_processed": batch_start,
+                    "total_chunks": total_chunks,
+                    "batch_number": batch_start // BATCH_SIZE + 1,
+                }
+            )
+
+            # Extract texts for this batch
+            texts = [chunk["content"] for chunk in batch]
+
+            # Call Cohere API
+            response = co.embed(
+                texts=texts,
+                model="embed-english-v3.0",
+                input_type="search_document",
+            )
+
+            # Store results
+            for chunk_info, embedding in zip(batch, response.embeddings):
+                embedded_chunks.append(
+                    EmbeddedChunk(
+                        file_path=chunk_info["file_path"],
+                        chunk_index=chunk_info["chunk_index"],
+                        chunk_content=chunk_info["content"],
+                        embedding=cast(list[float], list(embedding)),
+                        metadata=chunk_info["metadata"],
+                    )
+                )
+                chunks_processed += 1
+
+            activity.logger.info(
+                f"Batch {batch_start // BATCH_SIZE + 1}: Embedded {len(batch)} chunks"
+            )
+
+        except Exception as e:
+            error_msg = str(e)
+            error_type = type(e).__name__
+            activity.logger.error(f"Failed to embed batch {batch_start}-{batch_end}: {error_msg}")
+
+            # Track failed chunks
+            for chunk_info in batch:
+                failed_chunks.append(
+                    FileError(
+                        file_path=f"{chunk_info['file_path']}:chunk{chunk_info['chunk_index']}",
+                        error_message=error_msg,
+                        error_type=error_type,
+                    )
+                )
+
+    activity.logger.info(
+        f"Embedding complete: {chunks_processed} succeeded, {len(failed_chunks)} failed"
+    )
+
+    return EmbeddingResult(
+        embedded_chunks=embedded_chunks,
+        total_embeddings=chunks_processed,
+        failed_chunks=failed_chunks,
+        chunks_processed=chunks_processed,
+    )
+
+
+@dataclass
+class IndexingResult:
+    """Result from indexing chunks into VectorDB"""
+
+    indexed_count: int
+    failed_count: int
+    library_id: str
+    document_ids: List[str]
+
+
+@activity.defn(name="index_chunks")
+async def index_chunks(embedded_chunks: List[dict], library_id: str) -> IndexingResult:
+    """
+    Index embedded chunks into VectorDB via API.
+
+    Creates a document for each source file and indexes all its chunks.
+    Reports progress via heartbeats.
+
+    Args:
+        embedded_chunks: List of EmbeddedChunk dicts
+        library_id: Library to index into
+
+    Returns:
+        IndexingResult with counts and document IDs
+    """
+    import httpx
+
+    activity.logger.info(f"Indexing {len(embedded_chunks)} chunks into library {library_id}")
+
+    # Group chunks by file
+    chunks_by_file: dict[str, list[dict]] = {}
+    for chunk_dict in embedded_chunks:
+        file_path = chunk_dict["file_path"]
+        if file_path not in chunks_by_file:
+            chunks_by_file[file_path] = []
+        chunks_by_file[file_path].append(chunk_dict)
+
+    indexed_count = 0
+    failed_count = 0
+    document_ids = []
+
+    # TODO: Get VectorDB API URL from config
+    vectordb_url = "http://localhost:8000"
+
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        for file_idx, (file_path, file_chunks) in enumerate(chunks_by_file.items(), 1):
+            try:
+                # Report progress
+                activity.heartbeat(
+                    {
+                        "files_processed": file_idx,
+                        "total_files": len(chunks_by_file),
+                        "chunks_indexed": indexed_count,
+                    }
+                )
+
+                # Create document
+                doc_name = file_path.split("/")[-1]  # Just filename
+                doc_response = await client.post(
+                    f"{vectordb_url}/api/v1/libraries/{library_id}/documents",
+                    json={"name": doc_name, "metadata": {"source_path": file_path}},
+                )
+                doc_response.raise_for_status()
+                doc_id = doc_response.json()["id"]
+                document_ids.append(doc_id)
+
+                # Index chunks for this document
+                chunks_payload = []
+                for chunk_dict in file_chunks:
+                    chunks_payload.append(
+                        {
+                            "content": chunk_dict["chunk_content"],
+                            "embedding": chunk_dict["embedding"],
+                            "metadata": chunk_dict["metadata"],
+                        }
+                    )
+
+                chunks_response = await client.post(
+                    f"{vectordb_url}/api/v1/libraries/{library_id}/documents/{doc_id}/chunks",
+                    json={"chunks": chunks_payload},
+                )
+                chunks_response.raise_for_status()
+
+                indexed_count += len(file_chunks)
+                activity.logger.info(
+                    f"Indexed {len(file_chunks)} chunks for {file_path} (doc {doc_id})"
+                )
+
+            except Exception as e:
+                activity.logger.error(f"Failed to index {file_path}: {e}")
+                failed_count += len(file_chunks)
+
+    activity.logger.info(
+        f"Indexing complete: {indexed_count} chunks indexed, {failed_count} failed"
+    )
+
+    return IndexingResult(
+        indexed_count=indexed_count,
+        failed_count=failed_count,
+        library_id=library_id,
+        document_ids=document_ids,
     )
