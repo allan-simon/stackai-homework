@@ -1,8 +1,7 @@
-# Workspace protection - prevent accidental apply on default workspace
+# Workspace protection - must explicitly select staging or production workspace
 locals {
   workspace_check = (
-    terraform.workspace != "default" ||
-    var.environment == "dev" # Allow default workspace only for dev environment
+    terraform.workspace != "default"
   ) ? true : tobool("ERROR: Cannot run Terraform on 'default' workspace. Use: terraform workspace select staging|production")
 
   # Canary check - ensure confirm_environment matches workspace
@@ -13,7 +12,6 @@ locals {
   # Protect against using wrong variables for workspace
   # Each environment should have its own VPC CIDR to prevent accidental cross-environment changes
   vpc_cidr_check = (
-    (terraform.workspace == "default" && var.vpc_cidr == "10.0.0.0/16") ||
     (terraform.workspace == "staging" && var.vpc_cidr == "10.1.0.0/16") ||
     (terraform.workspace == "production" && var.vpc_cidr == "10.2.0.0/16")
   ) ? true : tobool("ERROR: VPC CIDR mismatch! Use: terraform plan -var-file=${terraform.workspace}.tfvars")
