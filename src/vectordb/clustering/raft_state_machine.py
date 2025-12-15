@@ -5,7 +5,6 @@ storage layer. It deserializes Raft log entries and applies them to the appropri
 repositories (chunks, documents, libraries).
 """
 
-import asyncio
 import logging
 from datetime import UTC, datetime
 from typing import Any
@@ -67,27 +66,6 @@ class RaftStateMachine:
         self.chunk_repo = chunk_repo
         self.document_repo = document_repo
         self.library_repo = library_repo
-
-    def apply_log_entry_sync(self, entry: LogEntry) -> None:
-        """Synchronous wrapper for apply_log_entry.
-
-        This method is called by Raft (which is synchronous) and runs the
-        async apply_log_entry in a new event loop.
-
-        Args:
-            entry: The committed log entry to apply
-        """
-        try:
-            # Create new event loop for this thread (Raft runs in its own thread)
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-            try:
-                loop.run_until_complete(self.apply_log_entry(entry))
-            finally:
-                loop.close()
-        except Exception as e:
-            logger.error(f"Error applying log entry {entry.index}: {e}")
-            raise
 
     async def apply_log_entry(self, entry: LogEntry) -> None:
         """Apply a committed log entry to the database.
