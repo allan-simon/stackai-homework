@@ -57,7 +57,7 @@ services:
       - demo-network
     depends_on:
       temporal:
-        condition: service_healthy
+        condition: service_started
       postgresql:
         condition: service_healthy
     restart: unless-stopped
@@ -103,7 +103,7 @@ services:
       - demo-network
     depends_on:
       temporal:
-        condition: service_healthy
+        condition: service_started
       postgresql:
         condition: service_healthy
     restart: unless-stopped
@@ -149,7 +149,7 @@ services:
       - demo-network
     depends_on:
       temporal:
-        condition: service_healthy
+        condition: service_started
       postgresql:
         condition: service_healthy
     restart: unless-stopped
@@ -226,12 +226,7 @@ services:
       postgresql:
         condition: service_healthy
     restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "tctl", "--address", "localhost:7233", "cluster", "health"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 30s
+    # NOTE: Don't add a healthcheck - it causes issues with container startup
 
   temporal-ui:
     image: temporalio/ui:2.34.0
@@ -245,7 +240,7 @@ services:
       - demo-network
     depends_on:
       temporal:
-        condition: service_healthy
+        condition: service_started
     restart: unless-stopped
 
   temporal-worker:
@@ -265,7 +260,7 @@ services:
       - demo-network
     depends_on:
       temporal:
-        condition: service_healthy
+        condition: service_started
       node-1:
         condition: service_healthy
       node-2:
@@ -297,7 +292,7 @@ services:
       - demo-network
     depends_on:
       temporal:
-        condition: service_healthy
+        condition: service_started
       node-1:
         condition: service_healthy
       node-2:
