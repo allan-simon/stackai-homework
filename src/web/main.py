@@ -9,7 +9,8 @@ from fastapi import FastAPI
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from .html.health import router as html_router
+from .html.health import router as health_router
+from .html.libraries import router as libraries_router
 
 
 def create_web_app() -> FastAPI:
@@ -35,7 +36,8 @@ def create_web_app() -> FastAPI:
     )
 
     # Include HTML fragment endpoints (for HTMX)
-    _app.include_router(html_router, prefix="/html")
+    _app.include_router(health_router, prefix="/html")
+    _app.include_router(libraries_router, prefix="/html")
 
     # Mount static files
     project_root = Path(__file__).parent.parent.parent

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Libraries - Vector Database</title>
+    <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 min-h-screen flex flex-col">
+    <header class="bg-white shadow-sm">
+        <x-container class="block max-w-7xl mx-auto px-6 py-4">
+            <x-header-content class="block flex items-center justify-between">
+                <x-branding class="block">
+                    <h1 class="text-2xl font-bold text-gray-900">Vector Database</h1>
+                    <p class="text-sm text-gray-600">Library Management</p>
+                </x-branding>
+                <nav class="flex space-x-4">
+                    <a href="/web/static/index.html" class="text-gray-600 hover:text-gray-900">Home</a>
+                    <a href="/web/static/libraries.html" class="text-blue-600 font-semibold">Libraries</a>
+                    <a href="/docs" class="text-gray-600 hover:text-gray-900">API Docs</a>
+                </nav>
+            </x-header-content>
+        </x-container>
+    </header>
+
+    <main class="flex-1 max-w-7xl mx-auto px-6 py-8 w-full">
+        <!-- Page Header -->
+        <x-page-header class="block mb-8">
+            <h2 class="text-3xl font-bold text-gray-900 mb-2">Manage Libraries</h2>
+            <p class="text-gray-600">Create, view, and delete vector libraries. Each library can store documents with embeddings for similarity search.</p>
+        </x-page-header>
+
+        <!-- Create Library Form -->
+        <x-create-form class="block bg-white rounded-lg shadow p-6 mb-8">
+            <h3 class="text-xl font-semibold text-gray-900 mb-4">Create New Library</h3>
+            <form hx-post="/web/html/libraries" hx-target="#libraries-container" hx-swap="innerHTML" class="space-y-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label for="name" class="block text-sm font-medium text-gray-700 mb-1">Library Name*</label>
+                        <input
+                            type="text"
+                            id="name"
+                            name="name"
+                            required
+                            placeholder="my-library"
+                            class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        />
+                    </div>
+                    <div>
+                        <label for="vector_dimension" class="block text-sm font-medium text-gray-700 mb-1">Vector Dimension*</label>
+                        <input
+                            type="number"
+                            id="vector_dimension"
+                            name="vector_dimension"
+                            value="768"
+                            required
+                            min="1"
+                            class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        />
+                    </div>
+                </div>
+                <div>
+                    <label for="description" class="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                    <input
+                        type="text"
+                        id="description"
+                        name="description"
+                        placeholder="Optional description"
+                        class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    />
+                </div>
+                <div>
+                    <label for="index_type" class="block text-sm font-medium text-gray-700 mb-1">Index Type</label>
+                    <select
+                        id="index_type"
+                        name="index_type"
+                        class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    >
+                        <option value="flat">Flat (Exact search, slower for large datasets)</option>
+                        <option value="ivf">IVF (Approximate search with clustering)</option>
+                        <option value="hnsw">HNSW (Fast approximate search with graphs)</option>
+                    </select>
+                </div>
+                <div>
+                    <button
+                        type="submit"
+                        class="bg-blue-600 hover:bg-blue-700 text-white font-medium px-6 py-2 rounded-md transition"
+                    >
+                        Create Library
+                    </button>
+                </div>
+            </form>
+        </x-create-form>
+
+        <!-- Libraries List -->
+        <x-libraries-section class="block">
+            <h3 class="text-xl font-semibold text-gray-900 mb-4">Your Libraries</h3>
+            <div
+                id="libraries-container"
+                hx-get="/web/html/libraries"
+                hx-trigger="load"
+                hx-swap="innerHTML"
+                class="min-h-[200px] flex items-center justify-center"
+            >
+                <x-loading class="block text-gray-500">Loading libraries...</x-loading>
+            </div>
+        </x-libraries-section>
+    </main>
+
+    <footer class="bg-white border-t border-gray-200 mt-auto">
+        <x-container class="block max-w-7xl mx-auto px-6 py-4">
+            <p class="text-center text-sm text-gray-600">Vector Database API © 2024</p>
+        </x-container>
+    </footer>
+
+    <!-- HTMX Error Handler -->
+    <script>
+        document.body.addEventListener('htmx:responseError', (event) => {
+            const container = document.getElementById('libraries-container');
+            if (container) {
+                container.innerHTML = '<x-error-state class="block text-center py-8 text-red-600"><p>Error: ' + event.detail.error + '</p></x-error-state>';
+            }
+        });
+    </script>
+</body>
+</html>
