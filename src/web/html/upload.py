@@ -3,7 +3,6 @@ HTML fragment endpoints for document upload
 Returns formatted HTML for HTMX consumption
 """
 
-import os
 import tempfile
 import uuid
 from pathlib import Path
@@ -12,6 +11,8 @@ import httpx
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import HTMLResponse
 from temporalio.client import Client
+
+from web.config import settings
 
 from ..client import get_vectordb_client
 
@@ -25,9 +26,8 @@ async def get_temporal_client() -> Client:
     Returns:
         Temporal client instance
     """
-    temporal_host = os.getenv("TEMPORAL_HOST", "localhost:7233")
     try:
-        client = await Client.connect(temporal_host)
+        client = await Client.connect(settings.temporal_host)
         return client
     except Exception as e:
         raise HTTPException(
@@ -130,15 +130,13 @@ async def upload_file_html(
             f.write(contents)
 
         # Call ingestion API
-        ingestion_url = os.getenv("INGESTION_API_URL", "http://localhost:8000/ingest/api/v1")
-
         async with httpx.AsyncClient(timeout=30.0) as http_client:
             with open(temp_file_path, "rb") as f:
                 files = {"file": (file.filename, f, "application/zip")}
                 data = {"library_id": library_id}
 
                 response = await http_client.post(
-                    f"{ingestion_url}/upload",
+                    f"{settings.ingestion_api_url}/upload",
                     files=files,
                     data=data,
                 )
@@ -220,10 +218,8 @@ async def get_upload_status_html(workflow_id: str) -> str:
     """
     try:
         # Query ingestion API for status
-        ingestion_url = os.getenv("INGESTION_API_URL", "http://localhost:8000/ingest/api/v1")
-
         async with httpx.AsyncClient(timeout=10.0) as http_client:
-            response = await http_client.get(f"{ingestion_url}/status/{workflow_id}")
+            response = await http_client.get(f"{settings.ingestion_api_url}/status/{workflow_id}")
 
             if response.status_code != 200:
                 return """

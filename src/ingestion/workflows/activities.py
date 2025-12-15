@@ -14,6 +14,8 @@ from typing import List, cast
 
 from temporalio import activity
 
+from ingestion.config import settings
+
 logger = logging.getLogger(__name__)
 
 # Zip bomb protection limits
@@ -572,16 +574,11 @@ async def generate_embeddings(chunked_files: List[dict]) -> EmbeddingResult:
     """
     import gc
     import cohere
-    import os
 
     activity.logger.info(f"Generating embeddings for chunks from {len(chunked_files)} files")
 
     # Initialize Cohere client
-    api_key = os.getenv("COHERE_API_KEY")
-    if not api_key:
-        raise ValueError("COHERE_API_KEY environment variable not set")
-
-    co = cohere.Client(api_key)
+    co = cohere.Client(settings.cohere_api_key)
 
     embedded_chunks = []
     failed_chunks = []
