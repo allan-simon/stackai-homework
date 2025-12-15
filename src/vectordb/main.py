@@ -63,9 +63,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
 
     # Initialize repositories
     from .repositories.chunk import ChunkRepository
+    from .repositories.document import DocumentRepository
     from .repositories.library import LibraryRepository
 
     library_repo = LibraryRepository(db)
+    document_repo = DocumentRepository(db)
     chunk_repo = ChunkRepository(db)
 
     # Initialize IndexManager (application-scoped singleton)
@@ -107,16 +109,30 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
         try:
             logger.info("Raft node ID configured, initializing Raft consensus...")
             from .clustering import RaftNode, create_cluster_config_from_env
+            from .clustering.raft_state_machine import RaftStateMachine
 
+            # Create Raft configuration
             raft_config = create_cluster_config_from_env()
             raft_node = RaftNode(raft_config)
+
+            # Create and wire up state machine
+            state_machine = RaftStateMachine(
+                chunk_repo=chunk_repo,
+                document_repo=document_repo,
+                library_repo=library_repo,
+            )
+            raft_node.set_state_machine_callback(state_machine.apply_log_entry)
+            logger.info("RaftStateMachine callback registered")
+
+            # Start Raft node
             await raft_node.start()
 
             # Store Raft node in app.state (FastAPI best practice)
             app.state.raft_node = raft_node
 
             logger.info(
-                f"Raft node {raft_node.node_id} started ({len(raft_config.nodes)}-node cluster)"
+                f"Raft node {raft_node.node_id} started with SQLite integration "
+                f"({len(raft_config.nodes)}-node cluster)"
             )
         except Exception as e:
             logger.error(f"Failed to initialize Raft: {e}", exc_info=True)
