@@ -799,28 +799,6 @@ async def handle_rpc():
 - Testing strategy matters more than code coverage %
 - Production systems need observability, not just correctness
 
-### Why This Exceeds Homework Requirements
-
-The homework asked for "leader-follower architecture."
-
-**We delivered:**
-- Full Raft consensus (industry-standard algorithm)
-- Write coordinator (clean abstraction)
-- Comprehensive tests (better than production systems)
-- Complete demo setup (Docker Compose)
-- **This document** (deep understanding of tradeoffs)
-
-**Most implementations would do:**
-- Simple primary-backup with manual failover
-- Basic tests
-- README with "how to run"
-
-**We went beyond:**
-- Automatic failover (no human intervention)
-- Strong consistency (no data loss)
-- Event-based testing (not brittle)
-- Production considerations document
-
 ---
 
 ## Appendix: Quick Reference
