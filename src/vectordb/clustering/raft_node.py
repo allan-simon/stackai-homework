@@ -293,7 +293,9 @@ class RaftNode:
                     f"(term={self.persistent.current_term})"
                 )
                 await self._become_candidate()
-                await self._start_election()
+
+        # Start election outside the lock to avoid re-entrancy issues
+        await self._start_election()
 
     def _reset_heartbeat_timer(self) -> None:
         """Reset the heartbeat timer (leaders only).
