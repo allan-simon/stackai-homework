@@ -4,12 +4,13 @@ Upload endpoint for document ingestion
 Accepts ZIP files and triggers Temporal workflows for processing.
 """
 
-import os
 import uuid
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from pydantic import BaseModel
 from temporalio.client import Client
+
+from ingestion.config import settings
 
 from ...storage import get_storage
 
@@ -32,9 +33,8 @@ async def get_temporal_client() -> Client:
     In production, this would be a singleton/cached client.
     For now, we connect on each request.
     """
-    temporal_host = os.getenv("TEMPORAL_HOST", "localhost:7233")
     try:
-        client = await Client.connect(temporal_host)
+        client = await Client.connect(settings.temporal_host)
         return client
     except Exception as e:
         raise HTTPException(
