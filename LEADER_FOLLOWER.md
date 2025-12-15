@@ -460,7 +460,7 @@ ssl_context.load_cert_chain("node.crt", "node.key")
 - Prevent unauthorized nodes joining cluster
 - Client authentication (API key / JWT)
 
-#### 5. Operational Excellence 🛠️
+#### 5. Operations
 
 **Rolling Updates:**
 ```bash
