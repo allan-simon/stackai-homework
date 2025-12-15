@@ -28,6 +28,11 @@ data:
   # Temporal frontend gRPC endpoint for workflow execution (from Helm deployment)
   TEMPORAL_HOST: "temporal-frontend:7233"
 
+  # Web Service Configuration (for SDK Raft cluster support)
+  # Comma-separated list of VectorDB nodes for leader discovery and failover
+  # Used by web service SDK client to connect to Raft cluster
+  VECTORDB_URL: "http://vectordb-raft-0.vectordb-raft-headless:8000,http://vectordb-raft-1.vectordb-raft-headless:8000,http://vectordb-raft-2.vectordb-raft-headless:8000"
+
   # S3 Configuration for File Storage
   # Set this to enable S3 storage for ingestion file uploads
   # If not set, uses local filesystem storage
