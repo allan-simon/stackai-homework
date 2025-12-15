@@ -1,5 +1,8 @@
 # Production Environment Configuration
 
+# Canary variable - must match workspace name
+confirm_environment = "production"
+
 # AWS Configuration
 aws_region   = "eu-west-1"
 environment  = "production"

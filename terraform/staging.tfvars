@@ -1,5 +1,8 @@
 # Staging Environment Configuration
 
+# Canary variable - must match workspace name (prevents accidental wrong-environment applies)
+confirm_environment = "staging"
+
 # AWS Configuration
 aws_region   = "eu-west-1"
 environment  = "staging"
@@ -40,12 +43,12 @@ enable_nodeport_access = false
 # AWS Load Balancer Controller IAM role is automatically created when EKS is enabled
 
 # EKS Node Groups
-# Staging: 2 t3.medium nodes with SPOT for cost optimization
+# Staging: 2 t3.large nodes with SPOT for cost optimization (upgraded for Temporal)
 # Same rationale as dev - fault-tolerant architecture supports spot instances
 eks_node_groups = {
   general = {
-    # Instance pool: All 2 vCPU, 4 GiB RAM instances
-    instance_types = ["t3.medium", "t3a.medium", "t2.medium"]
+    # Instance pool: All 2 vCPU, 8 GiB RAM instances (upgraded from medium to large for Temporal)
+    instance_types = ["t3.large", "t3a.large", "t2.large"]
     capacity_type  = "SPOT"
     disk_size      = 40
     desired_size   = 2

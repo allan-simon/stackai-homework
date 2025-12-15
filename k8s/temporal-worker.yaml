@@ -34,10 +34,10 @@ spec:
       - name: worker
         # Use the same image as the vectordb API since it contains the workflow code
         image: 730100657422.dkr.ecr.eu-west-1.amazonaws.com/vectordb-staging:staging-latest
-        imagePullPolicy: IfNotPresent
+        imagePullPolicy: Always
 
-        # Run the worker module
-        command: ["python", "-m", "vectordb.workflows.worker"]
+        # Run the worker module with uv (required for package management)
+        command: ["uv", "run", "python", "-m", "vectordb.workflows.worker"]
 
         # Environment variables from ConfigMap
         envFrom:

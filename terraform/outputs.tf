@@ -147,23 +147,18 @@ output "aws_load_balancer_controller_policy_arn" {
   value       = aws_iam_policy.aws_load_balancer_controller.arn
 }
 
-# Temporal Infrastructure Outputs
-output "temporal_server_deployed" {
-  description = "Indicates if Temporal server has been deployed"
-  value       = length(kubectl_manifest.temporal_server) > 0
-}
-
-output "temporal_worker_deployed" {
-  description = "Indicates if Temporal worker has been deployed"
-  value       = length(kubectl_manifest.temporal_worker) > 0
+# Temporal Infrastructure Outputs (Helm Chart)
+output "temporal_deployed" {
+  description = "Indicates if Temporal has been deployed via Helm"
+  value       = helm_release.temporal.status == "deployed"
 }
 
 output "temporal_access_command" {
   description = "Command to access Temporal Web UI"
-  value       = "kubectl port-forward svc/temporal-server 8233:8233 -n default"
+  value       = "kubectl port-forward svc/temporal-web 8233:8233 -n default"
 }
 
-output "temporal_server_endpoint" {
-  description = "Temporal server gRPC endpoint (internal to cluster)"
-  value       = "temporal-server:7233"
+output "temporal_frontend_endpoint" {
+  description = "Temporal frontend gRPC endpoint (internal to cluster)"
+  value       = "temporal-frontend.default.svc.cluster.local:7233"
 }
