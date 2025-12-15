@@ -181,15 +181,17 @@ if not await self.raft_node.is_leader():
 **Choice:** Fully async implementation using `asyncio`.
 
 **Alternatives Considered:**
-1. ❌ **Threading**: GIL limitations, harder to reason about
+1. ❌ **Threading**: Harder to reason about, even with Python 3.13+ free-threading
 2. ❌ **Sync + thread pool**: Mixed paradigms, complexity
 3. ✅ **Pure async**: Fast, clear, matches FastAPI
 
 **Benefits:**
-- Single-threaded event loop (no GIL issues)
-- Efficient I/O (thousands of connections possible)
+- Single-threaded event loop (simpler reasoning about concurrency)
+- Efficient I/O (thousands of connections possible without thread overhead)
 - Natural fit with FastAPI async handlers
 - Easier testing (deterministic, no race conditions)
+
+**Note:** While Python 3.13+ offers free-threaded builds (no GIL), async remains the better choice for I/O-bound workloads like Raft's network RPCs. The project uses standard Python 3.14 (GIL enabled).
 
 ### Decision 4: In-Process Raft (Not Separate Service)
 
