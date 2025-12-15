@@ -15,7 +15,7 @@ Configuration:
     - Otherwise, uses local filesystem storage
 """
 
-import os
+from ingestion.config import settings
 
 from .base import StorageBackend
 from .local import LocalStorage
@@ -38,21 +38,17 @@ def get_storage(base_dir: str = "ingestion_uploads") -> StorageBackend:
     Returns:
         Configured storage backend
 
-    Environment Variables:
+    Environment Variables (via IngestionSettings):
         AWS_S3_BUCKET: S3 bucket name (if using S3)
-        AWS_S3_PREFIX: Optional S3 key prefix (default: "uploads/")
-        AWS_ENDPOINT_URL: Optional custom endpoint URL (for MinIO, default: None)
+        AWS_S3_PREFIX: S3 key prefix (default: "uploads/")
+        AWS_ENDPOINT_URL: Custom endpoint URL for MinIO (optional)
     """
-    s3_bucket = os.getenv("AWS_S3_BUCKET")
-
-    if s3_bucket:
+    if settings.aws_s3_bucket:
         # Use S3 storage for production (or MinIO for local testing)
-        s3_prefix = os.getenv("AWS_S3_PREFIX", "uploads/")
-        endpoint_url = os.getenv("AWS_ENDPOINT_URL")  # For MinIO: http://localhost:9000
         return S3Storage(
-            bucket_name=s3_bucket,
-            prefix=s3_prefix,
-            endpoint_url=endpoint_url,
+            bucket_name=settings.aws_s3_bucket,
+            prefix=settings.aws_s3_prefix,
+            endpoint_url=settings.aws_endpoint_url,
         )
     else:
         # Use local storage for development
