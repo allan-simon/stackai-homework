@@ -5,6 +5,7 @@ Uses a simple sliding window with overlap to preserve context.
 """
 
 import logging
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 logger = logging.getLogger(__name__)
@@ -34,7 +35,7 @@ class TextChunker:
         self.chunk_size = chunk_size
         self.overlap = overlap
 
-    def chunk_text(self, text: str, filename: str) -> list[TextChunk]:
+    def chunk_text(self, text: str, filename: str) -> Iterator[TextChunk]:
         """
         Chunk text using sliding window.
 
@@ -42,99 +43,60 @@ class TextChunker:
             text: Text content to chunk
             filename: Filename for context
 
-        Returns:
-            List of text chunks
+        Yields:
+            Text chunks one at a time
         """
-        # Log for debugging OOM issues
         logger.info(f"Starting text chunking for {filename}: {len(text)} chars")
 
         if len(text) <= self.chunk_size:
             # Text is small enough to be a single chunk
-            return [
-                TextChunk(
-                    content=text,
-                    char_start=0,
-                    char_end=len(text),
-                    chunk_index=0,
-                )
-            ]
+            yield TextChunk(
+                content=text,
+                char_start=0,
+                char_end=len(text),
+                chunk_index=0,
+            )
+            logger.info(f"Chunked {filename}: {len(text)} chars → 1 chunk")
+            return
 
-        chunks = []
+        # Use fixed step size for guaranteed progress
+        step = self.chunk_size - self.overlap
         start = 0
         chunk_index = 0
-        max_chunks = (len(text) // (self.chunk_size - self.overlap)) + 10  # Safety margin
-
-        # Log expected chunks for debugging
-        logger.info(f"Expected ~{max_chunks} chunks for {len(text)} char file")
 
         while start < len(text):
-            # Safety check: prevent infinite loop causing OOM
-            if chunk_index >= max_chunks:
-                logger.error(
-                    f"Chunking exceeded max expected chunks ({max_chunks}) - potential infinite loop! "
-                    f"File: {filename}, current start: {start}, text length: {len(text)}"
-                )
-                break
-
             # Calculate end position
             end = min(start + self.chunk_size, len(text))
 
-            # Try to find a good breakpoint (sentence or paragraph boundary)
+            # Try to find a good breakpoint for readability (doesn't affect progress)
             if end < len(text):
-                # Look for sentence endings
-                breakpoints = ["\n\n", "\n", ". ", "! ", "? "]
-                best_break = None
-
-                for bp in breakpoints:
-                    # Search backwards from end for breakpoint
-                    last_bp = text.rfind(bp, start, end)
+                # Search for breakpoints in the last portion of the chunk
+                search_start = max(start, end - 100)
+                for bp in ["\n\n", "\n", ". ", "! ", "? "]:
+                    last_bp = text.rfind(bp, search_start, end)
                     if last_bp != -1:
-                        candidate_end = last_bp + len(bp)
-                        # Ensure this breakpoint allows forward progress after applying overlap
-                        # After this chunk, next start will be: candidate_end - overlap
-                        # This must be > start to make progress
-                        if candidate_end - self.overlap > start:
-                            best_break = candidate_end
-                            break
+                        end = last_bp + len(bp)
+                        break
 
-                # Use the breakpoint if we found a valid one
-                if best_break is not None:
-                    end = best_break
-
-            # Extract chunk
+            # Extract and yield chunk
             chunk_content = text[start:end].strip()
-
-            if chunk_content:  # Skip empty chunks
-                chunks.append(
-                    TextChunk(
-                        content=chunk_content,
-                        char_start=start,
-                        char_end=end,
-                        chunk_index=chunk_index,
-                    )
+            if chunk_content:
+                yield TextChunk(
+                    content=chunk_content,
+                    char_start=start,
+                    char_end=end,
+                    chunk_index=chunk_index,
                 )
                 chunk_index += 1
 
-            # Move to next chunk with overlap
-            next_start = end - self.overlap
+            # Early return if we've reached the end of the file
+            if end >= len(text):
+                return
 
-            # Prevent infinite loop: ensure we always make progress
-            if next_start <= start:
-                logger.warning(
-                    f"No progress made in chunking (start={start}, next_start={next_start}). "
-                    f"Forcing progress to avoid infinite loop."
-                )
-                next_start = start + 1
-
-            start = next_start
-
-            # Prevent infinite loop
-            if start >= len(text):
-                break
+            # Always advance by fixed step (guarantees termination)
+            start += step
 
         logger.info(
-            f"Chunked {filename}: {len(text)} chars → {len(chunks)} chunks "
+            f"Chunked {filename}: {len(text)} chars → {chunk_index} chunks "
             f"(size={self.chunk_size}, overlap={self.overlap})"
         )
-
-        return chunks
