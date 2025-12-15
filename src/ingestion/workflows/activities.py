@@ -851,6 +851,9 @@ async def index_chunks(embedded_chunks: List[dict], library_id: str) -> Indexing
     Returns:
         IndexingResult with counts and document IDs
     """
+    activity.logger.info(
+        f"🚀 [NEW CODE] index_chunks called with {len(embedded_chunks)} chunks, library_id={library_id}"
+    )
     from vectordb_sdk import VectorDBClient
 
     log_memory_usage("index_chunks", "start")
