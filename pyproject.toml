@@ -13,6 +13,7 @@ dependencies = [
     "cohere>=5.0.0",
     "temporalio>=1.5.0",
     "httpx>=0.26.0",
+    "python-multipart>=0.0.6",
 ]
 
 [project.optional-dependencies]
