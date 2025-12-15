@@ -1,8 +1,10 @@
 """VectorDB Python SDK Client.
 
 A comprehensive, type-safe client for interacting with the VectorDB REST API.
+Supports Raft clusters with automatic leader discovery and failover.
 """
 
+import logging
 from typing import Any, NoReturn
 
 import httpx
@@ -12,48 +14,120 @@ from .exceptions import (
     VectorDBConflictError,
     VectorDBError,
     VectorDBNotFoundError,
+    VectorDBNotLeaderError,
     VectorDBServerError,
     VectorDBValidationError,
 )
 
+logger = logging.getLogger(__name__)
+
 
 class VectorDBClient:
-    """Async HTTP client for VectorDB REST API.
+    """Async HTTP client for VectorDB REST API with Raft cluster support.
 
     This client provides a Pythonic interface for all VectorDB operations including
     library management, document/chunk CRUD, and vector similarity search.
 
+    **Raft Cluster Support:**
+    When connecting to a Raft cluster, provide multiple node URLs. The SDK will
+    automatically discover the leader and route write operations to it. On leader
+    changes, the SDK transparently retries with the new leader.
+
     Args:
-        base_url: Base URL of the VectorDB API (e.g., "http://localhost:8000")
+        base_url: Single node URL (e.g., "http://localhost:8000") OR
+                 comma-separated URLs (e.g., "http://node-1:8000,http://node-2:8000") OR
+                 list of node URLs for Raft cluster (e.g., ["http://node-1:8000", ...])
         api_key: Optional API key for authentication (if enabled)
         timeout: Request timeout in seconds (default: 30)
+        raft_aware: Enable Raft leader discovery (default: True if multiple nodes provided)
 
-    Example:
+    Examples:
+        # Single node
         async with VectorDBClient("http://localhost:8000") as client:
-            library = await client.create_library(
-                name="my-library",
-                description="Test library",
-                vector_dimension=768
-            )
+            library = await client.create_library(...)
 
-            results = await client.search(
-                library_id=library["library_id"],
-                query_vector=[0.1] * 768,
-                k=10
-            )
+        # Raft cluster - comma-separated string (convenient for env vars)
+        async with VectorDBClient("http://node-1:8000,http://node-2:8000,http://node-3:8000") as client:
+            library = await client.create_library(...)  # Automatically uses leader
+
+        # Raft cluster - list of URLs (programmatic)
+        async with VectorDBClient([
+            "http://node-1:8000",
+            "http://node-2:8000",
+            "http://node-3:8000"
+        ]) as client:
+            library = await client.create_library(...)  # Automatically uses leader
     """
 
-    def __init__(self, base_url: str, api_key: str | None = None, timeout: float = 30.0):
-        self.base_url = base_url.rstrip("/")
+    def __init__(
+        self,
+        base_url: str | list[str],
+        api_key: str | None = None,
+        timeout: float = 30.0,
+        raft_aware: bool | None = None,
+    ):
+        # Handle both single URL, comma-separated URLs, and list of nodes
+        if isinstance(base_url, list):
+            self.nodes = [url.rstrip("/") for url in base_url]
+            self.base_url = self.nodes[0]  # Default to first node
+            self.raft_aware = True if raft_aware is None else raft_aware
+        elif "," in base_url:
+            # Comma-separated URLs - parse and treat as cluster
+            self.nodes = [url.strip().rstrip("/") for url in base_url.split(",")]
+            self.base_url = self.nodes[0]  # Default to first node
+            self.raft_aware = True if raft_aware is None else raft_aware
+        else:
+            # Single URL
+            self.nodes = [base_url.rstrip("/")]
+            self.base_url = base_url.rstrip("/")
+            self.raft_aware = False if raft_aware is None else raft_aware
+
         self.api_key = api_key
         self.timeout = timeout
         self._client: httpx.AsyncClient | None = None
+        self._leader_url: str | None = None  # Discovered leader URL
+
+    async def _discover_leader(self) -> str | None:
+        """Discover the current Raft leader by querying all nodes.
+
+        Returns:
+            Leader URL if found, None otherwise
+        """
+        if not self.raft_aware:
+            return self.base_url
+
+        logger.debug(f"Discovering Raft leader among {len(self.nodes)} nodes")
+
+        for node in self.nodes:
+            try:
+                async with httpx.AsyncClient(timeout=5.0) as client:
+                    response = await client.get(f"{node}/raft/status")
+                    if response.status_code == 200:
+                        status = response.json()
+                        if status.get("state") == "leader":
+                            logger.info(f"Discovered leader: {node}")
+                            return node
+            except Exception as e:
+                logger.debug(f"Failed to query {node}: {e}")
+                continue
+
+        logger.warning("No leader found in Raft cluster")
+        return None
 
     async def __aenter__(self) -> "VectorDBClient":
-        """Async context manager entry."""
+        """Async context manager entry with Raft leader discovery."""
         headers = {}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
+
+        # Discover leader if in Raft mode
+        if self.raft_aware:
+            leader = await self._discover_leader()
+            if leader:
+                self._leader_url = leader
+                self.base_url = leader
+            else:
+                logger.warning("Leader not found, using first node")
 
         self._client = httpx.AsyncClient(
             base_url=self.base_url,
@@ -79,6 +153,17 @@ class VectorDBClient:
         except Exception:
             error_detail = response.text
 
+        # Check for Raft "not the leader" error
+        if isinstance(error_detail, str) and "not the leader" in error_detail.lower():
+            # Extract leader_id if present in error message
+            leader_id = None
+            if "current leader:" in error_detail.lower():
+                try:
+                    leader_id = error_detail.split("Current leader:")[-1].strip()
+                except Exception:
+                    pass
+            raise VectorDBNotLeaderError(error_detail, leader_id=leader_id)
+
         if response.status_code == 404:
             raise VectorDBNotFoundError(error_detail)
         elif response.status_code == 422:
@@ -89,6 +174,62 @@ class VectorDBClient:
             raise VectorDBServerError(error_detail, status_code=response.status_code)
         else:
             raise VectorDBError(error_detail, status_code=response.status_code)
+
+    async def _retry_on_leader_change(self, operation: Any, max_retries: int = 2) -> Any:
+        """Retry a write operation if the leader changes.
+
+        This wrapper automatically handles Raft leader failover:
+        1. Try the operation on the current leader
+        2. If NotLeaderError: rediscover leader and retry
+        3. Repeat up to max_retries times
+
+        Args:
+            operation: Async callable that performs the operation
+            max_retries: Maximum number of retries (default: 2)
+
+        Returns:
+            Result from the operation
+
+        Raises:
+            VectorDBNotLeaderError: If still getting leader errors after retries
+            Other exceptions: Propagated from the operation
+        """
+        for attempt in range(max_retries + 1):
+            try:
+                return await operation()
+            except VectorDBNotLeaderError:
+                if attempt >= max_retries:
+                    logger.error(f"Leader failover failed after {max_retries} retries")
+                    raise
+
+                if not self.raft_aware:
+                    # Not in Raft mode, can't retry
+                    raise
+
+                logger.info(
+                    f"Leader changed, rediscovering (attempt {attempt + 1}/{max_retries + 1})"
+                )
+
+                # Rediscover leader
+                leader = await self._discover_leader()
+                if leader and leader != self.base_url:
+                    logger.info(f"Switching from {self.base_url} to new leader {leader}")
+                    self.base_url = leader
+                    self._leader_url = leader
+                    # Update client base URL
+                    if self._client:
+                        await self._client.aclose()
+                        headers = {}
+                        if self.api_key:
+                            headers["Authorization"] = f"Bearer {self.api_key}"
+                        self._client = httpx.AsyncClient(
+                            base_url=self.base_url,
+                            headers=headers,
+                            timeout=self.timeout,
+                        )
+                else:
+                    logger.warning("Could not find new leader for retry")
+                    raise
 
     # ============================================================================
     # Library Operations
@@ -133,14 +274,17 @@ class VectorDBClient:
             "metadata": metadata or {},
         }
 
-        try:
-            response = await self._client.post("/api/v1/libraries", json=payload)
-            response.raise_for_status()
-            return response.json()
-        except httpx.HTTPStatusError as e:
-            self._handle_error(e.response)
-        except httpx.RequestError as e:
-            raise VectorDBConnectionError(f"Connection error: {e}")
+        async def _operation():
+            try:
+                response = await self._client.post("/api/v1/libraries", json=payload)
+                response.raise_for_status()
+                return response.json()
+            except httpx.HTTPStatusError as e:
+                self._handle_error(e.response)
+            except httpx.RequestError as e:
+                raise VectorDBConnectionError(f"Connection error: {e}")
+
+        return await self._retry_on_leader_change(_operation)
 
     async def get_library(self, library_id: str) -> dict[str, Any]:
         """Get library by ID.
@@ -213,14 +357,17 @@ class VectorDBClient:
         if metadata is not None:
             payload["metadata"] = metadata
 
-        try:
-            response = await self._client.put(f"/api/v1/libraries/{library_id}", json=payload)
-            response.raise_for_status()
-            return response.json()
-        except httpx.HTTPStatusError as e:
-            self._handle_error(e.response)
-        except httpx.RequestError as e:
-            raise VectorDBConnectionError(f"Connection error: {e}")
+        async def _operation():
+            try:
+                response = await self._client.put(f"/api/v1/libraries/{library_id}", json=payload)
+                response.raise_for_status()
+                return response.json()
+            except httpx.HTTPStatusError as e:
+                self._handle_error(e.response)
+            except httpx.RequestError as e:
+                raise VectorDBConnectionError(f"Connection error: {e}")
+
+        return await self._retry_on_leader_change(_operation)
 
     async def delete_library(self, library_id: str) -> None:
         """Delete library and all associated documents/chunks.
@@ -234,13 +381,16 @@ class VectorDBClient:
         if not self._client:
             raise VectorDBConnectionError("Client not initialized. Use async context manager.")
 
-        try:
-            response = await self._client.delete(f"/api/v1/libraries/{library_id}")
-            response.raise_for_status()
-        except httpx.HTTPStatusError as e:
-            self._handle_error(e.response)
-        except httpx.RequestError as e:
-            raise VectorDBConnectionError(f"Connection error: {e}")
+        async def _operation():
+            try:
+                response = await self._client.delete(f"/api/v1/libraries/{library_id}")
+                response.raise_for_status()
+            except httpx.HTTPStatusError as e:
+                self._handle_error(e.response)
+            except httpx.RequestError as e:
+                raise VectorDBConnectionError(f"Connection error: {e}")
+
+        return await self._retry_on_leader_change(_operation)
 
     # ============================================================================
     # Document Operations
@@ -273,16 +423,19 @@ class VectorDBClient:
             "metadata": metadata or {},
         }
 
-        try:
-            response = await self._client.post(
-                f"/api/v1/libraries/{library_id}/documents", json=payload
-            )
-            response.raise_for_status()
-            return response.json()
-        except httpx.HTTPStatusError as e:
-            self._handle_error(e.response)
-        except httpx.RequestError as e:
-            raise VectorDBConnectionError(f"Connection error: {e}")
+        async def _operation():
+            try:
+                response = await self._client.post(
+                    f"/api/v1/libraries/{library_id}/documents", json=payload
+                )
+                response.raise_for_status()
+                return response.json()
+            except httpx.HTTPStatusError as e:
+                self._handle_error(e.response)
+            except httpx.RequestError as e:
+                raise VectorDBConnectionError(f"Connection error: {e}")
+
+        return await self._retry_on_leader_change(_operation)
 
     async def get_document(self, document_id: str) -> dict[str, Any]:
         """Get document by ID.
@@ -355,14 +508,17 @@ class VectorDBClient:
         if metadata is not None:
             payload["metadata"] = metadata
 
-        try:
-            response = await self._client.put(f"/api/v1/documents/{document_id}", json=payload)
-            response.raise_for_status()
-            return response.json()
-        except httpx.HTTPStatusError as e:
-            self._handle_error(e.response)
-        except httpx.RequestError as e:
-            raise VectorDBConnectionError(f"Connection error: {e}")
+        async def _operation():
+            try:
+                response = await self._client.put(f"/api/v1/documents/{document_id}", json=payload)
+                response.raise_for_status()
+                return response.json()
+            except httpx.HTTPStatusError as e:
+                self._handle_error(e.response)
+            except httpx.RequestError as e:
+                raise VectorDBConnectionError(f"Connection error: {e}")
+
+        return await self._retry_on_leader_change(_operation)
 
     async def delete_document(self, document_id: str) -> None:
         """Delete document and all associated chunks.
@@ -373,13 +529,16 @@ class VectorDBClient:
         if not self._client:
             raise VectorDBConnectionError("Client not initialized. Use async context manager.")
 
-        try:
-            response = await self._client.delete(f"/api/v1/documents/{document_id}")
-            response.raise_for_status()
-        except httpx.HTTPStatusError as e:
-            self._handle_error(e.response)
-        except httpx.RequestError as e:
-            raise VectorDBConnectionError(f"Connection error: {e}")
+        async def _operation():
+            try:
+                response = await self._client.delete(f"/api/v1/documents/{document_id}")
+                response.raise_for_status()
+            except httpx.HTTPStatusError as e:
+                self._handle_error(e.response)
+            except httpx.RequestError as e:
+                raise VectorDBConnectionError(f"Connection error: {e}")
+
+        return await self._retry_on_leader_change(_operation)
 
     # ============================================================================
     # Chunk Operations
@@ -412,16 +571,19 @@ class VectorDBClient:
             "metadata": metadata or {},
         }
 
-        try:
-            response = await self._client.post(
-                f"/api/v1/documents/{document_id}/chunks", json=payload
-            )
-            response.raise_for_status()
-            return response.json()
-        except httpx.HTTPStatusError as e:
-            self._handle_error(e.response)
-        except httpx.RequestError as e:
-            raise VectorDBConnectionError(f"Connection error: {e}")
+        async def _operation():
+            try:
+                response = await self._client.post(
+                    f"/api/v1/documents/{document_id}/chunks", json=payload
+                )
+                response.raise_for_status()
+                return response.json()
+            except httpx.HTTPStatusError as e:
+                self._handle_error(e.response)
+            except httpx.RequestError as e:
+                raise VectorDBConnectionError(f"Connection error: {e}")
+
+        return await self._retry_on_leader_change(_operation)
 
     async def get_chunk(self, chunk_id: str) -> dict[str, Any]:
         """Get chunk by ID.
@@ -474,13 +636,16 @@ class VectorDBClient:
         if not self._client:
             raise VectorDBConnectionError("Client not initialized. Use async context manager.")
 
-        try:
-            response = await self._client.delete(f"/api/v1/chunks/{chunk_id}")
-            response.raise_for_status()
-        except httpx.HTTPStatusError as e:
-            self._handle_error(e.response)
-        except httpx.RequestError as e:
-            raise VectorDBConnectionError(f"Connection error: {e}")
+        async def _operation():
+            try:
+                response = await self._client.delete(f"/api/v1/chunks/{chunk_id}")
+                response.raise_for_status()
+            except httpx.HTTPStatusError as e:
+                self._handle_error(e.response)
+            except httpx.RequestError as e:
+                raise VectorDBConnectionError(f"Connection error: {e}")
+
+        return await self._retry_on_leader_change(_operation)
 
     # ============================================================================
     # Search Operations
