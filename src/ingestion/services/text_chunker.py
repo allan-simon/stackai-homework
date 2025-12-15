@@ -88,11 +88,15 @@ class TextChunker:
                 for bp in breakpoints:
                     # Search backwards from end for breakpoint
                     last_bp = text.rfind(bp, start, end)
-                    if last_bp != -1 and last_bp > start + (self.chunk_size // 2):
+                    # Ensure breakpoint allows for forward progress after applying overlap
+                    min_position = start + self.overlap + 1  # Minimum to make progress
+                    if last_bp != -1 and last_bp >= min_position:
                         best_break = last_bp + len(bp)
                         break
 
-                end = best_break
+                # Only use the breakpoint if it ensures progress
+                if best_break > start + self.overlap:
+                    end = best_break
 
             # Extract chunk
             chunk_content = text[start:end].strip()
