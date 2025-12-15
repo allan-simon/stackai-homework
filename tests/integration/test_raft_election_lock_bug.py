@@ -226,9 +226,17 @@ class TestElectionLockReentrancy:
         # Mock the RPC client to simulate successful voting
         async def mock_send_request_vote(node_url: str, request):
             """Mock RPC that grants votes to the first candidate."""
-            # Parse node ID from URL
-            for node in nodes:
-                if node.node_id in node_url:
+            # Parse port from URL (format: "http://localhost:9001")
+            # Map port to node: 9001->node-1, 9002->node-2, 9003->node-3
+            port_to_node = {
+                "9001": nodes[0],  # node-1
+                "9002": nodes[1],  # node-2
+                "9003": nodes[2],  # node-3
+            }
+
+            # Extract port from URL
+            for port, node in port_to_node.items():
+                if port in node_url:
                     # Grant vote if we haven't voted yet
                     term, vote_granted = await node.handle_request_vote(
                         term=request.term,
@@ -239,11 +247,40 @@ class TestElectionLockReentrancy:
                     return RequestVoteResponse(term=term, vote_granted=vote_granted)
             return None
 
-        # Patch at the original module location (local imports will get the patched version)
-        with patch("vectordb.clustering.raft_rpc.RaftRPCClient") as mock_rpc_class:
+        # Mock heartbeat responses (leaders send AppendEntries RPCs)
+        async def mock_send_append_entries(node_url: str, request):
+            """Mock heartbeat RPC that acknowledges success."""
+            from vectordb.clustering.raft_state import AppendEntriesResponse
+
+            # Map port to node
+            port_to_node = {
+                "9001": nodes[0],
+                "9002": nodes[1],
+                "9003": nodes[2],
+            }
+
+            # Find target node by port and handle append entries
+            for port, node in port_to_node.items():
+                if port in node_url:
+                    term, success, match_index = await node.handle_append_entries(
+                        term=request.term,
+                        leader_id=request.leader_id,
+                        prev_log_index=request.prev_log_index,
+                        prev_log_term=request.prev_log_term,
+                        entries=request.entries,
+                        leader_commit=request.leader_commit,
+                    )
+                    return AppendEntriesResponse(
+                        term=term, success=success, match_index=match_index
+                    )
+            return None
+
+        # Patch where used (raft_node), not where defined (raft_rpc)
+        with patch("vectordb.clustering.raft_node.RaftRPCClient") as mock_rpc_class:
             # Configure the mock RPC client
             mock_rpc_instance = AsyncMock()
             mock_rpc_instance.send_request_vote = mock_send_request_vote
+            mock_rpc_instance.send_append_entries = mock_send_append_entries
             mock_rpc_instance.close = AsyncMock()
             mock_rpc_class.return_value = mock_rpc_instance
 
@@ -263,12 +300,17 @@ class TestElectionLockReentrancy:
                     "This likely indicates the lock re-entrancy bug is present."
                 )
 
+                # Wait a bit for heartbeats to stabilize the cluster
+                # (leader sends heartbeats, candidates step down to followers)
+                await asyncio.sleep(0.1)
+
                 # Assert: Exactly one leader
-                leader_count = sum(1 for n in nodes if await n.get_state() == NodeState.LEADER)
+                states = [await n.get_state() for n in nodes]
+                leader_count = sum(1 for s in states if s == NodeState.LEADER)
                 assert leader_count == 1, f"Expected exactly 1 leader, found {leader_count}"
 
                 # Assert: Other nodes are followers
-                follower_count = sum(1 for n in nodes if await n.get_state() == NodeState.FOLLOWER)
+                follower_count = sum(1 for s in states if s == NodeState.FOLLOWER)
                 assert follower_count == 2, f"Expected 2 followers, found {follower_count}"
 
                 # Assert: All nodes know about the leader
@@ -301,9 +343,16 @@ class TestElectionLockReentrancy:
             """Mock RPC that tracks calls and grants votes."""
             rpc_calls.append({"url": node_url, "request": request})
 
-            # Find target node and grant vote
-            for node in nodes:
-                if node.node_id in node_url:
+            # Map port to node: 9001->node-1, 9002->node-2, 9003->node-3
+            port_to_node = {
+                "9001": nodes[0],
+                "9002": nodes[1],
+                "9003": nodes[2],
+            }
+
+            # Find target node by port and grant vote
+            for port, node in port_to_node.items():
+                if port in node_url:
                     term, vote_granted = await node.handle_request_vote(
                         term=request.term,
                         candidate_id=request.candidate_id,
@@ -313,8 +362,8 @@ class TestElectionLockReentrancy:
                     return RequestVoteResponse(term=term, vote_granted=vote_granted)
             return None
 
-        # Patch at the original module location (local imports will get the patched version)
-        with patch("vectordb.clustering.raft_rpc.RaftRPCClient") as mock_rpc_class:
+        # Patch where used (raft_node), not where defined (raft_rpc)
+        with patch("vectordb.clustering.raft_node.RaftRPCClient") as mock_rpc_class:
             mock_rpc_instance = AsyncMock()
             mock_rpc_instance.send_request_vote = mock_send_request_vote
             mock_rpc_instance.close = AsyncMock()
@@ -369,8 +418,8 @@ class TestElectionLockReentrancy:
             """Mock RPC that denies votes to force multiple elections."""
             return RequestVoteResponse(term=request.term, vote_granted=False)
 
-        # Patch at the original module location (local imports will get the patched version)
-        with patch("vectordb.clustering.raft_rpc.RaftRPCClient") as mock_rpc_class:
+        # Patch where used (raft_node), not where defined (raft_rpc)
+        with patch("vectordb.clustering.raft_node.RaftRPCClient") as mock_rpc_class:
             mock_rpc_instance = AsyncMock()
             mock_rpc_instance.send_request_vote = mock_send_request_vote_deny
             mock_rpc_instance.close = AsyncMock()
