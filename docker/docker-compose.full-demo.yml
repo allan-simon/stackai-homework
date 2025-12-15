@@ -203,6 +203,8 @@ services:
       - POSTGRES_USER=temporal
       - POSTGRES_PWD=temporal
       - POSTGRES_SEEDS=postgresql
+      - NUM_HISTORY_SHARDS=1
+      - SKIP_SCHEMA_SETUP=false
     networks:
       - demo-network
     depends_on:
