@@ -514,6 +514,7 @@ async def chunk_files(
                     f"Progress: {idx}/{len(detected_files)} files, {total_chunks} chunks "
                     f"(latest: {file_path})"
                 )
+                log_memory_usage("chunk_files", f"after_{idx}_files")
 
             # Aggressive garbage collection every batch_size files
             if idx % batch_size == 0:
@@ -675,6 +676,9 @@ async def generate_embeddings(chunked_files: List[dict]) -> EmbeddingResult:
                         f"Embedded batch: {chunks_processed}/{total_chunks} chunks"
                     )
 
+                    # Log memory after each batch
+                    log_memory_usage("generate_embeddings", f"after_batch_{chunks_processed}")
+
                     # Clean up batch
                     del batch, texts, response
 
@@ -726,6 +730,7 @@ async def generate_embeddings(chunked_files: List[dict]) -> EmbeddingResult:
                 chunks_processed += 1
 
             activity.logger.info(f"Embedded final batch: {chunks_processed}/{total_chunks} chunks")
+            log_memory_usage("generate_embeddings", f"after_final_batch_{chunks_processed}")
             del batch, texts, response
 
         except Exception as e:
@@ -853,6 +858,10 @@ async def index_chunks(embedded_chunks: List[dict], library_id: str) -> Indexing
                 activity.logger.info(
                     f"Indexed {len(file_chunks)} chunks for {file_path} (doc {doc_id})"
                 )
+
+                # Log memory every 10 files
+                if file_idx % 10 == 0:
+                    log_memory_usage("index_chunks", f"after_{file_idx}_files")
 
             except Exception as e:
                 activity.logger.error(f"Failed to index {file_path}: {e}")
