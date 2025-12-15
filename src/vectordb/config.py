@@ -102,5 +102,6 @@ class Settings(BaseSettings):
 
 
 # Global settings instance
-# Note: Settings loads from environment variables (BaseSettings behavior)
-settings = Settings()  # type: ignore[call-arg]
+# Settings loads from environment variables (BaseSettings behavior)
+# Pydantic mypy plugin handles validation
+settings = Settings()
