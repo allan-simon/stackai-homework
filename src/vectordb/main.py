@@ -105,9 +105,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
     # Initialize Raft if configured
     raft_node = None
     write_coordinator = None
-    import os
 
-    if os.getenv("RAFT_NODE_ID"):
+    if settings.raft_node_id:
         try:
             logger.info("Raft node ID configured, initializing Raft consensus...")
             from .clustering import RaftNode, create_cluster_config_from_env
@@ -152,11 +151,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
     # Initialize Temporal client
     from temporalio.client import Client
 
-    temporal_host = os.getenv("TEMPORAL_HOST", "localhost:7233")
-    logger.info(f"Connecting to Temporal server at {temporal_host}")
+    logger.info(f"Connecting to Temporal server at {settings.temporal_host}")
 
     try:
-        temporal_client = await Client.connect(temporal_host)
+        temporal_client = await Client.connect(settings.temporal_host)
         app.state.temporal_client = temporal_client
         logger.info("Temporal client initialized successfully")
     except Exception as e:

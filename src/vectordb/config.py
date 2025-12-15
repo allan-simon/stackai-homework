@@ -54,6 +54,12 @@ class Settings(BaseSettings):
         description="Logging level (DEBUG, INFO, WARNING, ERROR, CRITICAL)",
     )
 
+    # Temporal Configuration
+    temporal_host: str = Field(
+        default="localhost:7233",
+        description="Temporal server host:port",
+    )
+
     # Raft Cluster Configuration
     raft_enabled: bool = Field(
         default=False,
