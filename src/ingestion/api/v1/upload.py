@@ -4,8 +4,14 @@ Upload endpoint for document ingestion
 Accepts ZIP files and triggers Temporal workflows for processing.
 """
 
-from fastapi import APIRouter, UploadFile, File, status
+import os
+import tempfile
+import uuid
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from pydantic import BaseModel
+from temporalio.client import Client
 
 router = APIRouter(tags=["Ingestion"])
 
@@ -14,8 +20,27 @@ class UploadResponse(BaseModel):
     """Response from upload endpoint"""
 
     message: str
-    workflow_id: str | None = None
+    workflow_id: str
+    workflow_run_id: str
     status: str
+
+
+async def get_temporal_client() -> Client:
+    """
+    Dependency to get Temporal client.
+
+    In production, this would be a singleton/cached client.
+    For now, we connect on each request.
+    """
+    temporal_host = os.getenv("TEMPORAL_HOST", "localhost:7233")
+    try:
+        client = await Client.connect(temporal_host)
+        return client
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Temporal server not available: {e}",
+        )
 
 
 @router.post(
@@ -27,17 +52,19 @@ class UploadResponse(BaseModel):
     Upload a ZIP file containing documents for ingestion.
 
     The ingestion workflow will:
-    1. Extract the ZIP file
-    2. Detect content type (text, code, markdown) using LLM
-    3. Apply adaptive chunking strategy
-    4. Generate embeddings via Cohere API
-    5. Index via VectorDB API
+    1. Extract the ZIP file (with zip bomb protection)
+    2. Detect content type (text, code, markdown) using LLM - TODO PR 4
+    3. Apply adaptive chunking strategy - TODO PR 4
+    4. Generate embeddings via Cohere API - TODO PR 5
+    5. Index via VectorDB API - TODO PR 5
 
     Returns a workflow ID that can be used to track progress.
     """,
 )
 async def upload_file(
     file: UploadFile = File(..., description="ZIP file containing documents"),
+    library_id: str = "default",  # TODO: Make this required in PR 4
+    temporal_client: Client = Depends(get_temporal_client),
 ) -> UploadResponse:
     """
     Upload ZIP file for document ingestion.
@@ -48,21 +75,107 @@ async def upload_file(
 
     Args:
         file: ZIP file upload
+        library_id: Library to index documents into
+        temporal_client: Temporal client (injected)
 
     Returns:
         UploadResponse with workflow ID for tracking
     """
-    # TODO: Implement in PR 3
-    # 1. Validate file type (must be ZIP)
-    # 2. Save file temporarily
-    # 3. Start Temporal workflow
-    # 4. Return workflow ID
+    # Step 1: Validate file type
+    if not file.filename or not file.filename.endswith(".zip"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only ZIP files are supported",
+        )
 
-    return UploadResponse(
-        message="Upload endpoint not yet implemented. Coming in PR 3!",
-        workflow_id=None,
-        status="not_implemented",
-    )
+    # Step 2: Save file temporarily
+    # Create a temporary directory for uploads
+    upload_dir = Path(tempfile.gettempdir()) / "ingestion_uploads"
+    upload_dir.mkdir(exist_ok=True)
+
+    # Generate unique filename
+    file_id = str(uuid.uuid4())
+    temp_file_path = upload_dir / f"{file_id}.zip"
+
+    try:
+        # Save uploaded file
+        contents = await file.read()
+        with open(temp_file_path, "wb") as f:
+            f.write(contents)
+
+        # Step 3: Start Temporal workflow
+        from ..workflows.document_ingestion_workflow import (
+            DocumentIngestionInput,
+            DocumentIngestionWorkflow,
+        )
+
+        workflow_id = f"ingest-{file_id}"
+
+        workflow_input = DocumentIngestionInput(
+            file_path=str(temp_file_path),
+            library_id=library_id,
+            user_id=None,  # TODO: Get from auth in future
+        )
+
+        handle = await temporal_client.start_workflow(
+            DocumentIngestionWorkflow.run,
+            workflow_input,
+            id=workflow_id,
+            task_queue="ingestion-queue",
+        )
+
+        # Step 4: Return workflow ID
+        return UploadResponse(
+            message=f"File uploaded successfully: {file.filename}",
+            workflow_id=workflow_id,
+            workflow_run_id=handle.first_execution_run_id,
+            status="accepted",
+        )
+
+    except Exception as e:
+        # Clean up file on error
+        if temp_file_path.exists():
+            temp_file_path.unlink()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to process upload: {e}",
+        )
+
+
+@router.get(
+    "/status/{workflow_id}",
+    summary="Get workflow status",
+    description="Query the status of an ingestion workflow",
+)
+async def get_workflow_status(
+    workflow_id: str,
+    temporal_client: Client = Depends(get_temporal_client),
+) -> dict:
+    """
+    Get the status of an ingestion workflow.
+
+    Args:
+        workflow_id: The workflow ID returned from upload
+        temporal_client: Temporal client (injected)
+
+    Returns:
+        Workflow status including progress and errors
+    """
+    try:
+        from ..workflows.document_ingestion_workflow import DocumentIngestionWorkflow
+
+        handle = temporal_client.get_workflow_handle(workflow_id)
+
+        # Query the workflow status
+        status_result = await handle.query(DocumentIngestionWorkflow.get_status)
+
+        return status_result
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Workflow not found: {e}",
+        )
 
 
 @router.get(
