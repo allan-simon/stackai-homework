@@ -155,14 +155,13 @@ async def test_successful_ingestion_all_files(
 ):
     """Test successful ingestion where all files are processed correctly."""
     # Create test ZIP with various file types
-    zip_path = create_test_zip(
-        {
-            "code/main.py": sample_python_code,
-            "code/app.js": sample_javascript_code,
-            "docs/readme.txt": sample_text,
-            "docs/guide.md": sample_markdown,
-        }
-    )
+    test_files = {
+        "code/main.py": sample_python_code,
+        "code/app.js": sample_javascript_code,
+        "docs/readme.txt": sample_text,
+        "docs/guide.md": sample_markdown,
+    }
+    zip_path = create_test_zip(test_files)
 
     try:
         # Start worker
@@ -184,11 +183,21 @@ async def test_successful_ingestion_all_files(
                 task_queue="ingestion-queue",
             )
 
-            # Verify results
-            assert result.status == "success"
-            assert result.files_processed == 4
-            assert result.chunks_created > 0
-            assert len(result.errors) == 0
+            # Property: Workflow succeeds when all files are valid
+            assert result.status == "success", "Should succeed with valid files"
+
+            # Property: All files are processed
+            assert result.files_processed == len(
+                test_files
+            ), f"Should process all {len(test_files)} files"
+
+            # Property: Files produce chunks (at least one per file)
+            assert result.chunks_created >= len(
+                test_files
+            ), f"Should create at least {len(test_files)} chunks (one per file minimum)"
+
+            # Property: No errors when all files are valid
+            assert len(result.errors) == 0, f"Should have no errors, but got: {result.errors}"
 
     finally:
         # Cleanup
@@ -207,13 +216,12 @@ async def test_partial_failure_continues_processing(
     # This will pass detection but fail during chunking
     invalid_python = "def broken syntax {\n  this is not valid python\n"
 
-    zip_path = create_test_zip(
-        {
-            "good.py": sample_python_code,
-            "good.txt": sample_text,
-            "broken.py": invalid_python,  # Will fail AST parsing
-        }
-    )
+    test_files = {
+        "good.py": sample_python_code,
+        "good.txt": sample_text,
+        "broken.py": invalid_python,  # Will fail AST parsing
+    }
+    zip_path = create_test_zip(test_files)
 
     try:
         async with Worker(
@@ -233,11 +241,25 @@ async def test_partial_failure_continues_processing(
                 task_queue="ingestion-queue",
             )
 
-            # Should get partial success (at least some files processed)
-            assert result.status in ["success", "partial_success"]
-            assert result.files_processed == 3
-            # At least the good files should create chunks
-            assert result.chunks_created > 0
+            # Property: Workflow doesn't fail completely when one file is bad
+            assert result.status in [
+                "success",
+                "partial_success",
+            ], "Should not fail completely on one bad file"
+
+            # Property: All files are accounted for (processed or failed)
+            assert result.files_processed == len(
+                test_files
+            ), "Should process all files (even if some fail chunking)"
+
+            # Property: Good files produce chunks despite bad file
+            assert result.chunks_created > 0, "Should create chunks from good files"
+
+            # Property: Errors contain file paths for debugging
+            if result.errors:
+                assert any(
+                    "broken.py" in err or "file_path" in err.lower() for err in result.errors
+                ), "Errors should reference the problematic file"
 
     finally:
         os.unlink(zip_path)
@@ -285,10 +307,21 @@ async def test_progress_tracking_via_queries(
 
             # Wait for completion
             result = await handle.result()
+            final_status = await handle.query(DocumentIngestionWorkflow.get_status)
 
-            # Verify progress increased over time
+            # Property: Progress should increase monotonically (never go backwards)
+            assert progress_snapshots == sorted(
+                progress_snapshots
+            ), f"Progress went backwards: {progress_snapshots}"
+
+            # Property: Progress should start low and end at 100
+            assert progress_snapshots[0] <= 25, "Initial progress too high"
+            assert final_status["progress"] == 100, "Final progress should be 100"
+
+            # Property: Should make progress (not stuck at 0)
+            assert any(p > 0 for p in progress_snapshots), "Progress never moved from 0"
+
             assert result.status == "success"
-            assert max(progress_snapshots) >= 0  # Should have some progress
 
     finally:
         os.unlink(zip_path)
@@ -355,13 +388,12 @@ async def test_different_file_types_chunking(
     sample_markdown,
 ):
     """Test that different file types are chunked appropriately."""
-    zip_path = create_test_zip(
-        {
-            "code.py": sample_python_code,
-            "code.js": sample_javascript_code,
-            "doc.md": sample_markdown,
-        }
-    )
+    test_files = {
+        "code.py": sample_python_code,
+        "code.js": sample_javascript_code,
+        "doc.md": sample_markdown,
+    }
+    zip_path = create_test_zip(test_files)
 
     try:
         async with Worker(
@@ -381,13 +413,21 @@ async def test_different_file_types_chunking(
                 task_queue="ingestion-queue",
             )
 
-            # All files should be processed
-            assert result.status == "success"
-            assert result.files_processed == 3
+            # Property: Different file types don't cause failures
+            assert result.status == "success", "Should handle multiple file types"
 
-            # Python code should create multiple chunks (functions + class)
-            # JavaScript and markdown should also create chunks
-            assert result.chunks_created >= 3  # At least one per file
+            # Property: All files processed regardless of type
+            assert result.files_processed == len(
+                test_files
+            ), f"Should process all {len(test_files)} file types"
+
+            # Property: Each file produces at least one chunk
+            assert result.chunks_created >= len(
+                test_files
+            ), "Each file should produce at least one chunk"
+
+            # Property: No errors when files are valid
+            assert len(result.errors) == 0, "Valid files of different types should not error"
 
     finally:
         os.unlink(zip_path)
