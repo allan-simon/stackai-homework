@@ -15,9 +15,9 @@ This implements Steps 1-5 of the Raft protocol:
 5. Apply committed entries to state machine
 """
 
+import asyncio
 import logging
 import random
-import threading
 import time
 from typing import Any, Callable, Optional
 
@@ -41,9 +41,9 @@ class RaftNode:
     - Handles state transitions (Follower/Candidate/Leader)
     - Manages election and heartbeat timers
 
-    Thread Safety:
-        All state access is protected by self._lock to ensure thread-safe
-        operation when handling concurrent RPCs and timer events.
+    Concurrency Safety:
+        All state access is protected by self._lock (asyncio.Lock) to ensure safe
+        concurrent operation when handling RPCs and timer events.
 
     Attributes:
         config: Cluster configuration (node ID, peers, timeouts)
@@ -71,12 +71,12 @@ class RaftNode:
         # Current leader tracking
         self.current_leader_id: Optional[str] = None
 
-        # Thread safety
-        self._lock = threading.RLock()
+        # Async concurrency safety
+        self._lock = asyncio.Lock()
 
-        # Timer management
-        self._election_timer: Optional[threading.Timer] = None
-        self._heartbeat_timer: Optional[threading.Timer] = None
+        # Timer management (asyncio tasks)
+        self._election_timer: Optional[asyncio.Task] = None
+        self._heartbeat_timer: Optional[asyncio.Task] = None
         self._election_deadline: float = 0.0
 
         # Shutdown flag
@@ -90,25 +90,25 @@ class RaftNode:
             f"term={self.persistent.current_term}"
         )
 
-    def start(self) -> None:
+    async def start(self) -> None:
         """Start the Raft node.
 
         Initializes the node as a follower and starts the election timer.
         This method should be called after the node is created and before
         it begins processing RPCs.
         """
-        with self._lock:
-            self._become_follower(self.persistent.current_term)
+        async with self._lock:
+            await self._become_follower(self.persistent.current_term)
             logger.info(f"Raft node {self.node_id} started")
 
-    def stop(self) -> None:
+    async def stop(self) -> None:
         """Stop the Raft node and clean up resources.
 
         Cancels all timers and marks the node as shutdown.
         """
-        with self._lock:
+        async with self._lock:
             self._shutdown = True
-            self._cancel_timers()
+            await self._cancel_timers()
             logger.info(f"Raft node {self.node_id} stopped")
 
     def set_state_machine_callback(self, callback: Callable[[Any], None]) -> None:
@@ -130,15 +130,16 @@ class RaftNode:
 
             node.set_state_machine_callback(apply_to_sqlite)
         """
-        with self._lock:
-            self._state_machine_callback = callback
-            logger.info(f"Node {self.node_id}: State machine callback registered")
+        # Note: This method doesn't need async since it just sets a value
+        # The lock isn't strictly necessary here but kept for consistency
+        self._state_machine_callback = callback
+        logger.info(f"Node {self.node_id}: State machine callback registered")
 
     # =========================================================================
     # State Machine Transitions
     # =========================================================================
 
-    def _become_follower(self, term: int) -> None:
+    async def _become_follower(self, term: int) -> None:
         """Transition to Follower state.
 
         Args:
@@ -156,14 +157,14 @@ class RaftNode:
         self.current_leader_id = None
 
         # Reset election timer
-        self._reset_election_timer()
+        await self._reset_election_timer()
 
         # Cancel heartbeat timer (only leaders send heartbeats)
         if self._heartbeat_timer:
             self._heartbeat_timer.cancel()
             self._heartbeat_timer = None
 
-    def _become_candidate(self) -> None:
+    async def _become_candidate(self) -> None:
         """Transition to Candidate state and start election.
 
         This is called when the election timer expires and no heartbeat
@@ -181,7 +182,7 @@ class RaftNode:
         )
 
         # Reset election timer with new random timeout
-        self._reset_election_timer()
+        await self._reset_election_timer()
 
         # Cancel heartbeat timer (candidates don't send heartbeats)
         if self._heartbeat_timer:
@@ -190,7 +191,7 @@ class RaftNode:
 
         # Note: Actual RequestVote RPC sending will be implemented in Step 2
 
-    def _become_leader(self) -> None:
+    async def _become_leader(self) -> None:
         """Transition to Leader state.
 
         This is called after winning an election (receiving votes from
@@ -227,7 +228,7 @@ class RaftNode:
     # Timer Management
     # =========================================================================
 
-    def _reset_election_timer(self) -> None:
+    async def _reset_election_timer(self) -> None:
         """Reset the election timeout timer.
 
         The election timeout is randomized between min and max values to
@@ -255,24 +256,30 @@ class RaftNode:
         # Set deadline for logging/debugging
         self._election_deadline = time.time() + timeout_seconds
 
-        # Start new timer
-        self._election_timer = threading.Timer(timeout_seconds, self._on_election_timeout)
-        self._election_timer.daemon = True
-        self._election_timer.start()
+        # Start new timer task
+        self._election_timer = asyncio.create_task(self._election_timer_task(timeout_seconds))
 
         logger.debug(
             f"Node {self.node_id}: Election timer reset to {timeout_ms}ms "
             f"(state={self.state.value})"
         )
 
-    def _on_election_timeout(self) -> None:
+    async def _election_timer_task(self, timeout_seconds: float) -> None:
+        """Async task that waits for election timeout."""
+        try:
+            await asyncio.sleep(timeout_seconds)
+            await self._on_election_timeout()
+        except asyncio.CancelledError:
+            pass  # Timer was cancelled, this is normal
+
+    async def _on_election_timeout(self) -> None:
         """Handle election timeout.
 
         This is called when the election timer expires without receiving
         a heartbeat from the leader. Followers and Candidates will start
         a new election.
         """
-        with self._lock:
+        async with self._lock:
             if self._shutdown:
                 return
 
@@ -282,8 +289,8 @@ class RaftNode:
                     f"Node {self.node_id}: Election timeout in {self.state.value} state "
                     f"(term={self.persistent.current_term})"
                 )
-                self._become_candidate()
-                self._start_election()
+                await self._become_candidate()
+                await self._start_election()
 
     def _reset_heartbeat_timer(self) -> None:
         """Reset the heartbeat timer (leaders only).
@@ -305,20 +312,26 @@ class RaftNode:
 
         timeout_seconds = self.config.heartbeat_interval_ms / 1000.0
 
-        # Start new timer
-        self._heartbeat_timer = threading.Timer(timeout_seconds, self._on_heartbeat_timeout)
-        self._heartbeat_timer.daemon = True
-        self._heartbeat_timer.start()
+        # Start new timer task
+        self._heartbeat_timer = asyncio.create_task(self._heartbeat_timer_task(timeout_seconds))
 
         logger.debug(f"Node {self.node_id}: Heartbeat timer reset")
 
-    def _on_heartbeat_timeout(self) -> None:
+    async def _heartbeat_timer_task(self, timeout_seconds: float) -> None:
+        """Async task that waits for heartbeat timeout."""
+        try:
+            await asyncio.sleep(timeout_seconds)
+            await self._on_heartbeat_timeout()
+        except asyncio.CancelledError:
+            pass  # Timer was cancelled, this is normal
+
+    async def _on_heartbeat_timeout(self) -> None:
         """Handle heartbeat timeout (leaders only).
 
         This is called periodically for leaders to send heartbeats to
         all followers to maintain leadership and prevent elections.
         """
-        with self._lock:
+        async with self._lock:
             if self._shutdown or self.state != NodeState.LEADER:
                 return
 
@@ -331,9 +344,9 @@ class RaftNode:
             self._reset_heartbeat_timer()
 
         # Send heartbeats outside the lock to avoid blocking
-        self._send_heartbeats()
+        await self._send_heartbeats()
 
-    def _send_heartbeats(self) -> None:
+    async def _send_heartbeats(self) -> None:
         """Send AppendEntries (heartbeat or log replication) to all followers.
 
         This is called periodically by the leader to:
@@ -342,7 +355,7 @@ class RaftNode:
         3. Update followers' commit index
         """
         # Get current state under lock
-        with self._lock:
+        async with self._lock:
             if self.state != NodeState.LEADER or self.leader is None:
                 return
 
@@ -356,7 +369,7 @@ class RaftNode:
         rpc_client = RaftRPCClient(timeout_seconds=0.5)
         try:
             for peer in self.config.get_peer_nodes():
-                with self._lock:
+                async with self._lock:
                     # Check we're still leader
                     if self.state != NodeState.LEADER or self.leader is None:
                         break
@@ -402,7 +415,7 @@ class RaftNode:
                     continue
 
                 # Process response
-                with self._lock:
+                async with self._lock:
                     # Check if we're still leader in the same term
                     if (
                         self.state != NodeState.LEADER
@@ -421,7 +434,7 @@ class RaftNode:
                             f"Node {self.node_id}: Discovered higher term {response.term} "
                             f"from {peer.node_id}, stepping down from LEADER"
                         )
-                        self._become_follower(response.term)
+                        await self._become_follower(response.term)
                         break
 
                     # Handle response
@@ -436,7 +449,7 @@ class RaftNode:
                         )
 
                         # Try to advance commit_index
-                        self._update_commit_index()
+                        await self._update_commit_index()
                     else:
                         # Failure: decrement next_index and retry
                         old_next_index = self.leader.next_index[peer.node_id]
@@ -456,7 +469,7 @@ class RaftNode:
         finally:
             rpc_client.close()
 
-    def _update_commit_index(self) -> None:
+    async def _update_commit_index(self) -> None:
         """Update commit_index based on majority replication.
 
         A leader can only commit entries from its current term. Entries from
@@ -489,9 +502,9 @@ class RaftNode:
                     f"to {N} (replicated on majority)"
                 )
                 # Apply newly committed entries to state machine
-                self._apply_log_entries()
+                await self._apply_log_entries()
 
-    def _apply_log_entries(self) -> None:
+    async def _apply_log_entries(self) -> None:
         """Apply committed log entries to the state machine.
 
         This method applies all entries from last_applied + 1 up to commit_index
@@ -540,7 +553,7 @@ class RaftNode:
                     f"skipping actual application of entry {entry_index}"
                 )
 
-    def _cancel_timers(self) -> None:
+    async def _cancel_timers(self) -> None:
         """Cancel all active timers."""
         if self._election_timer:
             self._election_timer.cancel()
@@ -554,7 +567,7 @@ class RaftNode:
     # RPC Handlers
     # =========================================================================
 
-    def handle_request_vote(
+    async def handle_request_vote(
         self, term: int, candidate_id: str, last_log_index: int, last_log_term: int
     ) -> tuple[int, bool]:
         """Handle RequestVote RPC from a candidate.
@@ -573,7 +586,7 @@ class RaftNode:
         Returns:
             Tuple of (current_term, vote_granted)
         """
-        with self._lock:
+        async with self._lock:
             # Rule 1: Reply false if term < currentTerm
             if term < self.persistent.current_term:
                 logger.info(
@@ -588,7 +601,7 @@ class RaftNode:
                     f"Node {self.node_id}: Discovered higher term {term} from {candidate_id}, "
                     f"stepping down from {self.state.value}"
                 )
-                self._become_follower(term)
+                await self._become_follower(term)
 
             # Rule 2: Check if we can grant vote
             # Can vote if: (1) haven't voted or (2) already voted for this candidate
@@ -621,7 +634,7 @@ class RaftNode:
 
             # Grant vote
             self.persistent.voted_for = candidate_id
-            self._reset_election_timer()  # Reset timer when granting vote
+            await self._reset_election_timer()  # Reset timer when granting vote
 
             logger.info(f"Node {self.node_id}: Granting vote to {candidate_id} for term {term}")
             return (self.persistent.current_term, True)
@@ -657,7 +670,7 @@ class RaftNode:
         # Same term: longer log is more up-to-date
         return candidate_last_index >= our_last_index
 
-    def handle_append_entries(
+    async def handle_append_entries(
         self,
         term: int,
         leader_id: str,
@@ -691,7 +704,7 @@ class RaftNode:
         Returns:
             Tuple of (current_term, success, match_index)
         """
-        with self._lock:
+        async with self._lock:
             # Rule 1: Reply false if term < currentTerm
             if term < self.persistent.current_term:
                 logger.info(
@@ -707,20 +720,20 @@ class RaftNode:
                         f"Node {self.node_id}: Discovered higher term {term} from leader {leader_id}, "
                         f"stepping down from {self.state.value}"
                     )
-                    self._become_follower(term)
+                    await self._become_follower(term)
                 elif self.state == NodeState.CANDIDATE:
                     # Same term but we're candidate - discovered the leader
                     logger.info(
                         f"Node {self.node_id}: Discovered leader {leader_id} in term {term}, "
                         f"stepping down from CANDIDATE"
                     )
-                    self._become_follower(term)
+                    await self._become_follower(term)
 
                 # Update current leader
                 self.current_leader_id = leader_id
 
                 # Reset election timer (heartbeat received)
-                self._reset_election_timer()
+                await self._reset_election_timer()
 
             # Handle heartbeats (empty entries list)
             if not entries:
@@ -739,7 +752,7 @@ class RaftNode:
                         f"to {self.volatile.commit_index} (leader_commit={leader_commit}) via heartbeat"
                     )
                     # Apply newly committed entries to state machine
-                    self._apply_log_entries()
+                    await self._apply_log_entries()
 
                 match_index = len(self.persistent.log)
                 return (self.persistent.current_term, True, match_index)
@@ -827,7 +840,7 @@ class RaftNode:
                     f"to {self.volatile.commit_index} (leader_commit={leader_commit})"
                 )
                 # Apply newly committed entries to state machine
-                self._apply_log_entries()
+                await self._apply_log_entries()
 
             # Success - return current match_index
             match_index = len(self.persistent.log)
@@ -841,13 +854,13 @@ class RaftNode:
     # Election Logic
     # =========================================================================
 
-    def _start_election(self) -> None:
+    async def _start_election(self) -> None:
         """Start an election as a candidate.
 
         Sends RequestVote RPCs to all peers in parallel and counts votes.
         Becomes leader if receives votes from a majority of nodes.
         """
-        with self._lock:
+        async with self._lock:
             if self.state != NodeState.CANDIDATE:
                 return
 
@@ -892,7 +905,7 @@ class RaftNode:
                     continue
 
                 # Process vote response
-                with self._lock:
+                async with self._lock:
                     # Check if we're still a candidate in the same term
                     if (
                         self.state != NodeState.CANDIDATE
@@ -910,7 +923,7 @@ class RaftNode:
                             f"Node {self.node_id}: Discovered higher term {response.term} "
                             f"from {peer.node_id}, stepping down"
                         )
-                        self._become_follower(response.term)
+                        await self._become_follower(response.term)
                         break
 
                     # Count vote if granted
@@ -926,7 +939,7 @@ class RaftNode:
                             logger.info(
                                 f"Node {self.node_id}: Won election with {votes_received} votes!"
                             )
-                            self._become_leader()
+                            await self._become_leader()
                             break
                     else:
                         logger.info(f"Node {self.node_id}: Vote denied by {peer.node_id}")
@@ -938,43 +951,43 @@ class RaftNode:
     # State Inspection (for testing and debugging)
     # =========================================================================
 
-    def get_state(self) -> NodeState:
+    async def get_state(self) -> NodeState:
         """Get current Raft state (Follower, Candidate, or Leader).
 
         Returns:
             Current node state
         """
-        with self._lock:
+        async with self._lock:
             return self.state
 
-    def get_term(self) -> int:
+    async def get_term(self) -> int:
         """Get current term.
 
         Returns:
             Current term number
         """
-        with self._lock:
+        async with self._lock:
             return self.persistent.current_term
 
-    def get_leader_id(self) -> Optional[str]:
+    async def get_leader_id(self) -> Optional[str]:
         """Get current leader's node ID (if known).
 
         Returns:
             Leader's node ID, or None if no leader is known
         """
-        with self._lock:
+        async with self._lock:
             return self.current_leader_id
 
-    def is_leader(self) -> bool:
+    async def is_leader(self) -> bool:
         """Check if this node is the current leader.
 
         Returns:
             True if this node is the leader, False otherwise
         """
-        with self._lock:
+        async with self._lock:
             return self.state == NodeState.LEADER
 
-    def append_entry(self, command: dict[str, Any], command_type: str) -> int:
+    async def append_entry(self, command: dict[str, Any], command_type: str) -> int:
         """Append a new entry to the log (leader only).
 
         This is called by the application layer to replicate a command.
@@ -993,7 +1006,7 @@ class RaftNode:
         """
         from vectordb.clustering.raft_state import LogEntry
 
-        with self._lock:
+        async with self._lock:
             if self.state != NodeState.LEADER:
                 raise RuntimeError(
                     f"Node {self.node_id} is not the leader (state={self.state.value}). "
