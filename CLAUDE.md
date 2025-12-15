@@ -1,5 +1,12 @@
 # Claude Development Notes
 
+## Core Rules
+
+1. ❌ **DON'T touch `/vagrant` directory** - that's a different workspace
+2. ✅ **DO use your own workspace:** `/home/vagrant/workspace/homework-stackai-*`
+3. ✅ **DO set up your environment** from your workspace
+4. ✅ **DO test locally** before creating a PR
+
 ## Workspace Setup
 
 You'll be working in a workspace directory like:
@@ -7,20 +14,26 @@ You'll be working in a workspace directory like:
 /home/vagrant/workspace/homework-stackai-XXXXXXXX
 ```
 
-## Python Environment Issue & Fix
+**First thing to do:** Fix the Python environment to use YOUR workspace, not `/vagrant`
 
-**Problem:** The system has a venv with an editable install pointing to `/vagrant`:
+### Check Current Setup
+
 ```bash
 $ python -c "import vectordb; print(vectordb.__file__)"
-/vagrant/src/vectordb/...  # Wrong location!
+/vagrant/src/vectordb/...  # ❌ Wrong! Using /vagrant
 ```
 
-**Solution:** Reinstall the package from your workspace on first setup:
+### Fix It
+
+Reinstall the package from YOUR workspace:
 ```bash
 pip install -e /home/vagrant/workspace/homework-stackai-XXXXXXXX
+# Or simply (from your workspace directory):
+pip install -e .
 ```
 
-**Verify it worked:**
+### Verify It Worked
+
 ```bash
 $ python -c "import vectordb; print(vectordb.__file__)"
 /home/vagrant/workspace/homework-stackai-XXXXXXXX/src/vectordb/...  # ✅ Correct!
@@ -28,27 +41,40 @@ $ python -c "import vectordb; print(vectordb.__file__)"
 
 ## Development Workflow
 
-1. **First time setup:** Run `pip install -e .` in your workspace
-2. Make changes in your workspace
-3. **Run tests locally** to verify your changes work
-4. Commit and push to GitHub
-5. CI will run the full test suite
+1. **First time:** Fix Python environment (see above)
+2. Make your code changes
+3. **Run tests locally** - they should pass!
+   ```bash
+   pytest tests/integration/test_raft_election_lock_bug.py -v
+   ```
+4. Commit your changes
+5. Push to GitHub
+6. Create PR
+7. CI runs full test suite as final validation
+
+## Why This Matters
+
+- `/vagrant` is a separate workspace on a different branch
+- If Python imports from `/vagrant`, you're testing old code
+- You need to test YOUR changes before pushing
+- CI is for final validation, not primary testing
 
 ## Testing
 
-You should be able to run tests locally:
+Run tests locally to verify your changes:
+
 ```bash
+# Run specific test file
+pytest tests/integration/test_raft_election_lock_bug.py -v
+
 # Run all tests
 pytest
-
-# Run specific test
-pytest tests/integration/test_raft_election_lock_bug.py -v
 
 # Run with coverage
 pytest --cov=vectordb tests/
 ```
 
-If tests import from `/vagrant` instead of your workspace, you need to reinstall the package (see above).
+If imports are still coming from `/vagrant`, you forgot step 1 (reinstall package).
 
 ## Mock Patching with Module-Level Imports
 
@@ -60,27 +86,27 @@ When writing tests that mock imports:
 # In production code (raft_node.py):
 from vectordb.clustering.raft_rpc import RaftRPCClient  # Module-level import
 
-# In test:
-patch("vectordb.clustering.raft_node.RaftRPCClient")  # ✅ Where it's USED
-patch("vectordb.clustering.raft_rpc.RaftRPCClient")  # ❌ Where it's DEFINED (won't work)
+# In test - patch where it's USED:
+patch("vectordb.clustering.raft_node.RaftRPCClient")  # ✅ Correct
+patch("vectordb.clustering.raft_rpc.RaftRPCClient")   # ❌ Won't work
 ```
 
 **Why?**
 - With module-level imports, the name is bound when the module loads
-- Patching the source module won't affect already-imported names
-- Must patch in the namespace where it's actually used
+- Patching the source won't affect already-imported names
+- Must patch in the namespace where it's used
 
 **With local imports (inside functions):**
 ```python
 # In production code:
 def foo():
-    from some_module import SomeClass  # Local import
+    from some_module import SomeClass  # Local import at runtime
 
 # In test:
-patch("some_module.SomeClass")  # ✅ Works because import happens at runtime
+patch("some_module.SomeClass")  # ✅ Works (import happens at call time)
 ```
 
-But prefer module-level imports for:
+**However:** Prefer module-level imports for:
 - Better performance (import once, not per call)
 - Clearer dependencies (all imports at top)
 - Standard Python convention
