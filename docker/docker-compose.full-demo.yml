@@ -54,8 +54,10 @@ services:
     networks:
       - demo-network
     depends_on:
-      - temporal
-      - postgresql
+      temporal:
+        condition: service_started
+      postgresql:
+        condition: service_started
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
@@ -96,8 +98,10 @@ services:
     networks:
       - demo-network
     depends_on:
-      - temporal
-      - postgresql
+      temporal:
+        condition: service_started
+      postgresql:
+        condition: service_started
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
@@ -138,8 +142,10 @@ services:
     networks:
       - demo-network
     depends_on:
-      - temporal
-      - postgresql
+      temporal:
+        condition: service_started
+      postgresql:
+        condition: service_started
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
@@ -203,7 +209,8 @@ services:
       - POSTGRES_USER=temporal
       - POSTGRES_PWD=temporal
       - POSTGRES_SEEDS=postgresql
-      - DYNAMIC_CONFIG_FILE_PATH=config/dynamicconfig/development-sql.yaml
+      - NUM_HISTORY_SHARDS=1
+      - SKIP_SCHEMA_SETUP=false
     networks:
       - demo-network
     depends_on:
@@ -211,11 +218,11 @@ services:
         condition: service_healthy
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "tctl", "cluster", "health"]
+      test: ["CMD-SHELL", "timeout 1 bash -c '</dev/tcp/localhost/7233' || exit 1"]
       interval: 10s
       timeout: 5s
-      retries: 5
-      start_period: 30s
+      retries: 10
+      start_period: 60s
 
   temporal-ui:
     image: temporalio/ui:2.21.3
@@ -248,9 +255,9 @@ services:
       - demo-network
     depends_on:
       temporal:
-        condition: service_healthy
+        condition: service_started
       node-1:
-        condition: service_healthy
+        condition: service_started
     restart: unless-stopped
 
 networks:
