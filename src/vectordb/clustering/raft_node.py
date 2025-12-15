@@ -13,7 +13,7 @@ import logging
 import random
 import threading
 import time
-from typing import Optional
+from typing import Any, Optional
 
 from vectordb.clustering.raft_config import RaftClusterConfig
 from vectordb.clustering.raft_state import (
@@ -579,7 +579,7 @@ class RaftNode:
         leader_id: str,
         prev_log_index: int,
         prev_log_term: int,
-        entries: list,
+        entries: list[Any],
         leader_commit: int,
     ) -> tuple[int, bool, int]:
         """Handle AppendEntries RPC from leader.
@@ -886,7 +886,7 @@ class RaftNode:
         with self._lock:
             return self.state == NodeState.LEADER
 
-    def append_entry(self, command: dict, command_type: str) -> int:
+    def append_entry(self, command: dict[str, Any], command_type: str) -> int:
         """Append a new entry to the log (leader only).
 
         This is called by the application layer to replicate a command.
