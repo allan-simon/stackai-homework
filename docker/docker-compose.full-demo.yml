@@ -1,0 +1,270 @@
+version: '3.8'
+
+# Complete Demo Setup - Shows ALL features!
+#
+# This demonstrates:
+# - 3-node Raft cluster (distributed consensus)
+# - Frontend (UI for interacting with the API)
+# - Temporal durable execution (RAG workflow)
+# - Full observability (Temporal UI, Raft status endpoints)
+#
+# Usage:
+#   docker-compose -f docker/docker-compose.full-demo.yml up
+#
+# Access:
+#   Frontend:      http://localhost:3000
+#   Node 1 API:    http://localhost:8001 (Leader candidate)
+#   Node 2 API:    http://localhost:8002
+#   Node 3 API:    http://localhost:8003
+#   Temporal UI:   http://localhost:8080
+#   Raft Status:   http://localhost:8001/raft/status
+
+services:
+  # ==========================================
+  # Vector DB - 3-Node Raft Cluster
+  # ==========================================
+
+  node-1:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: vectordb-node-1
+    ports:
+      - "8001:8000"
+    environment:
+      - ENVIRONMENT=development
+      - DEBUG=true
+      - API_HOST=0.0.0.0
+      - API_PORT=8000
+      - DATABASE_PATH=/app/data/vectordb.sqlite
+      - DATABASE_WAL_MODE=true
+      - LOG_LEVEL=INFO
+      - CORS_ORIGINS=*
+      - COHERE_API_KEY=${COHERE_API_KEY:-***REMOVED***}
+      # Raft Configuration
+      - RAFT_NODE_ID=node-1
+      - RAFT_NODES=node-1@node-1:8000,node-2@node-2:8000,node-3@node-3:8000
+      - RAFT_ELECTION_TIMEOUT_MIN_MS=150
+      - RAFT_ELECTION_TIMEOUT_MAX_MS=300
+      - RAFT_HEARTBEAT_INTERVAL_MS=50
+      # Temporal Configuration
+      - TEMPORAL_HOST=temporal
+      - TEMPORAL_NAMESPACE=default
+    volumes:
+      - node-1-data:/app/data
+      - ../static:/app/static:ro
+    networks:
+      - demo-network
+    depends_on:
+      - temporal
+      - postgresql
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  node-2:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: vectordb-node-2
+    ports:
+      - "8002:8000"
+    environment:
+      - ENVIRONMENT=development
+      - DEBUG=true
+      - API_HOST=0.0.0.0
+      - API_PORT=8000
+      - DATABASE_PATH=/app/data/vectordb.sqlite
+      - DATABASE_WAL_MODE=true
+      - LOG_LEVEL=INFO
+      - CORS_ORIGINS=*
+      - COHERE_API_KEY=${COHERE_API_KEY:-***REMOVED***}
+      # Raft Configuration
+      - RAFT_NODE_ID=node-2
+      - RAFT_NODES=node-1@node-1:8000,node-2@node-2:8000,node-3@node-3:8000
+      - RAFT_ELECTION_TIMEOUT_MIN_MS=150
+      - RAFT_ELECTION_TIMEOUT_MAX_MS=300
+      - RAFT_HEARTBEAT_INTERVAL_MS=50
+      # Temporal Configuration
+      - TEMPORAL_HOST=temporal
+      - TEMPORAL_NAMESPACE=default
+    volumes:
+      - node-2-data:/app/data
+      - ../static:/app/static:ro
+    networks:
+      - demo-network
+    depends_on:
+      - temporal
+      - postgresql
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  node-3:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: vectordb-node-3
+    ports:
+      - "8003:8000"
+    environment:
+      - ENVIRONMENT=development
+      - DEBUG=true
+      - API_HOST=0.0.0.0
+      - API_PORT=8000
+      - DATABASE_PATH=/app/data/vectordb.sqlite
+      - DATABASE_WAL_MODE=true
+      - LOG_LEVEL=INFO
+      - CORS_ORIGINS=*
+      - COHERE_API_KEY=${COHERE_API_KEY:-***REMOVED***}
+      # Raft Configuration
+      - RAFT_NODE_ID=node-3
+      - RAFT_NODES=node-1@node-1:8000,node-2@node-2:8000,node-3@node-3:8000
+      - RAFT_ELECTION_TIMEOUT_MIN_MS=150
+      - RAFT_ELECTION_TIMEOUT_MAX_MS=300
+      - RAFT_HEARTBEAT_INTERVAL_MS=50
+      # Temporal Configuration
+      - TEMPORAL_HOST=temporal
+      - TEMPORAL_NAMESPACE=default
+    volumes:
+      - node-3-data:/app/data
+      - ../static:/app/static:ro
+    networks:
+      - demo-network
+    depends_on:
+      - temporal
+      - postgresql
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  # ==========================================
+  # Frontend - UI for Vector DB
+  # ==========================================
+
+  frontend:
+    image: nginx:alpine
+    container_name: vectordb-frontend
+    ports:
+      - "3000:80"
+    volumes:
+      - ../static:/usr/share/nginx/html:ro
+      - ../docker/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - demo-network
+    depends_on:
+      - node-1
+      - node-2
+      - node-3
+    restart: unless-stopped
+
+  # ==========================================
+  # Temporal - Durable Execution Platform
+  # ==========================================
+
+  postgresql:
+    image: postgres:15-alpine
+    container_name: temporal-postgresql
+    environment:
+      - POSTGRES_PASSWORD=temporal
+      - POSTGRES_USER=temporal
+      - POSTGRES_DB=temporal
+    ports:
+      - "5432:5432"
+    volumes:
+      - temporal-postgres-data:/var/lib/postgresql/data
+    networks:
+      - demo-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U temporal"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  temporal:
+    image: temporalio/auto-setup:1.22.4
+    container_name: temporal-server
+    ports:
+      - "7233:7233"
+    environment:
+      - DB=postgresql
+      - DB_PORT=5432
+      - POSTGRES_USER=temporal
+      - POSTGRES_PWD=temporal
+      - POSTGRES_SEEDS=postgresql
+      - DYNAMIC_CONFIG_FILE_PATH=config/dynamicconfig/development-sql.yaml
+    networks:
+      - demo-network
+    depends_on:
+      postgresql:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "tctl", "cluster", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  temporal-ui:
+    image: temporalio/ui:2.21.3
+    container_name: temporal-ui
+    ports:
+      - "8080:8080"
+    environment:
+      - TEMPORAL_ADDRESS=temporal:7233
+      - TEMPORAL_CORS_ORIGINS=http://localhost:3000,http://localhost:8080
+    networks:
+      - demo-network
+    depends_on:
+      - temporal
+    restart: unless-stopped
+
+  temporal-worker:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: temporal-worker
+    command: python -m vectordb.workflows.worker
+    environment:
+      - TEMPORAL_HOST=temporal
+      - TEMPORAL_NAMESPACE=default
+      - LOG_LEVEL=INFO
+      - COHERE_API_KEY=${COHERE_API_KEY:-***REMOVED***}
+      # Connect to node-1 for vector operations
+      - VECTORDB_API_URL=http://node-1:8000
+    networks:
+      - demo-network
+    depends_on:
+      temporal:
+        condition: service_healthy
+      node-1:
+        condition: service_healthy
+    restart: unless-stopped
+
+networks:
+  demo-network:
+    driver: bridge
+
+volumes:
+  node-1-data:
+    driver: local
+  node-2-data:
+    driver: local
+  node-3-data:
+    driver: local
+  temporal-postgres-data:
+    driver: local
