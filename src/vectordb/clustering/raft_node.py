@@ -302,10 +302,12 @@ class RaftNode:
         self._send_heartbeats()
 
     def _send_heartbeats(self) -> None:
-        """Send heartbeat (empty AppendEntries) to all followers.
+        """Send AppendEntries (heartbeat or log replication) to all followers.
 
-        This is called periodically by the leader to maintain leadership
-        and prevent followers from starting elections.
+        This is called periodically by the leader to:
+        1. Maintain leadership (heartbeats)
+        2. Replicate log entries to followers
+        3. Update followers' commit index
         """
         # Get current state under lock
         with self._lock:
@@ -313,31 +315,57 @@ class RaftNode:
                 return
 
             current_term = self.persistent.current_term
-            last_log_index = len(self.persistent.log)
-            last_log_term = self.persistent.log[-1].term if self.persistent.log else 0
+            leader_commit = self.volatile.commit_index
 
-        # Send heartbeats to all peers (outside lock)
+        # Send AppendEntries to all peers (outside lock)
         from vectordb.clustering.raft_rpc import RaftRPCClient
         from vectordb.clustering.raft_state import AppendEntriesRequest
 
         rpc_client = RaftRPCClient(timeout_seconds=0.5)
         try:
             for peer in self.config.get_peer_nodes():
-                # Create heartbeat (empty AppendEntries)
+                with self._lock:
+                    # Check we're still leader
+                    if self.state != NodeState.LEADER:
+                        break
+
+                    # Get next_index for this follower
+                    next_index = self.leader.next_index[peer.node_id]
+
+                    # Determine prev_log_index and prev_log_term
+                    prev_log_index = next_index - 1
+                    if prev_log_index > 0 and prev_log_index <= len(self.persistent.log):
+                        prev_log_term = self.persistent.log[prev_log_index - 1].term
+                    else:
+                        prev_log_term = 0
+
+                    # Determine entries to send
+                    if next_index <= len(self.persistent.log):
+                        # Send entries from next_index onwards
+                        entries_to_send = self.persistent.log[next_index - 1 :]
+                        logger.debug(
+                            f"Node {self.node_id}: Sending {len(entries_to_send)} entries "
+                            f"to {peer.node_id} (next_index={next_index})"
+                        )
+                    else:
+                        # No new entries, send heartbeat
+                        entries_to_send = []
+
+                # Create AppendEntries request
                 request = AppendEntriesRequest(
                     term=current_term,
                     leader_id=self.node_id,
-                    prev_log_index=last_log_index,
-                    prev_log_term=last_log_term,
-                    entries=[],  # Empty = heartbeat
-                    leader_commit=self.volatile.commit_index,
+                    prev_log_index=prev_log_index,
+                    prev_log_term=prev_log_term,
+                    entries=entries_to_send,
+                    leader_commit=leader_commit,
                 )
 
                 response = rpc_client.send_append_entries(peer.get_url(), request)
 
                 if response is None:
                     logger.warning(
-                        f"Node {self.node_id}: Failed to send heartbeat to {peer.node_id}"
+                        f"Node {self.node_id}: Failed to send AppendEntries to {peer.node_id}"
                     )
                     continue
 
@@ -349,7 +377,7 @@ class RaftNode:
                         or self.persistent.current_term != current_term
                     ):
                         logger.debug(
-                            f"Node {self.node_id}: Ignoring heartbeat response "
+                            f"Node {self.node_id}: Ignoring AppendEntries response "
                             f"(no longer leader in term {current_term})"
                         )
                         break
@@ -363,14 +391,70 @@ class RaftNode:
                         self._become_follower(response.term)
                         break
 
-                    # Heartbeat acknowledged
+                    # Handle response
                     if response.success:
+                        # Success: update next_index and match_index
+                        self.leader.match_index[peer.node_id] = response.match_index
+                        self.leader.next_index[peer.node_id] = response.match_index + 1
                         logger.debug(
-                            f"Node {self.node_id}: Heartbeat acknowledged by {peer.node_id}"
+                            f"Node {self.node_id}: Updated {peer.node_id} - "
+                            f"match_index={response.match_index}, "
+                            f"next_index={self.leader.next_index[peer.node_id]}"
+                        )
+
+                        # Try to advance commit_index
+                        self._update_commit_index()
+                    else:
+                        # Failure: decrement next_index and retry
+                        old_next_index = self.leader.next_index[peer.node_id]
+                        # Optimization: jump back to match_index + 1 if provided
+                        if response.match_index > 0:
+                            self.leader.next_index[peer.node_id] = response.match_index + 1
+                        else:
+                            self.leader.next_index[peer.node_id] = max(
+                                1, self.leader.next_index[peer.node_id] - 1
+                            )
+                        logger.info(
+                            f"Node {self.node_id}: AppendEntries rejected by {peer.node_id}, "
+                            f"decrementing next_index from {old_next_index} "
+                            f"to {self.leader.next_index[peer.node_id]}"
                         )
 
         finally:
             rpc_client.close()
+
+    def _update_commit_index(self) -> None:
+        """Update commit_index based on majority replication.
+
+        A leader can only commit entries from its current term. Entries from
+        previous terms are committed indirectly when a current-term entry
+        that comes after them is committed.
+
+        This method should be called after successfully replicating entries
+        to a follower (when match_index is updated).
+        """
+        if self.state != NodeState.LEADER or not self.leader:
+            return
+
+        # Get match indices from all followers (including self)
+        match_indices = list(self.leader.match_index.values())
+        match_indices.append(len(self.persistent.log))  # Leader's own log length
+
+        # Sort to find the median (majority threshold)
+        match_indices.sort(reverse=True)
+        majority_index = self.config.majority_size - 1  # 0-indexed
+        N = match_indices[majority_index]
+
+        # If N > commitIndex, entry at N is from current term, set commitIndex = N
+        if N > self.volatile.commit_index:
+            # Verify the entry at N is from current term
+            if N > 0 and self.persistent.log[N - 1].term == self.persistent.current_term:
+                old_commit_index = self.volatile.commit_index
+                self.volatile.commit_index = N
+                logger.info(
+                    f"Node {self.node_id}: Advanced commit_index from {old_commit_index} "
+                    f"to {N} (replicated on majority)"
+                )
 
     def _cancel_timers(self) -> None:
         """Cancel all active timers."""
@@ -554,24 +638,116 @@ class RaftNode:
                 # Reset election timer (heartbeat received)
                 self._reset_election_timer()
 
-            # For Step 3: Handle heartbeats (empty entries list)
-            # Full log replication will be implemented in Step 4
+            # Handle heartbeats (empty entries list)
             if not entries:
                 # Heartbeat - just reset timer and acknowledge
                 logger.debug(
                     f"Node {self.node_id}: Received heartbeat from leader {leader_id} "
                     f"(term={term})"
                 )
+
+                # Update commit_index if leader has committed more
+                if leader_commit > self.volatile.commit_index:
+                    old_commit_index = self.volatile.commit_index
+                    self.volatile.commit_index = min(leader_commit, len(self.persistent.log))
+                    logger.info(
+                        f"Node {self.node_id}: Updated commit_index from {old_commit_index} "
+                        f"to {self.volatile.commit_index} (leader_commit={leader_commit}) via heartbeat"
+                    )
+
                 match_index = len(self.persistent.log)
                 return (self.persistent.current_term, True, match_index)
 
-            # For Step 4: Log replication logic will go here
-            # For now, reject non-empty entries with a log message
-            logger.warning(
+            # Step 4: Log replication with non-empty entries
+            logger.debug(
                 f"Node {self.node_id}: Received AppendEntries with {len(entries)} entries "
-                f"from {leader_id}, but log replication not yet implemented (Step 4)"
+                f"from {leader_id} (prev_log_index={prev_log_index}, prev_log_term={prev_log_term})"
             )
-            return (self.persistent.current_term, False, 0)
+
+            # Rule 2: Reply false if log doesn't contain an entry at prevLogIndex
+            # whose term matches prevLogTerm
+            if prev_log_index > 0:
+                # Check if we have an entry at prev_log_index
+                if prev_log_index > len(self.persistent.log):
+                    logger.info(
+                        f"Node {self.node_id}: Rejecting AppendEntries - "
+                        f"log too short (prev_log_index={prev_log_index}, "
+                        f"log_length={len(self.persistent.log)})"
+                    )
+                    return (self.persistent.current_term, False, len(self.persistent.log))
+
+                # Check if the term at prev_log_index matches
+                # Note: log is 0-indexed but log indices are 1-indexed
+                prev_entry = self.persistent.log[prev_log_index - 1]
+                if prev_entry.term != prev_log_term:
+                    logger.info(
+                        f"Node {self.node_id}: Rejecting AppendEntries - "
+                        f"term mismatch at index {prev_log_index} "
+                        f"(expected term={prev_log_term}, got term={prev_entry.term})"
+                    )
+                    return (self.persistent.current_term, False, prev_log_index - 1)
+
+            # Rule 3 & 4: If an existing entry conflicts with a new one (same index,
+            # different terms), delete the existing entry and all that follow it.
+            # Then append any new entries not already in the log.
+            from vectordb.clustering.raft_state import LogEntry
+
+            log_index = prev_log_index
+            for i, entry_dict in enumerate(entries):
+                log_index += 1
+
+                # Convert dict to LogEntry if needed
+                if isinstance(entry_dict, dict):
+                    entry = LogEntry(
+                        term=entry_dict["term"],
+                        index=entry_dict["index"],
+                        command=entry_dict["command"],
+                        command_type=entry_dict["command_type"],
+                    )
+                else:
+                    entry = entry_dict
+
+                # Check if we have an entry at this index
+                if log_index <= len(self.persistent.log):
+                    existing_entry = self.persistent.log[log_index - 1]
+
+                    # Check for conflict (same index, different term)
+                    if existing_entry.term != entry.term:
+                        logger.info(
+                            f"Node {self.node_id}: Conflict at index {log_index}, "
+                            f"deleting from index {log_index} onwards "
+                            f"(existing term={existing_entry.term}, new term={entry.term})"
+                        )
+                        # Delete this entry and all that follow
+                        self.persistent.log = self.persistent.log[: log_index - 1]
+                        # Append the new entry
+                        self.persistent.log.append(entry)
+                    # else: entry matches, no need to append again
+                else:
+                    # Append new entry
+                    self.persistent.log.append(entry)
+                    logger.debug(
+                        f"Node {self.node_id}: Appended entry at index {log_index} "
+                        f"(term={entry.term}, command_type={entry.command_type})"
+                    )
+
+            # Rule 5: If leaderCommit > commitIndex, set commitIndex =
+            # min(leaderCommit, index of last new entry)
+            if leader_commit > self.volatile.commit_index:
+                old_commit_index = self.volatile.commit_index
+                self.volatile.commit_index = min(leader_commit, len(self.persistent.log))
+                logger.info(
+                    f"Node {self.node_id}: Updated commit_index from {old_commit_index} "
+                    f"to {self.volatile.commit_index} (leader_commit={leader_commit})"
+                )
+
+            # Success - return current match_index
+            match_index = len(self.persistent.log)
+            logger.debug(
+                f"Node {self.node_id}: Successfully replicated entries, "
+                f"match_index={match_index}, commit_index={self.volatile.commit_index}"
+            )
+            return (self.persistent.current_term, True, match_index)
 
     # =========================================================================
     # Election Logic
@@ -709,3 +885,48 @@ class RaftNode:
         """
         with self._lock:
             return self.state == NodeState.LEADER
+
+    def append_entry(self, command: dict, command_type: str) -> int:
+        """Append a new entry to the log (leader only).
+
+        This is called by the application layer to replicate a command.
+        The leader appends the entry to its log and will replicate it
+        to followers on the next heartbeat.
+
+        Args:
+            command: The command to replicate (e.g., SQLite operation)
+            command_type: Type of command (e.g., "insert_chunk", "delete_library")
+
+        Returns:
+            The index of the appended entry (0 if not leader)
+
+        Raises:
+            RuntimeError: If this node is not the leader
+        """
+        from vectordb.clustering.raft_state import LogEntry
+
+        with self._lock:
+            if self.state != NodeState.LEADER:
+                raise RuntimeError(
+                    f"Node {self.node_id} is not the leader (state={self.state.value}). "
+                    f"Current leader: {self.current_leader_id}"
+                )
+
+            # Create new log entry
+            new_index = len(self.persistent.log) + 1
+            entry = LogEntry(
+                term=self.persistent.current_term,
+                index=new_index,
+                command=command,
+                command_type=command_type,
+            )
+
+            # Append to our log
+            self.persistent.log.append(entry)
+
+            logger.info(
+                f"Node {self.node_id}: Appended entry at index {new_index} "
+                f"(term={entry.term}, command_type={command_type})"
+            )
+
+            return new_index
