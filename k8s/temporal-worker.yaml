@@ -13,22 +13,28 @@ kind: Deployment
 metadata:
   name: temporal-worker
   labels:
-    app: temporal
-    component: worker
+    app.kubernetes.io/name: temporal
+    app.kubernetes.io/instance: temporal
+    app.kubernetes.io/component: worker
+    app.kubernetes.io/part-of: temporal
+    app.kubernetes.io/managed-by: kubectl
 spec:
   # Multiple replicas can run in parallel for better throughput
   replicas: 2
 
   selector:
     matchLabels:
-      app: temporal
-      component: worker
+      app.kubernetes.io/name: temporal
+      app.kubernetes.io/instance: temporal
+      app.kubernetes.io/component: worker
 
   template:
     metadata:
       labels:
-        app: temporal
-        component: worker
+        app.kubernetes.io/name: temporal
+        app.kubernetes.io/instance: temporal
+        app.kubernetes.io/component: worker
+        app.kubernetes.io/part-of: temporal
     spec:
       containers:
       - name: worker
