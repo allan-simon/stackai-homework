@@ -8,19 +8,13 @@ This test suite verifies Step 5 of the Raft implementation:
 - Callback mechanism works correctly
 """
 
-import threading
-import time
+import asyncio
 
 import pytest
 
 from vectordb.clustering.raft_config import RaftClusterConfig, RaftNodeConfig
 from vectordb.clustering.raft_node import RaftNode
 from vectordb.clustering.raft_state import LogEntry, NodeState
-
-# Skip all tests in this file - Raft converted to async, tests need conversion
-pytestmark = pytest.mark.skip(
-    reason="Raft converted to async - tests need async conversion (TODO: next PR)"
-)
 
 
 @pytest.fixture
@@ -43,10 +37,10 @@ def node_1_config(three_node_cluster_config):
 class TestStateMachineApplication:
     """Test that committed entries are applied to state machine."""
 
-    def test_leader_applies_committed_entries(self, node_1_config):
+    async def test_leader_applies_committed_entries(self, node_1_config):
         """Test that leader applies entries after they're committed."""
         node = RaftNode(node_1_config)
-        node.start()
+        await node.start()
 
         # Track applied entries
         applied_entries = []
@@ -58,14 +52,14 @@ class TestStateMachineApplication:
 
         try:
             # Make node the leader
-            node._become_follower(1)
-            node._become_candidate()
-            node._become_leader()
+            await node._become_follower(1)
+            await node._become_candidate()
+            await node._become_leader()
 
             # Append some entries
-            node.append_entry(command={"key": "value1"}, command_type="test1")
-            node.append_entry(command={"key": "value2"}, command_type="test2")
-            node.append_entry(command={"key": "value3"}, command_type="test3")
+            await node.append_entry(command={"key": "value1"}, command_type="test1")
+            await node.append_entry(command={"key": "value2"}, command_type="test2")
+            await node.append_entry(command={"key": "value3"}, command_type="test3")
 
             # Initially nothing should be applied (not committed yet)
             assert node.volatile.last_applied == 0
@@ -76,7 +70,7 @@ class TestStateMachineApplication:
             node.leader.match_index["node-3"] = 3
 
             # Trigger commit index update
-            node._update_commit_index()
+            await node._update_commit_index()
 
             # Now entries should be committed and applied
             assert node.volatile.commit_index == 3
@@ -92,12 +86,12 @@ class TestStateMachineApplication:
             assert applied_entries[2].command_type == "test3"
 
         finally:
-            node.stop()
+            await node.stop()
 
-    def test_follower_applies_committed_entries_on_heartbeat(self, node_1_config):
+    async def test_follower_applies_committed_entries_on_heartbeat(self, node_1_config):
         """Test that follower applies entries when leader advances commit_index."""
         node = RaftNode(node_1_config)
-        node.start()
+        await node.start()
 
         # Track applied entries
         applied_entries = []
@@ -109,10 +103,10 @@ class TestStateMachineApplication:
 
         try:
             # Node starts as follower
-            assert node.get_state() == NodeState.FOLLOWER
+            assert await node.get_state() == NodeState.FOLLOWER
 
             # Leader sends entries
-            term, success, match_index = node.handle_append_entries(
+            term, success, match_index = await node.handle_append_entries(
                 term=2,
                 leader_id="node-2",
                 prev_log_index=0,
@@ -143,7 +137,7 @@ class TestStateMachineApplication:
             assert len(applied_entries) == 0
 
             # Leader sends heartbeat with updated commit_index
-            term, success, match_index = node.handle_append_entries(
+            term, success, match_index = await node.handle_append_entries(
                 term=2,
                 leader_id="node-2",
                 prev_log_index=2,
@@ -164,12 +158,12 @@ class TestStateMachineApplication:
             assert applied_entries[1].command == {"action": "update"}
 
         finally:
-            node.stop()
+            await node.stop()
 
-    def test_follower_applies_entries_incrementally(self, node_1_config):
+    async def test_follower_applies_entries_incrementally(self, node_1_config):
         """Test that follower applies entries incrementally as commit_index advances."""
         node = RaftNode(node_1_config)
-        node.start()
+        await node.start()
 
         applied_entries = []
 
@@ -180,7 +174,7 @@ class TestStateMachineApplication:
 
         try:
             # Leader sends 5 entries
-            node.handle_append_entries(
+            await node.handle_append_entries(
                 term=1,
                 leader_id="node-2",
                 prev_log_index=0,
@@ -196,7 +190,7 @@ class TestStateMachineApplication:
             assert node.volatile.last_applied == 0
 
             # Leader commits first 2 entries
-            node.handle_append_entries(
+            await node.handle_append_entries(
                 term=1,
                 leader_id="node-2",
                 prev_log_index=5,
@@ -210,7 +204,7 @@ class TestStateMachineApplication:
             assert len(applied_entries) == 2
 
             # Leader commits next 2 entries
-            node.handle_append_entries(
+            await node.handle_append_entries(
                 term=1,
                 leader_id="node-2",
                 prev_log_index=5,
@@ -224,7 +218,7 @@ class TestStateMachineApplication:
             assert len(applied_entries) == 4
 
             # Leader commits last entry
-            node.handle_append_entries(
+            await node.handle_append_entries(
                 term=1,
                 leader_id="node-2",
                 prev_log_index=5,
@@ -238,27 +232,27 @@ class TestStateMachineApplication:
             assert len(applied_entries) == 5
 
         finally:
-            node.stop()
+            await node.stop()
 
-    def test_no_callback_logs_but_doesnt_crash(self, node_1_config):
+    async def test_no_callback_logs_but_doesnt_crash(self, node_1_config):
         """Test that nodes work without a callback (just log, don't apply)."""
         node = RaftNode(node_1_config)
-        node.start()
+        await node.start()
 
         # Don't set a callback
 
         try:
             # Make node leader and append entry
-            node._become_follower(1)
-            node._become_candidate()
-            node._become_leader()
+            await node._become_follower(1)
+            await node._become_candidate()
+            await node._become_leader()
 
-            node.append_entry(command={"test": "data"}, command_type="test")
+            await node.append_entry(command={"test": "data"}, command_type="test")
 
             # Simulate majority replication
             node.leader.match_index["node-2"] = 1
             node.leader.match_index["node-3"] = 1
-            node._update_commit_index()
+            await node._update_commit_index()
 
             # Entry should be committed and last_applied updated
             # (even without callback)
@@ -266,12 +260,12 @@ class TestStateMachineApplication:
             assert node.volatile.last_applied == 1
 
         finally:
-            node.stop()
+            await node.stop()
 
-    def test_callback_exception_doesnt_block_progress(self, node_1_config):
+    async def test_callback_exception_doesnt_block_progress(self, node_1_config):
         """Test that callback exceptions are caught and don't block progress."""
         node = RaftNode(node_1_config)
-        node.start()
+        await node.start()
 
         applied_count = [0]
 
@@ -283,73 +277,73 @@ class TestStateMachineApplication:
         node.set_state_machine_callback(failing_callback)
 
         try:
-            node._become_follower(1)
-            node._become_candidate()
-            node._become_leader()
+            await node._become_follower(1)
+            await node._become_candidate()
+            await node._become_leader()
 
             # Append 3 entries
-            node.append_entry(command={"id": 1}, command_type="test")
-            node.append_entry(command={"id": 2}, command_type="test")
-            node.append_entry(command={"id": 3}, command_type="test")
+            await node.append_entry(command={"id": 1}, command_type="test")
+            await node.append_entry(command={"id": 2}, command_type="test")
+            await node.append_entry(command={"id": 3}, command_type="test")
 
             # Commit all
             node.leader.match_index["node-2"] = 3
             node.leader.match_index["node-3"] = 3
-            node._update_commit_index()
+            await node._update_commit_index()
 
             # All should be applied despite exception on entry 2
             assert node.volatile.last_applied == 3
             assert applied_count[0] == 3
 
         finally:
-            node.stop()
+            await node.stop()
 
-    def test_last_applied_never_exceeds_commit_index(self, node_1_config):
+    async def test_last_applied_never_exceeds_commit_index(self, node_1_config):
         """Test that last_applied never goes beyond commit_index."""
         node = RaftNode(node_1_config)
-        node.start()
+        await node.start()
 
         try:
             # Add entries but don't commit
-            node._become_follower(1)
-            node._become_candidate()
-            node._become_leader()
+            await node._become_follower(1)
+            await node._become_candidate()
+            await node._become_leader()
 
-            node.append_entry(command={"id": 1}, command_type="test")
-            node.append_entry(command={"id": 2}, command_type="test")
-            node.append_entry(command={"id": 3}, command_type="test")
+            await node.append_entry(command={"id": 1}, command_type="test")
+            await node.append_entry(command={"id": 2}, command_type="test")
+            await node.append_entry(command={"id": 3}, command_type="test")
 
             # No replication, so commit_index stays 0
             assert node.volatile.commit_index == 0
             assert node.volatile.last_applied == 0
 
             # Manually call apply (should do nothing)
-            node._apply_log_entries()
+            await node._apply_log_entries()
             assert node.volatile.last_applied == 0
 
             # Commit first entry
             node.leader.match_index["node-2"] = 1
             node.leader.match_index["node-3"] = 1
-            node._update_commit_index()
+            await node._update_commit_index()
 
             assert node.volatile.commit_index == 1
             assert node.volatile.last_applied == 1
 
             # Calling again shouldn't advance last_applied
-            node._apply_log_entries()
+            await node._apply_log_entries()
             assert node.volatile.last_applied == 1
 
         finally:
-            node.stop()
+            await node.stop()
 
 
 class TestStateMachineOrdering:
     """Test that entries are applied in the correct order."""
 
-    def test_entries_applied_in_log_order(self, node_1_config):
+    async def test_entries_applied_in_log_order(self, node_1_config):
         """Test that entries are always applied in log order."""
         node = RaftNode(node_1_config)
-        node.start()
+        await node.start()
 
         applied_order = []
 
@@ -359,69 +353,67 @@ class TestStateMachineOrdering:
         node.set_state_machine_callback(track_callback)
 
         try:
-            node._become_follower(1)
-            node._become_candidate()
-            node._become_leader()
+            await node._become_follower(1)
+            await node._become_candidate()
+            await node._become_leader()
 
             # Add 10 entries
             for i in range(1, 11):
-                node.append_entry(command={"seq": i}, command_type="test")
+                await node.append_entry(command={"seq": i}, command_type="test")
 
             # Commit all at once
             node.leader.match_index["node-2"] = 10
             node.leader.match_index["node-3"] = 10
-            node._update_commit_index()
+            await node._update_commit_index()
 
             # Should be applied in order 1, 2, 3, ..., 10
             assert applied_order == list(range(1, 11))
 
         finally:
-            node.stop()
+            await node.stop()
 
-    def test_thread_safety_of_application(self, node_1_config):
-        """Test that state machine application is thread-safe."""
+    async def test_concurrent_application(self, node_1_config):
+        """Test that state machine application handles concurrent updates safely."""
         node = RaftNode(node_1_config)
-        node.start()
+        await node.start()
 
         applied_entries = []
-        lock = threading.Lock()
+        lock = asyncio.Lock()
 
-        def thread_safe_callback(entry: LogEntry):
-            with lock:
-                applied_entries.append(entry.index)
+        def async_safe_callback(entry: LogEntry):
+            # Callback is sync but we track entries for verification
+            applied_entries.append(entry.index)
 
-        node.set_state_machine_callback(thread_safe_callback)
+        node.set_state_machine_callback(async_safe_callback)
 
         try:
-            node._become_follower(1)
-            node._become_candidate()
-            node._become_leader()
+            await node._become_follower(1)
+            await node._become_candidate()
+            await node._become_leader()
 
             # Add entries
             for i in range(1, 21):
-                node.append_entry(command={"id": i}, command_type="test")
+                await node.append_entry(command={"id": i}, command_type="test")
 
-            # Commit in multiple threads (simulate concurrent AppendEntries responses)
-            def commit_some():
+            # Commit in multiple concurrent tasks (simulate concurrent AppendEntries responses)
+            async def commit_some():
                 for _ in range(5):
                     # Update match indices
-                    node.leader.match_index["node-2"] += 1
-                    node.leader.match_index["node-3"] += 1
-                    node._update_commit_index()
-                    time.sleep(0.001)
+                    async with lock:
+                        node.leader.match_index["node-2"] += 1
+                        node.leader.match_index["node-3"] += 1
+                    await node._update_commit_index()
+                    await asyncio.sleep(0.001)
 
-            threads = [threading.Thread(target=commit_some) for _ in range(4)]
-            for t in threads:
-                t.start()
-            for t in threads:
-                t.join()
+            # Run 4 tasks concurrently
+            await asyncio.gather(*[commit_some() for _ in range(4)])
 
             # All entries should be applied exactly once in order
             assert len(applied_entries) == 20
             assert applied_entries == list(range(1, 21))
 
         finally:
-            node.stop()
+            await node.stop()
 
 
 if __name__ == "__main__":
