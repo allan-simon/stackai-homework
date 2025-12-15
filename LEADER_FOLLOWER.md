@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-This document explains the distributed consensus implementation for the Vector Database homework assignment. We implemented a **Raft-based leader-follower architecture** that provides strong consistency guarantees for writes while maintaining high availability.
+This document explains the distributed consensus implementation for the Vector Database. We implemented a **Raft-based leader-follower architecture** that provides strong consistency guarantees for writes while maintaining high availability.
 
 **Key Achievement:** Full Raft consensus protocol with write coordinator, leader election, log replication, and comprehensive testing.
 
@@ -212,7 +212,7 @@ if not await self.raft_node.is_leader():
 **Choice:** Each node has its own SQLite database.
 
 **Why:**
-- Already required for homework (persistence requirement)
+- Meets persistence requirements
 - WAL mode provides durability
 - Simple, no external dependencies
 - Good performance for single-node access
@@ -232,9 +232,9 @@ if not await self.raft_node.is_leader():
 **What:** Ensuring reads see the latest committed writes.
 
 **Why Not Implemented:**
-- Homework doesn't require it
-- Reads from leader are "good enough" for demo
-- Significant complexity for marginal benefit in this use case
+- Not required for current use case
+- Reads from leader provide sufficient consistency guarantees
+- Significant complexity for marginal benefit at this stage
 
 **How It Would Work:**
 ```python
@@ -283,8 +283,8 @@ GET /search?consistency=strong    # Leader only
 **What:** Periodically snapshot state, truncate old log entries.
 
 **Why Not Implemented:**
-- Demo doesn't run long enough to matter
-- Log won't grow huge in homework context
+- Current deployment doesn't run long enough for log growth to be an issue
+- Log size remains manageable at current scale
 - Significant implementation complexity
 
 **Why Production Needs It:**
