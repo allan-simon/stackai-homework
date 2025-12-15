@@ -179,9 +179,11 @@ jobs:
             vectordb=${{ needs.build-and-push.outputs.image_tag }} \
             -n default
 
-          # Update Temporal worker image (uses same image as main app)
+          # Update Temporal worker deployment
           if kubectl get deployment temporal-worker -n default &> /dev/null; then
-            echo "Updating Temporal worker image..."
+            echo "Updating Temporal worker deployment..."
+            # Reapply the manifest to ensure spec is up-to-date, then update image
+            kubectl apply -f k8s/temporal-worker.yaml
             kubectl set image deployment/temporal-worker \
               worker=${{ needs.build-and-push.outputs.image_tag }} \
               -n default
