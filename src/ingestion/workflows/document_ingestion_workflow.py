@@ -3,10 +3,10 @@ Document Ingestion Workflow
 
 This Temporal workflow orchestrates the entire document ingestion process:
 1. Unzip uploaded file
-2. Detect content types (text, code, markdown) - TODO PR 4
-3. Apply adaptive chunking - TODO PR 4
-4. Generate embeddings - TODO PR 5
-5. Index via VectorDB API - TODO PR 5
+2. Detect content types (text, code, markdown)
+3. Apply adaptive chunking
+4. Generate embeddings (Cohere API)
+5. Index via VectorDB API
 
 The workflow is durable and will survive crashes, retries, and long-running operations.
 """
