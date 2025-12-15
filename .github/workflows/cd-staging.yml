@@ -89,7 +89,9 @@ jobs:
     runs-on: [self-hosted, Linux, X64]
     environment:
       name: staging
-      url: https://staging.vectordb.example.com
+
+    outputs:
+      deployment_url: ${{ steps.get-url.outputs.url }}
 
     steps:
       - name: Checkout code
@@ -341,22 +343,69 @@ jobs:
             fi
           fi
 
-      - name: Run smoke tests
+      - name: Get deployment URL
+        id: get-url
         run: |
-          # Get service endpoint
-          SERVICE_IP=$(kubectl get svc vectordb -n default -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+          echo "Fetching ingress URL..."
 
-          if [ -z "$SERVICE_IP" ]; then
-            echo "⚠️ Service endpoint not available yet, using port-forward"
-            kubectl port-forward svc/vectordb 8000:80 -n default &
-            PF_PID=$!
-            sleep 5
-            SERVICE_URL="http://localhost:8000"
-          else
-            SERVICE_URL="http://${SERVICE_IP}"
+          # Wait for ingress to get an address (ALB creation can take a moment)
+          for i in {1..30}; do
+            INGRESS_URL=$(kubectl get ingress vectordb -n default -o jsonpath='{.status.loadBalancer.ingress[0].hostname}' 2>/dev/null || echo "")
+
+            if [ -n "$INGRESS_URL" ]; then
+              echo "✅ Ingress URL found: http://${INGRESS_URL}"
+              echo "url=http://${INGRESS_URL}" >> $GITHUB_OUTPUT
+
+              # Add to job summary
+              echo "## 🚀 Staging Deployment URL" >> $GITHUB_STEP_SUMMARY
+              echo "" >> $GITHUB_STEP_SUMMARY
+              echo "**Staging Environment:** http://${INGRESS_URL}" >> $GITHUB_STEP_SUMMARY
+              echo "" >> $GITHUB_STEP_SUMMARY
+              echo "**Health Check:** http://${INGRESS_URL}/health" >> $GITHUB_STEP_SUMMARY
+              echo "" >> $GITHUB_STEP_SUMMARY
+              echo "_Image: \`${{ needs.build-and-push.outputs.image_tag }}\`_" >> $GITHUB_STEP_SUMMARY
+
+              break
+            fi
+
+            echo "Waiting for ingress address... (attempt $i/30)"
+            sleep 10
+          done
+
+          if [ -z "$INGRESS_URL" ]; then
+            echo "⚠️ Warning: Could not retrieve ingress URL. It may still be provisioning."
+            echo "url=pending" >> $GITHUB_OUTPUT
+
+            echo "## ⚠️ Staging Deployment URL" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "**Status:** Ingress URL not yet available (ALB may still be provisioning)" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "Check ingress status with: \`kubectl get ingress vectordb -n default\`" >> $GITHUB_STEP_SUMMARY
           fi
 
-          echo "Testing endpoint: $SERVICE_URL"
+      - name: Run smoke tests
+        run: |
+          # Try to get ingress URL first, fall back to service
+          INGRESS_URL=$(kubectl get ingress vectordb -n default -o jsonpath='{.status.loadBalancer.ingress[0].hostname}' 2>/dev/null || echo "")
+
+          if [ -n "$INGRESS_URL" ]; then
+            SERVICE_URL="http://${INGRESS_URL}"
+            echo "Testing ingress endpoint: $SERVICE_URL"
+          else
+            # Fallback to service endpoint
+            SERVICE_IP=$(kubectl get svc vectordb -n default -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+
+            if [ -z "$SERVICE_IP" ]; then
+              echo "⚠️ Neither ingress nor service endpoint available, using port-forward"
+              kubectl port-forward svc/vectordb 8000:80 -n default &
+              PF_PID=$!
+              sleep 5
+              SERVICE_URL="http://localhost:8000"
+            else
+              SERVICE_URL="http://${SERVICE_IP}"
+              echo "Testing service endpoint: $SERVICE_URL"
+            fi
+          fi
 
           # Health check
           echo "Running health check..."
@@ -406,20 +455,26 @@ jobs:
         if: needs.deploy-staging.result == 'success'
         run: |
           if [ -n "${{ secrets.SLACK_WEBHOOK_URL }}" ]; then
+            DEPLOYMENT_URL="${{ needs.deploy-staging.outputs.deployment_url }}"
+            URL_TEXT=""
+            if [ "$DEPLOYMENT_URL" != "pending" ] && [ -n "$DEPLOYMENT_URL" ]; then
+              URL_TEXT="\n*URL:* $DEPLOYMENT_URL"
+            fi
+
             curl -X POST ${{ secrets.SLACK_WEBHOOK_URL }} \
               -H 'Content-Type: application/json' \
-              -d '{
-                "text": "✅ Staging deployment successful",
-                "blocks": [
+              -d "{
+                \"text\": \"✅ Staging deployment successful\",
+                \"blocks\": [
                   {
-                    "type": "section",
-                    "text": {
-                      "type": "mrkdwn",
-                      "text": "*Staging Deployment Successful* ✅\n\n*Commit:* `${{ github.sha }}`\n*Actor:* ${{ github.actor }}\n*Image:* `${{ needs.build-and-push.outputs.image_tag }}`"
+                    \"type\": \"section\",
+                    \"text\": {
+                      \"type\": \"mrkdwn\",
+                      \"text\": \"*Staging Deployment Successful* ✅\n\n*Commit:* \`${{ github.sha }}\`\n*Actor:* ${{ github.actor }}\n*Image:* \`${{ needs.build-and-push.outputs.image_tag }}\`${URL_TEXT}\"
                     }
                   }
                 ]
-              }'
+              }"
           fi
 
       - name: Notify Slack on failure
