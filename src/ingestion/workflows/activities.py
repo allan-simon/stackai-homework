@@ -483,9 +483,22 @@ async def chunk_files(
 
             # Choose chunking strategy based on content type
             if content_type == "code-python":
+                # Log before chunking
+                if idx == 1:
+                    log_memory_usage("chunk_files", "before_chunk_python")
+
                 # Semantic chunking for Python
                 code_chunks = code_chunker.chunk_python(content, file_path)
+
+                # Log after chunking but before processing
+                if idx == 1:
+                    log_memory_usage("chunk_files", f"after_chunk_python_{len(code_chunks)}_chunks")
+
                 chunks = [chunk.content for chunk in code_chunks]
+
+                if idx == 1:
+                    log_memory_usage("chunk_files", "after_extracting_chunk_content")
+
                 metadata = [
                     {
                         "type": chunk.chunk_type,
@@ -495,13 +508,24 @@ async def chunk_files(
                     }
                     for chunk in code_chunks
                 ]
+
+                if idx == 1:
+                    log_memory_usage("chunk_files", "after_extracting_metadata")
+
                 # Clean up intermediate objects immediately
                 code_chunks.clear()
                 del code_chunks
 
             else:
                 # Text chunking for everything else (including other code types for now)
+                if idx == 1:
+                    log_memory_usage("chunk_files", "before_chunk_text")
+
                 text_chunks = text_chunker.chunk_text(content, file_path)
+
+                if idx == 1:
+                    log_memory_usage("chunk_files", f"after_chunk_text_{len(text_chunks)}_chunks")
+
                 chunks = [chunk.content for chunk in text_chunks]
                 metadata = [
                     {
@@ -517,7 +541,11 @@ async def chunk_files(
                 del text_chunks
 
             # Clean up file content immediately after processing
+            if idx == 1:
+                log_memory_usage("chunk_files", "before_deleting_content")
             del content
+            if idx == 1:
+                log_memory_usage("chunk_files", "after_deleting_content")
 
             chunked_files.append(
                 ChunkedFile(
