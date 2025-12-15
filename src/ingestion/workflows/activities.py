@@ -10,7 +10,7 @@ import os
 import tempfile
 import zipfile
 from dataclasses import dataclass
-from typing import List
+from typing import List, cast
 
 from temporalio import activity
 
@@ -552,7 +552,7 @@ async def generate_embeddings(chunked_files: List[dict]) -> EmbeddingResult:
                         file_path=chunk_info["file_path"],
                         chunk_index=chunk_info["chunk_index"],
                         chunk_content=chunk_info["content"],
-                        embedding=list(embedding),  # Cast to list[float]
+                        embedding=cast(list[float], list(embedding)),
                         metadata=chunk_info["metadata"],
                     )
                 )
