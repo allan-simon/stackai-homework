@@ -422,15 +422,21 @@ async def chunk_files(
     log_memory_usage("chunk_files", "start")
     activity.logger.info(f"Chunking {len(detected_files)} files (batch_size={batch_size})")
 
+    log_memory_usage("chunk_files", "before_creating_chunkers")
     code_chunker = CodeChunker()
     text_chunker = TextChunker()
+    log_memory_usage("chunk_files", "after_creating_chunkers")
 
     chunked_files = []
     failed_files = []
     total_chunks = 0
     files_processed = 0
 
+    log_memory_usage("chunk_files", "before_loop")
     for idx, detected_file in enumerate(detected_files, 1):
+        # Log memory for first file to see if file reading causes spike
+        if idx == 1:
+            log_memory_usage("chunk_files", "starting_first_file")
         # Handle both dict (from Temporal serialization) and DetectedFile objects
         file_path = (
             detected_file["file_path"]
@@ -455,9 +461,17 @@ async def chunk_files(
                 }
             )
 
+            # Log before reading first file
+            if idx == 1:
+                log_memory_usage("chunk_files", "before_reading_first_file")
+
             # Read file content
             with open(full_path, "r", encoding="utf-8", errors="ignore") as f:
                 content = f.read()
+
+            # Log after reading first file
+            if idx == 1:
+                log_memory_usage("chunk_files", f"after_reading_first_file_{len(content)}_bytes")
 
             # Choose chunking strategy based on content type
             if content_type == "code-python":
