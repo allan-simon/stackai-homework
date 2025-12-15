@@ -214,19 +214,20 @@ def detect_content_type_by_extension(filename: str) -> tuple[str, float]:
     """
     ext = filename.lower().split(".")[-1] if "." in filename else ""
 
-    if ext in ["py", "pyw"]:
-        return "code-python", 0.95
-    elif ext in ["js", "ts", "jsx", "tsx", "mjs"]:
-        return "code-javascript", 0.95
-    elif ext in ["java", "c", "cpp", "h", "hpp", "go", "rs", "rb", "php", "cs", "swift"]:
-        return "code-other", 0.90
-    elif ext in ["md", "markdown"]:
-        return "markdown", 0.95
-    elif ext in ["txt", "rst", "adoc"]:
-        return "text", 0.90
-    else:
-        # Unknown extension, default to text
-        return "text", 0.50
+    match ext:
+        case "py" | "pyw":
+            return "code-python", 0.95
+        case "js" | "ts" | "jsx" | "tsx" | "mjs":
+            return "code-javascript", 0.95
+        case "java" | "c" | "cpp" | "h" | "hpp" | "go" | "rs" | "rb" | "php" | "cs" | "swift":
+            return "code-other", 0.90
+        case "md" | "markdown":
+            return "markdown", 0.95
+        case "txt" | "rst" | "adoc":
+            return "text", 0.90
+        case _:
+            # Unknown extension, default to text
+            return "text", 0.50
 
 
 @activity.defn(name="detect_content_types")
