@@ -506,7 +506,7 @@ while entries_pending:
 
 ## Testing Strategy
 
-### Our Approach: Behavior Over Mocks
+### Approach Used: Behavior Over Mocks
 
 **Philosophy:**
 > "Test what the system does, not how it does it."
