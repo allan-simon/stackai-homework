@@ -191,6 +191,13 @@ class DocumentIngestionWorkflow:
 
                 batch_chunks_created = chunking_result_data["total_chunks"]
                 self._chunks_created += batch_chunks_created
+
+                # Log which files were processed and their chunk counts
+                for file_dict in chunking_result_data["chunked_files"]:
+                    file_name = file_dict["file_path"].split("/")[-1]
+                    num_chunks = len(file_dict["chunks"])
+                    workflow.logger.info(f"  📄 {file_name}: {num_chunks} chunks")
+
                 workflow.logger.info(
                     f"Batch {batch_num}: {chunking_result_data['files_processed']} files chunked, "
                     f"{batch_chunks_created} chunks created"
