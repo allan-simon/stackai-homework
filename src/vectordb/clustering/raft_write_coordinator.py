@@ -5,7 +5,6 @@ It converts write operations into Raft log entries, replicates them through
 consensus, and waits for them to be committed.
 """
 
-import asyncio
 import logging
 from typing import Any
 
@@ -90,7 +89,7 @@ class RaftWriteCoordinator:
 
         # Wait for this entry to be committed
         try:
-            await self._wait_for_commit(log_index)
+            await self.raft_node.wait_for_commit(log_index, timeout=self.commit_timeout)
         except TimeoutError:
             logger.error(
                 f"Timeout waiting for log entry {log_index} to be committed "
@@ -106,42 +105,6 @@ class RaftWriteCoordinator:
             "index": log_index,
             "term": current_term,
         }
-
-    async def _wait_for_commit(self, target_index: int) -> None:
-        """Wait for a log entry to be committed.
-
-        Polls commit_index until it reaches or exceeds target_index.
-
-        Args:
-            target_index: The log index to wait for
-
-        Raises:
-            TimeoutError: If commit doesn't happen within timeout
-        """
-        start_time = asyncio.get_event_loop().time()
-        poll_interval = 0.01  # 10ms
-
-        while True:
-            current_commit_index = self.raft_node.volatile.commit_index
-
-            # Check if entry is committed
-            if current_commit_index >= target_index:
-                return
-
-            # Check timeout
-            elapsed = asyncio.get_event_loop().time() - start_time
-            if elapsed >= self.commit_timeout:
-                raise TimeoutError(
-                    f"Entry {target_index} not committed within {self.commit_timeout}s "
-                    f"(commit_index={current_commit_index})"
-                )
-
-            # Check if we're still the leader (could have stepped down)
-            if not await self.raft_node.is_leader():
-                raise NotLeaderError("Node stepped down from leader during commit wait")
-
-            # Wait a bit before checking again
-            await asyncio.sleep(poll_interval)
 
 
 class NotLeaderError(Exception):

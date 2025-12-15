@@ -367,6 +367,8 @@ class TestDistributedWrites:
 
         This test catches Bug 2: forgetting to update the document's chunk list
         after creating a chunk. We use mocks to verify the method is called.
+
+        IMPROVED: Uses asyncio.Event for deterministic synchronization instead of sleep.
         """
         from unittest.mock import AsyncMock, MagicMock
         from vectordb.clustering.raft_state_machine import RaftStateMachine
@@ -375,13 +377,21 @@ class TestDistributedWrites:
         await node.start()
         coordinator = RaftWriteCoordinator(node)
 
+        # Event to signal when add_chunk_id is called
+        chunk_id_added = asyncio.Event()
+
         # Create mock repositories
         mock_chunk_repo = MagicMock()
         mock_chunk_repo.create = AsyncMock()
         mock_chunk_repo.get_by_id = AsyncMock(return_value=None)  # Chunk doesn't exist yet
 
         mock_document_repo = MagicMock()
-        mock_document_repo.add_chunk_id = AsyncMock()  # THIS is the critical call we're testing
+
+        # Mock that signals when called (better than arbitrary sleep)
+        async def mock_add_chunk_id(*args, **kwargs):
+            chunk_id_added.set()
+
+        mock_document_repo.add_chunk_id = AsyncMock(side_effect=mock_add_chunk_id)
 
         mock_library_repo = MagicMock()
 
@@ -418,8 +428,9 @@ class TestDistributedWrites:
 
                 assert result["success"] is True
 
-                # Wait for state machine to apply entry
-                await asyncio.sleep(0.1)
+                # IMPROVED: Wait for actual event instead of arbitrary sleep
+                # Fail fast if it doesn't happen within 1 second
+                await asyncio.wait_for(chunk_id_added.wait(), timeout=1.0)
 
                 # CRITICAL TEST: Verify chunk was created
                 mock_chunk_repo.create.assert_called_once()
