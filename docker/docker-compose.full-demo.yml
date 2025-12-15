@@ -217,6 +217,9 @@ services:
       - POSTGRES_SEEDS=postgresql
       - NUM_HISTORY_SHARDS=1
       - SKIP_SCHEMA_SETUP=false
+      - DYNAMIC_CONFIG_FILE_PATH=config/dynamicconfig/development.yaml
+    volumes:
+      - ./temporal-dynamicconfig.yaml:/etc/temporal/config/dynamicconfig/development.yaml:ro
     networks:
       - demo-network
     depends_on:
