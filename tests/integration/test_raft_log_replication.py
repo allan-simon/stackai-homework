@@ -8,7 +8,7 @@ This test suite verifies Step 4 of the Raft implementation:
 - Entries are committed and applied correctly
 """
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -345,7 +345,7 @@ class TestLeaderLogReplication:
 
             # Mock RPC to verify entries are sent
             with patch("vectordb.clustering.raft_rpc.RaftRPCClient") as mock_rpc_class:
-                mock_rpc = MagicMock()
+                mock_rpc = AsyncMock()
                 mock_rpc_class.return_value = mock_rpc
 
                 from vectordb.clustering.raft_state import AppendEntriesResponse
@@ -388,7 +388,7 @@ class TestLeaderLogReplication:
 
             # Mock successful replication
             with patch("vectordb.clustering.raft_rpc.RaftRPCClient") as mock_rpc_class:
-                mock_rpc = MagicMock()
+                mock_rpc = AsyncMock()
                 mock_rpc_class.return_value = mock_rpc
 
                 from vectordb.clustering.raft_state import AppendEntriesResponse
@@ -423,7 +423,7 @@ class TestLeaderLogReplication:
 
             # Mock rejection
             with patch("vectordb.clustering.raft_rpc.RaftRPCClient") as mock_rpc_class:
-                mock_rpc = MagicMock()
+                mock_rpc = AsyncMock()
                 mock_rpc_class.return_value = mock_rpc
 
                 from vectordb.clustering.raft_state import AppendEntriesResponse

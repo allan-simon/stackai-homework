@@ -406,7 +406,7 @@ class RaftNode:
                     leader_commit=leader_commit,
                 )
 
-                response = rpc_client.send_append_entries(peer.get_url(), request)
+                response = await rpc_client.send_append_entries(peer.get_url(), request)
 
                 if response is None:
                     logger.warning(
@@ -467,7 +467,7 @@ class RaftNode:
                         )
 
         finally:
-            rpc_client.close()
+            await rpc_client.close()
 
     async def _update_commit_index(self) -> None:
         """Update commit_index based on majority replication.
@@ -896,7 +896,7 @@ class RaftNode:
                     last_log_index=last_log_index,
                     last_log_term=last_log_term,
                 )
-                response = rpc_client.send_request_vote(peer.get_url(), request)
+                response = await rpc_client.send_request_vote(peer.get_url(), request)
 
                 if response is None:
                     logger.warning(
@@ -945,7 +945,7 @@ class RaftNode:
                         logger.info(f"Node {self.node_id}: Vote denied by {peer.node_id}")
 
         finally:
-            rpc_client.close()
+            await rpc_client.close()
 
     # =========================================================================
     # State Inspection (for testing and debugging)
