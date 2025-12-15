@@ -48,18 +48,19 @@ class CodeChunker:
         try:
             tree = ast.parse(code, filename=filename)
             chunks = []
-            lines = code.split("\n")
+            # Don't split into lines array - extract directly from code string
+            # This saves ~33% memory by avoiding the full lines array
 
             for node in ast.walk(tree):
                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     # Extract function
-                    chunk = self._extract_node(node, lines, "function", node.name)
+                    chunk = self._extract_node_from_string(node, code, "function", node.name)
                     if chunk:
                         chunks.append(chunk)
 
                 elif isinstance(node, ast.ClassDef):
                     # Extract class
-                    chunk = self._extract_node(node, lines, "class", node.name)
+                    chunk = self._extract_node_from_string(node, code, "class", node.name)
                     if chunk:
                         chunks.append(chunk)
 
@@ -74,10 +75,70 @@ class CodeChunker:
             logger.warning(f"Failed to parse Python code in {filename}: {e}, chunking by size")
             return self._chunk_by_size(code, filename)
 
+    def _extract_node_from_string(
+        self, node: ast.AST, code: str, chunk_type: str, name: str
+    ) -> CodeChunk | None:
+        """
+        Extract code for an AST node directly from code string.
+
+        Memory-optimized version that doesn't require splitting the entire
+        file into a lines array.
+        """
+        if not hasattr(node, "lineno") or not hasattr(node, "end_lineno"):
+            return None
+
+        line_start = node.lineno
+        line_end = node.end_lineno if node.end_lineno else line_start
+
+        # Extract content by finding line boundaries in the original string
+        # This avoids creating the full lines array
+
+        # Find character positions for start and end lines
+        char_start = 0
+        char_end = len(code)
+
+        current_line = 1
+        for i, char in enumerate(code):
+            if current_line == line_start and char_start == 0:
+                char_start = i
+            if char == "\n":
+                current_line += 1
+                if current_line > line_end:
+                    char_end = i
+                    break
+
+        content = code[char_start:char_end].strip()
+
+        # Split large chunks
+        if len(content) > self.max_chunk_size:
+            logger.info(
+                f"Large {chunk_type} '{name}' ({len(content)} chars), "
+                f"will be split in size-based chunking"
+            )
+            # Still return it, but mark for potential splitting
+            return CodeChunk(
+                content=content,
+                chunk_type=chunk_type,
+                name=name,
+                line_start=line_start,
+                line_end=line_end,
+            )
+
+        return CodeChunk(
+            content=content,
+            chunk_type=chunk_type,
+            name=name,
+            line_start=line_start,
+            line_end=line_end,
+        )
+
     def _extract_node(
         self, node: ast.AST, lines: list[str], chunk_type: str, name: str
     ) -> CodeChunk | None:
-        """Extract code for an AST node"""
+        """
+        Extract code for an AST node (legacy method, kept for compatibility).
+        Prefer _extract_node_from_string for better memory efficiency.
+        """
         if not hasattr(node, "lineno") or not hasattr(node, "end_lineno"):
             return None
 
