@@ -4,16 +4,22 @@ This module implements the core Raft node state machine that handles:
 - State transitions (Follower → Candidate → Leader)
 - Term management and voting
 - Timer management (election timeout, heartbeat)
+- Log replication and commit tracking
+- State machine application
 
-This is Step 1 of the Raft implementation: Foundation & State Machine.
-Next steps will add RPC handling, log replication, and SQLite integration.
+This implements Steps 1-5 of the Raft protocol:
+1. Foundation & State Machine
+2. RequestVote RPC and leader election
+3. Heartbeat and leadership maintenance
+4. Log replication basics
+5. Apply committed entries to state machine
 """
 
 import logging
 import random
 import threading
 import time
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from vectordb.clustering.raft_config import RaftClusterConfig
 from vectordb.clustering.raft_state import (
@@ -76,6 +82,9 @@ class RaftNode:
         # Shutdown flag
         self._shutdown = False
 
+        # State machine callback (optional, for applying committed entries)
+        self._state_machine_callback: Optional[Callable[[Any], None]] = None
+
         logger.info(
             f"Raft node {self.node_id} initialized in {self.state.value} state, "
             f"term={self.persistent.current_term}"
@@ -101,6 +110,29 @@ class RaftNode:
             self._shutdown = True
             self._cancel_timers()
             logger.info(f"Raft node {self.node_id} stopped")
+
+    def set_state_machine_callback(self, callback: Callable[[Any], None]) -> None:
+        """Set the callback function to apply committed log entries to state machine.
+
+        The callback will be invoked for each committed log entry that needs to be
+        applied to the state machine. The callback receives a LogEntry and should
+        apply its command to the underlying state machine (e.g., SQLite database).
+
+        Args:
+            callback: Function that takes a LogEntry and applies it to state machine.
+                     Signature: callback(entry: LogEntry) -> None
+
+        Example:
+            def apply_to_sqlite(entry: LogEntry):
+                if entry.command_type == "insert_chunk":
+                    # Insert chunk into SQLite
+                    pass
+
+            node.set_state_machine_callback(apply_to_sqlite)
+        """
+        with self._lock:
+            self._state_machine_callback = callback
+            logger.info(f"Node {self.node_id}: State machine callback registered")
 
     # =========================================================================
     # State Machine Transitions
@@ -456,6 +488,57 @@ class RaftNode:
                     f"Node {self.node_id}: Advanced commit_index from {old_commit_index} "
                     f"to {N} (replicated on majority)"
                 )
+                # Apply newly committed entries to state machine
+                self._apply_log_entries()
+
+    def _apply_log_entries(self) -> None:
+        """Apply committed log entries to the state machine.
+
+        This method applies all entries from last_applied + 1 up to commit_index
+        to the state machine. Each entry represents a state machine command that
+        has been replicated to a majority and is now safe to apply.
+
+        The state machine application is done through a callback mechanism, allowing
+        the Raft node to remain decoupled from the specific state machine implementation.
+
+        Thread Safety:
+            Should be called with self._lock held, as it reads commit_index and
+            last_applied, and modifies last_applied.
+        """
+        # Apply all committed but not yet applied entries
+        while self.volatile.last_applied < self.volatile.commit_index:
+            self.volatile.last_applied += 1
+            entry_index = self.volatile.last_applied
+
+            # Get the log entry (log is 0-indexed, indices are 1-indexed)
+            entry = self.persistent.log[entry_index - 1]
+
+            logger.info(
+                f"Node {self.node_id}: Applying log entry {entry_index} "
+                f"(term={entry.term}, command_type={entry.command_type})"
+            )
+
+            # Apply to state machine via callback (if set)
+            if hasattr(self, "_state_machine_callback") and self._state_machine_callback:
+                try:
+                    self._state_machine_callback(entry)
+                    logger.debug(
+                        f"Node {self.node_id}: Successfully applied entry {entry_index} "
+                        f"to state machine"
+                    )
+                except Exception as e:
+                    logger.error(
+                        f"Node {self.node_id}: Error applying entry {entry_index} "
+                        f"to state machine: {e}"
+                    )
+                    # Note: In production, we might want to retry or halt
+                    # For now, we log and continue
+            else:
+                # No callback set - just log that we would apply it
+                logger.debug(
+                    f"Node {self.node_id}: No state machine callback set, "
+                    f"skipping actual application of entry {entry_index}"
+                )
 
     def _cancel_timers(self) -> None:
         """Cancel all active timers."""
@@ -655,6 +738,8 @@ class RaftNode:
                         f"Node {self.node_id}: Updated commit_index from {old_commit_index} "
                         f"to {self.volatile.commit_index} (leader_commit={leader_commit}) via heartbeat"
                     )
+                    # Apply newly committed entries to state machine
+                    self._apply_log_entries()
 
                 match_index = len(self.persistent.log)
                 return (self.persistent.current_term, True, match_index)
@@ -741,6 +826,8 @@ class RaftNode:
                     f"Node {self.node_id}: Updated commit_index from {old_commit_index} "
                     f"to {self.volatile.commit_index} (leader_commit={leader_commit})"
                 )
+                # Apply newly committed entries to state machine
+                self._apply_log_entries()
 
             # Success - return current match_index
             match_index = len(self.persistent.log)
