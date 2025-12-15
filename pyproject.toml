@@ -69,6 +69,7 @@ module = [
     "numpy.*",
     "boto3.*",
     "botocore.*",
+    "pydantic_settings.*",
 ]
 ignore_missing_imports = true
 
