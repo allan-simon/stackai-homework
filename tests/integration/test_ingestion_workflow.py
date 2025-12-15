@@ -19,11 +19,50 @@ import pytest
 from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
+from temporalio import activity
+
 from ingestion.workflows.activities import chunk_files, detect_content_types, unzip_file
 from ingestion.workflows.document_ingestion_workflow import (
     DocumentIngestionInput,
     DocumentIngestionWorkflow,
 )
+
+
+# Mock activities for testing (don't need real API calls)
+@activity.defn(name="generate_embeddings")
+async def mock_generate_embeddings(chunked_files):
+    """Mock embedding generation for tests"""
+    embedded_chunks = []
+    total = 0
+    for file_dict in chunked_files:
+        for idx, chunk in enumerate(file_dict["chunks"]):
+            embedded_chunks.append(
+                {
+                    "file_path": file_dict["file_path"],
+                    "chunk_index": idx,
+                    "chunk_content": chunk,
+                    "embedding": [0.1] * 384,  # Mock embedding vector
+                    "metadata": file_dict["chunk_metadata"][idx],
+                }
+            )
+            total += 1
+    return {
+        "embedded_chunks": embedded_chunks,
+        "total_embeddings": total,
+        "failed_chunks": [],
+        "chunks_processed": total,
+    }
+
+
+@activity.defn(name="index_chunks")
+async def mock_index_chunks(embedded_chunks, library_id):
+    """Mock indexing for tests"""
+    return {
+        "indexed_count": len(embedded_chunks),
+        "failed_count": 0,
+        "library_id": library_id,
+        "document_ids": [f"doc_{i}" for i in range(len(embedded_chunks))],
+    }
 
 
 @pytest.fixture
@@ -169,7 +208,13 @@ async def test_successful_ingestion_all_files(
             temporal_env.client,
             task_queue="ingestion-queue",
             workflows=[DocumentIngestionWorkflow],
-            activities=[unzip_file, detect_content_types, chunk_files],
+            activities=[
+                unzip_file,
+                detect_content_types,
+                chunk_files,
+                mock_generate_embeddings,
+                mock_index_chunks,
+            ],
         ):
             # Execute workflow
             result = await temporal_env.client.execute_workflow(
@@ -228,7 +273,13 @@ async def test_partial_failure_continues_processing(
             temporal_env.client,
             task_queue="ingestion-queue",
             workflows=[DocumentIngestionWorkflow],
-            activities=[unzip_file, detect_content_types, chunk_files],
+            activities=[
+                unzip_file,
+                detect_content_types,
+                chunk_files,
+                mock_generate_embeddings,
+                mock_index_chunks,
+            ],
         ):
             result = await temporal_env.client.execute_workflow(
                 DocumentIngestionWorkflow.run,
@@ -284,7 +335,13 @@ async def test_progress_tracking_via_queries(
             temporal_env.client,
             task_queue="ingestion-queue",
             workflows=[DocumentIngestionWorkflow],
-            activities=[unzip_file, detect_content_types, chunk_files],
+            activities=[
+                unzip_file,
+                detect_content_types,
+                chunk_files,
+                mock_generate_embeddings,
+                mock_index_chunks,
+            ],
         ):
             # Start workflow (non-blocking)
             handle = await temporal_env.client.start_workflow(
@@ -349,7 +406,13 @@ async def test_error_tracking_details(
             temporal_env.client,
             task_queue="ingestion-queue",
             workflows=[DocumentIngestionWorkflow],
-            activities=[unzip_file, detect_content_types, chunk_files],
+            activities=[
+                unzip_file,
+                detect_content_types,
+                chunk_files,
+                mock_generate_embeddings,
+                mock_index_chunks,
+            ],
         ):
             handle = await temporal_env.client.start_workflow(
                 DocumentIngestionWorkflow.run,
@@ -400,7 +463,13 @@ async def test_different_file_types_chunking(
             temporal_env.client,
             task_queue="ingestion-queue",
             workflows=[DocumentIngestionWorkflow],
-            activities=[unzip_file, detect_content_types, chunk_files],
+            activities=[
+                unzip_file,
+                detect_content_types,
+                chunk_files,
+                mock_generate_embeddings,
+                mock_index_chunks,
+            ],
         ):
             result = await temporal_env.client.execute_workflow(
                 DocumentIngestionWorkflow.run,
@@ -446,7 +515,13 @@ async def test_empty_zip_handling(
             temporal_env.client,
             task_queue="ingestion-queue",
             workflows=[DocumentIngestionWorkflow],
-            activities=[unzip_file, detect_content_types, chunk_files],
+            activities=[
+                unzip_file,
+                detect_content_types,
+                chunk_files,
+                mock_generate_embeddings,
+                mock_index_chunks,
+            ],
         ):
             result = await temporal_env.client.execute_workflow(
                 DocumentIngestionWorkflow.run,
