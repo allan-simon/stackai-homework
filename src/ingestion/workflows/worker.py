@@ -15,7 +15,13 @@ import os
 from temporalio.client import Client
 from temporalio.worker import Worker
 
-from .activities import chunk_files, detect_content_types, unzip_file
+from .activities import (
+    chunk_files,
+    detect_content_types,
+    generate_embeddings,
+    index_chunks,
+    unzip_file,
+)
 from .document_ingestion_workflow import DocumentIngestionWorkflow
 
 logging.basicConfig(level=logging.INFO)
@@ -36,7 +42,13 @@ async def main():
         client,
         task_queue="ingestion-queue",
         workflows=[DocumentIngestionWorkflow],
-        activities=[unzip_file, detect_content_types, chunk_files],
+        activities=[
+            unzip_file,
+            detect_content_types,
+            chunk_files,
+            generate_embeddings,
+            index_chunks,
+        ],
     )
 
     logger.info("Starting Temporal worker for ingestion-queue")
