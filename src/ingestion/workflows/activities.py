@@ -607,6 +607,8 @@ async def index_chunks(embedded_chunks: List[dict], library_id: str) -> Indexing
     Creates a document for each source file and indexes all its chunks.
     Reports progress via heartbeats.
 
+    Uses the Raft-aware SDK to automatically handle leader discovery and failover.
+
     Args:
         embedded_chunks: List of EmbeddedChunk dicts
         library_id: Library to index into
@@ -614,7 +616,7 @@ async def index_chunks(embedded_chunks: List[dict], library_id: str) -> Indexing
     Returns:
         IndexingResult with counts and document IDs
     """
-    import httpx
+    from vectordb_sdk import VectorDBClient
 
     activity.logger.info(f"Indexing {len(embedded_chunks)} chunks into library {library_id}")
 
@@ -630,10 +632,18 @@ async def index_chunks(embedded_chunks: List[dict], library_id: str) -> Indexing
     failed_count = 0
     document_ids = []
 
-    # TODO: Get VectorDB API URL from config
-    vectordb_url = "http://localhost:8000"
+    # Get VectorDB node URLs from environment
+    # Support both single URL and comma-separated list for Raft cluster
+    vectordb_url_env = os.environ.get("VECTORDB_API_URL", "http://localhost:8000")
+    vectordb_urls: str | list[str]
+    if "," in vectordb_url_env:
+        # Multiple nodes - Raft cluster mode
+        vectordb_urls = [url.strip() for url in vectordb_url_env.split(",")]
+    else:
+        # Single node
+        vectordb_urls = vectordb_url_env
 
-    async with httpx.AsyncClient(timeout=30.0) as client:
+    async with VectorDBClient(vectordb_urls, timeout=30.0) as client:
         for file_idx, (file_path, file_chunks) in enumerate(chunks_by_file.items(), 1):
             try:
                 # Report progress
@@ -647,30 +657,23 @@ async def index_chunks(embedded_chunks: List[dict], library_id: str) -> Indexing
 
                 # Create document
                 doc_name = file_path.split("/")[-1]  # Just filename
-                doc_response = await client.post(
-                    f"{vectordb_url}/api/v1/libraries/{library_id}/documents",
-                    json={"name": doc_name, "metadata": {"source_path": file_path}},
+                doc = await client.create_document(
+                    library_id=library_id,
+                    title=doc_name,
+                    content="",  # Content is in chunks
+                    metadata={"source_path": file_path},
                 )
-                doc_response.raise_for_status()
-                doc_id = doc_response.json()["id"]
+                doc_id = doc["document_id"]
                 document_ids.append(doc_id)
 
                 # Index chunks for this document
-                chunks_payload = []
                 for chunk_dict in file_chunks:
-                    chunks_payload.append(
-                        {
-                            "content": chunk_dict["chunk_content"],
-                            "embedding": chunk_dict["embedding"],
-                            "metadata": chunk_dict["metadata"],
-                        }
+                    await client.create_chunk(
+                        document_id=doc_id,
+                        content=chunk_dict["chunk_content"],
+                        vector=chunk_dict["embedding"],
+                        metadata=chunk_dict["metadata"],
                     )
-
-                chunks_response = await client.post(
-                    f"{vectordb_url}/api/v1/libraries/{library_id}/documents/{doc_id}/chunks",
-                    json={"chunks": chunks_payload},
-                )
-                chunks_response.raise_for_status()
 
                 indexed_count += len(file_chunks)
                 activity.logger.info(
