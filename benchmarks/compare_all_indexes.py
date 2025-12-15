@@ -33,12 +33,12 @@ class TestAllIndexesComparison:
 
     # IVF configuration
     IVF_N_CLUSTERS = 256
-    IVF_NPROBE = 16
+    IVF_NPROBE = 64  # Increased from 16 for better recall at 100k scale
 
     # HNSW configuration
     HNSW_M = 16  # Number of connections per layer
     HNSW_EF_CONSTRUCTION = 200  # Size of dynamic candidate list during construction
-    HNSW_EF_SEARCH = 50  # Size of dynamic candidate list during search
+    HNSW_EF_SEARCH = 200  # Increased from 50 for better recall at 100k scale
 
     @pytest.fixture(scope="class")
     def test_data(self) -> dict[str, Any]:

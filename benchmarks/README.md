@@ -64,12 +64,12 @@ K = 10                   # Number of nearest neighbors
 
 # IVF Configuration
 IVF_N_CLUSTERS = 256     # Number of clusters
-IVF_NPROBE = 16          # Clusters to search
+IVF_NPROBE = 64          # Clusters to search (higher = better recall)
 
 # HNSW Configuration
 HNSW_M = 16              # Connections per layer
 HNSW_EF_CONSTRUCTION = 200
-HNSW_EF_SEARCH = 50
+HNSW_EF_SEARCH = 200     # Search quality (higher = better recall)
 ```
 
 ### Customizing Parameters
@@ -140,10 +140,21 @@ N_VECTORS = 10_000  # Instead of 100_000
 
 ### Low Recall
 
-If approximate indexes have low recall:
+If approximate indexes have low recall (<90%):
 
 - **IVF**: Increase `IVF_NPROBE` (searches more clusters)
+  - nprobe=16: ~30-40% recall (too low!)
+  - nprobe=32: ~50-60% recall (low)
+  - nprobe=64: ~70-85% recall (good)
+  - nprobe=128: ~90-95% recall (excellent, but slower)
+
 - **HNSW**: Increase `HNSW_EF_SEARCH` (expands search candidate list)
+  - ef_search=50: ~60-70% recall (too low!)
+  - ef_search=100: ~80-85% recall (acceptable)
+  - ef_search=200: ~95-98% recall (excellent)
+  - ef_search=500: ~99% recall (near-perfect, but slower)
+
+**Note**: These are approximate values for 100k vectors. The actual recall depends on data distribution and dimensionality.
 
 ### Out of Memory
 
