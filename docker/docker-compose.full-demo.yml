@@ -218,7 +218,7 @@ services:
         condition: service_healthy
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "timeout 1 bash -c '</dev/tcp/localhost/7233' || exit 1"]
+      test: ["CMD", "tctl", "--address", "localhost:7233", "cluster", "health"]
       interval: 10s
       timeout: 5s
       retries: 10
