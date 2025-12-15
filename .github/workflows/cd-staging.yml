@@ -215,9 +215,14 @@ jobs:
             -n default
 
           # Update Temporal worker image as well
-          kubectl set image deployment/temporal-worker \
-            worker=${{ needs.build-and-push.outputs.image_tag }} \
-            -n default
+          if kubectl get deployment temporal-worker -n default &> /dev/null; then
+            echo "Updating Temporal worker image..."
+            kubectl set image deployment/temporal-worker \
+              worker=${{ needs.build-and-push.outputs.image_tag }} \
+              -n default
+          else
+            echo "⚠️ Temporal worker deployment not found, skipping update"
+          fi
 
           # Annotate deployments with build info
           kubectl annotate deployment/vectordb \
@@ -227,12 +232,14 @@ jobs:
             --overwrite \
             -n default
 
-          kubectl annotate deployment/temporal-worker \
-            "deployment.kubernetes.io/revision=$(date +%s)" \
-            "github.com/sha=${{ github.sha }}" \
-            "github.com/actor=${{ github.actor }}" \
-            --overwrite \
-            -n default
+          if kubectl get deployment temporal-worker -n default &> /dev/null; then
+            kubectl annotate deployment/temporal-worker \
+              "deployment.kubernetes.io/revision=$(date +%s)" \
+              "github.com/sha=${{ github.sha }}" \
+              "github.com/actor=${{ github.actor }}" \
+              --overwrite \
+              -n default
+          fi
 
       - name: Wait for rollout to complete
         run: |
