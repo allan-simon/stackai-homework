@@ -48,6 +48,8 @@ services:
       # Temporal Configuration
       - TEMPORAL_HOST=temporal:7233
       - TEMPORAL_NAMESPACE=default
+      # Web Service Configuration (for SDK Raft cluster support)
+      - VECTORDB_URL=http://node-1:8000,http://node-2:8000,http://node-3:8000
     volumes:
       - node-1-data:/app/data
       - ../static:/app/static:ro
@@ -94,6 +96,8 @@ services:
       # Temporal Configuration
       - TEMPORAL_HOST=temporal:7233
       - TEMPORAL_NAMESPACE=default
+      # Web Service Configuration (for SDK Raft cluster support)
+      - VECTORDB_URL=http://node-1:8000,http://node-2:8000,http://node-3:8000
     volumes:
       - node-2-data:/app/data
       - ../static:/app/static:ro
@@ -140,6 +144,8 @@ services:
       # Temporal Configuration
       - TEMPORAL_HOST=temporal:7233
       - TEMPORAL_NAMESPACE=default
+      # Web Service Configuration (for SDK Raft cluster support)
+      - VECTORDB_URL=http://node-1:8000,http://node-2:8000,http://node-3:8000
     volumes:
       - node-3-data:/app/data
       - ../static:/app/static:ro
