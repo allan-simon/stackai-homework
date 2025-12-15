@@ -131,6 +131,12 @@ class TestWriteCoordinator:
                 # Should complete quickly
                 assert elapsed < 1.0
                 assert result["success"] is True
+
+                # CRITICAL: Verify entry was actually committed before write() returned
+                assert node.volatile.commit_index >= result["index"], (
+                    f"Entry {result['index']} not committed! "
+                    f"commit_index={node.volatile.commit_index}"
+                )
             finally:
                 commit_task.cancel()
                 try:

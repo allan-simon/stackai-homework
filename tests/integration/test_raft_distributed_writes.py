@@ -13,12 +13,14 @@ from pathlib import Path
 import pytest
 
 # Add src to path for imports
-sys.path.insert(0, str(Path(__file__).parent.parent.parent / "src"))
+src_path = str(Path(__file__).parent.parent.parent / "src")
+if src_path not in sys.path:
+    sys.path.insert(0, src_path)
 
-from vectordb.clustering.raft_config import RaftClusterConfig, RaftNodeConfig
-from vectordb.clustering.raft_node import RaftNode
-from vectordb.clustering.raft_state import LogEntry
-from vectordb.clustering.raft_write_coordinator import (
+from vectordb.clustering.raft_config import RaftClusterConfig, RaftNodeConfig  # noqa: E402
+from vectordb.clustering.raft_node import RaftNode  # noqa: E402
+from vectordb.clustering.raft_state import LogEntry  # noqa: E402
+from vectordb.clustering.raft_write_coordinator import (  # noqa: E402
     NotLeaderError,
     RaftWriteCoordinator,
 )
@@ -41,12 +43,32 @@ def node_1_config(three_node_cluster_config):
     return RaftClusterConfig(node_id="node-1", nodes=three_node_cluster_config)
 
 
+@pytest.fixture
+def single_node_config():
+    """Create configuration for a single-node cluster (for testing without replication)."""
+    nodes = [
+        RaftNodeConfig(node_id="node-1", host="localhost", port=9001),
+    ]
+    return RaftClusterConfig(node_id="node-1", nodes=nodes)
+
+
+async def start_auto_commit(node: RaftNode):
+    """Start background task that auto-commits entries (simulates heartbeat responses)."""
+
+    async def auto_commit():
+        while await node.is_leader():
+            await asyncio.sleep(0.01)
+            await node._update_commit_index()
+
+    return asyncio.create_task(auto_commit())
+
+
 class TestDistributedWrites:
     """Test distributed write operations through Raft."""
 
-    async def test_write_and_apply_to_state_machine(self, node_1_config):
+    async def test_write_and_apply_to_state_machine(self, single_node_config):
         """Test that writes are applied to state machine after commit."""
-        node = RaftNode(node_1_config)
+        node = RaftNode(single_node_config)
         await node.start()
         coordinator = RaftWriteCoordinator(node)
 
@@ -64,29 +86,38 @@ class TestDistributedWrites:
             await node._become_candidate()
             await node._become_leader()
 
-            # Write through coordinator
-            result = await coordinator.write(
-                command_type="create_chunk",
-                command={"chunk_id": "chunk-1", "content": "test"},
-            )
+            # Start auto-commit
+            commit_task = await start_auto_commit(node)
 
-            assert result["success"] is True
+            try:
+                # Write through coordinator
+                result = await coordinator.write(
+                    command_type="create_chunk",
+                    command={"chunk_id": "chunk-1", "content": "test"},
+                )
 
-            # In single-node cluster, entry should be committed immediately
-            # Wait a bit for state machine application
-            await asyncio.sleep(0.1)
+                assert result["success"] is True
 
-            # Entry should be applied to state machine
-            assert len(applied_entries) == 1
-            assert applied_entries[0].command_type == "create_chunk"
-            assert applied_entries[0].command == {"chunk_id": "chunk-1", "content": "test"}
+                # Wait a bit for state machine application
+                await asyncio.sleep(0.1)
+
+                # Entry should be applied to state machine
+                assert len(applied_entries) == 1
+                assert applied_entries[0].command_type == "create_chunk"
+                assert applied_entries[0].command == {"chunk_id": "chunk-1", "content": "test"}
+            finally:
+                commit_task.cancel()
+                try:
+                    await commit_task
+                except asyncio.CancelledError:
+                    pass
 
         finally:
             await node.stop()
 
-    async def test_multiple_writes_applied_in_order(self, node_1_config):
+    async def test_multiple_writes_applied_in_order(self, single_node_config):
         """Test that multiple writes are applied in order."""
-        node = RaftNode(node_1_config)
+        node = RaftNode(single_node_config)
         await node.start()
         coordinator = RaftWriteCoordinator(node)
 
@@ -102,28 +133,38 @@ class TestDistributedWrites:
             await node._become_candidate()
             await node._become_leader()
 
-            # Write multiple entries
-            for i in range(5):
-                await coordinator.write(
-                    command_type="test_command",
-                    command={"index": i},
-                )
+            # Start auto-commit
+            commit_task = await start_auto_commit(node)
 
-            # Wait for application
-            await asyncio.sleep(0.1)
+            try:
+                # Write multiple entries
+                for i in range(5):
+                    await coordinator.write(
+                        command_type="test_command",
+                        command={"index": i},
+                    )
 
-            # All should be applied in order
-            assert len(applied_entries) == 5
-            for i, entry in enumerate(applied_entries):
-                assert entry.command["index"] == i
-                assert entry.index == i + 1  # Log indices are 1-based
+                # Wait for application
+                await asyncio.sleep(0.1)
+
+                # All should be applied in order
+                assert len(applied_entries) == 5
+                for i, entry in enumerate(applied_entries):
+                    assert entry.command["index"] == i
+                    assert entry.index == i + 1  # Log indices are 1-based
+            finally:
+                commit_task.cancel()
+                try:
+                    await commit_task
+                except asyncio.CancelledError:
+                    pass
 
         finally:
             await node.stop()
 
-    async def test_follower_rejects_writes(self, node_1_config):
+    async def test_follower_rejects_writes(self, single_node_config):
         """Test that followers reject write attempts."""
-        node = RaftNode(node_1_config)
+        node = RaftNode(single_node_config)
         await node.start()
         coordinator = RaftWriteCoordinator(node)
 
@@ -145,9 +186,9 @@ class TestDistributedWrites:
         finally:
             await node.stop()
 
-    async def test_write_waits_for_commit_before_returning(self, node_1_config):
+    async def test_write_waits_for_commit_before_returning(self, single_node_config):
         """Test that coordinator waits for commit before returning."""
-        node = RaftNode(node_1_config)
+        node = RaftNode(single_node_config)
         await node.start()
         coordinator = RaftWriteCoordinator(node)
 
@@ -163,29 +204,38 @@ class TestDistributedWrites:
             await node._become_candidate()
             await node._become_leader()
 
-            # Write an entry
-            result = await coordinator.write(
-                command_type="create_chunk",
-                command={"chunk_id": "chunk-1"},
-            )
+            # Start auto-commit
+            commit_task = await start_auto_commit(node)
 
-            # By the time write() returns, entry should be committed
-            # In single-node cluster, commit happens immediately
-            assert result["success"] is True
-            assert node.volatile.commit_index >= result["index"]
+            try:
+                # Write an entry
+                result = await coordinator.write(
+                    command_type="create_chunk",
+                    command={"chunk_id": "chunk-1"},
+                )
 
-            # Give state machine a moment to apply
-            await asyncio.sleep(0.05)
+                # By the time write() returns, entry should be committed
+                assert result["success"] is True
+                assert node.volatile.commit_index >= result["index"]
 
-            # Entry should be applied
-            assert len(applied_entries) >= 1
+                # Give state machine a moment to apply
+                await asyncio.sleep(0.05)
+
+                # Entry should be applied
+                assert len(applied_entries) >= 1
+            finally:
+                commit_task.cancel()
+                try:
+                    await commit_task
+                except asyncio.CancelledError:
+                    pass
 
         finally:
             await node.stop()
 
-    async def test_concurrent_writes(self, node_1_config):
+    async def test_concurrent_writes(self, single_node_config):
         """Test multiple concurrent writes."""
-        node = RaftNode(node_1_config)
+        node = RaftNode(single_node_config)
         await node.start()
         coordinator = RaftWriteCoordinator(node)
 
@@ -201,27 +251,113 @@ class TestDistributedWrites:
             await node._become_candidate()
             await node._become_leader()
 
-            # Launch multiple concurrent writes
-            async def write_entry(i):
-                return await coordinator.write(
-                    command_type="test_command",
-                    command={"id": i},
+            # Start auto-commit
+            commit_task = await start_auto_commit(node)
+
+            try:
+                # Launch multiple concurrent writes
+                async def write_entry(i):
+                    return await coordinator.write(
+                        command_type="test_command",
+                        command={"id": i},
+                    )
+
+                results = await asyncio.gather(*[write_entry(i) for i in range(10)])
+
+                # All should succeed
+                assert all(r["success"] for r in results)
+
+                # Indices should be sequential
+                indices = [r["index"] for r in results]
+                assert indices == list(range(1, 11))
+
+                # Wait for application
+                await asyncio.sleep(0.1)
+
+                # All should be applied
+                assert len(applied_entries) == 10
+            finally:
+                commit_task.cancel()
+                try:
+                    await commit_task
+                except asyncio.CancelledError:
+                    pass
+
+        finally:
+            await node.stop()
+
+    async def test_create_chunk_entry_includes_required_fields(self, single_node_config):
+        """Test that create_chunk entries include all required fields.
+
+        This test verifies that when a chunk is created through Raft, the log
+        entry includes all the fields needed by the state machine (especially
+        document_id, which is needed to update the document's chunk list).
+
+        NOTE: Full end-to-end repository testing will be added when repositories are implemented.
+        """
+        node = RaftNode(single_node_config)
+        await node.start()
+        coordinator = RaftWriteCoordinator(node)
+
+        # Track applied entries
+        applied_entries = []
+
+        async def mock_callback(entry: LogEntry):
+            applied_entries.append(entry)
+
+        node.set_state_machine_callback(mock_callback)
+
+        try:
+            # Make node the leader
+            await node._become_follower(1)
+            await node._become_candidate()
+            await node._become_leader()
+
+            # Start auto-commit
+            commit_task = await start_auto_commit(node)
+
+            try:
+                # Write a create_chunk entry through coordinator
+                result = await coordinator.write(
+                    command_type="create_chunk",
+                    command={
+                        "chunk_id": "chunk-1",
+                        "document_id": "doc-1",  # CRITICAL: document_id is required
+                        "content": "Test chunk content",
+                        "vector": [0.1, 0.2, 0.3],
+                        "metadata": {},
+                        "library_id": "lib-1",
+                    },
                 )
 
-            results = await asyncio.gather(*[write_entry(i) for i in range(10)])
+                assert result["success"] is True
 
-            # All should succeed
-            assert all(r["success"] for r in results)
+                # Wait for state machine to apply entry
+                await asyncio.sleep(0.1)
 
-            # Indices should be sequential
-            indices = [r["index"] for r in results]
-            assert indices == list(range(1, 11))
+                # Verify entry was applied
+                assert len(applied_entries) == 1
+                entry = applied_entries[0]
 
-            # Wait for application
-            await asyncio.sleep(0.1)
+                # CRITICAL CHECKS: Verify all required fields are present
+                assert entry.command_type == "create_chunk"
+                assert "chunk_id" in entry.command
+                assert "document_id" in entry.command, (
+                    "Missing document_id! State machine needs this to update "
+                    "the document's chunk_ids list"
+                )
+                assert "content" in entry.command
+                assert "vector" in entry.command
 
-            # All should be applied
-            assert len(applied_entries) == 10
+                # Verify the values
+                assert entry.command["chunk_id"] == "chunk-1"
+                assert entry.command["document_id"] == "doc-1"
+            finally:
+                commit_task.cancel()
+                try:
+                    await commit_task
+                except asyncio.CancelledError:
+                    pass
 
         finally:
             await node.stop()
