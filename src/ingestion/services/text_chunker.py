@@ -45,6 +45,9 @@ class TextChunker:
         Returns:
             List of text chunks
         """
+        # Log for debugging OOM issues
+        logger.info(f"Starting text chunking for {filename}: {len(text)} chars")
+
         if len(text) <= self.chunk_size:
             # Text is small enough to be a single chunk
             return [
@@ -59,8 +62,20 @@ class TextChunker:
         chunks = []
         start = 0
         chunk_index = 0
+        max_chunks = (len(text) // (self.chunk_size - self.overlap)) + 10  # Safety margin
+
+        # Log expected chunks for debugging
+        logger.info(f"Expected ~{max_chunks} chunks for {len(text)} char file")
 
         while start < len(text):
+            # Safety check: prevent infinite loop causing OOM
+            if chunk_index >= max_chunks:
+                logger.error(
+                    f"Chunking exceeded max expected chunks ({max_chunks}) - potential infinite loop! "
+                    f"File: {filename}, current start: {start}, text length: {len(text)}"
+                )
+                break
+
             # Calculate end position
             end = min(start + self.chunk_size, len(text))
 
@@ -94,7 +109,17 @@ class TextChunker:
                 chunk_index += 1
 
             # Move to next chunk with overlap
-            start = end - self.overlap
+            next_start = end - self.overlap
+
+            # Prevent infinite loop: ensure we always make progress
+            if next_start <= start:
+                logger.warning(
+                    f"No progress made in chunking (start={start}, next_start={next_start}). "
+                    f"Forcing progress to avoid infinite loop."
+                )
+                next_start = start + 1
+
+            start = next_start
 
             # Prevent infinite loop
             if start >= len(text):
