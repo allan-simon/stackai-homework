@@ -146,9 +146,9 @@ class DocumentIngestionWorkflow:
             workflow.logger.info("Step 3-5: Processing files in batches...")
 
             # Batch size for processing (files per batch)
-            # Reduced to 5 to keep gRPC message size under 4MB limit
-            # Large files like uv.lock can generate many chunks, causing gRPC errors
-            BATCH_SIZE = 5  # Process 5 files at a time
+            # Reduced to 2 to keep gRPC message size under 4MB limit
+            # Embeddings are large: 306 chunks = ~4.1MB, exceeds limit
+            BATCH_SIZE = 2  # Process 2 files at a time
             detected_files = detection_result_data["detected_files"]
             total_files = len(detected_files)
 
