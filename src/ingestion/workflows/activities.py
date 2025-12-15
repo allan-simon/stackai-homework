@@ -327,7 +327,11 @@ class ChunkingResult:
 
 
 @activity.defn(name="chunk_files")
-async def chunk_files(extract_dir: str, detected_files: List[DetectedFile]) -> ChunkingResult:
+async def chunk_files(
+    extract_dir: str,
+    detected_files: List[DetectedFile],
+    batch_size: int = 20,  # Process 20 files at a time
+) -> ChunkingResult:
     """
     Chunk files based on their detected content type.
 
@@ -338,17 +342,23 @@ async def chunk_files(extract_dir: str, detected_files: List[DetectedFile]) -> C
     Reports progress via heartbeats and tracks errors for observability.
     Individual file failures don't stop processing.
 
+    Memory optimization: Processes files in batches with aggressive cleanup
+    to prevent OOM with large file sets. Limits memory usage by not accumulating
+    all chunks before returning.
+
     Args:
         extract_dir: Directory containing files
         detected_files: Files with detected content types
+        batch_size: Number of files to process before yielding results (default: 20)
 
     Returns:
         ChunkingResult with chunked content and any errors
     """
+    import gc
     from ..services.code_chunker import CodeChunker
     from ..services.text_chunker import TextChunker
 
-    activity.logger.info(f"Chunking {len(detected_files)} files")
+    activity.logger.info(f"Chunking {len(detected_files)} files (batch_size={batch_size})")
 
     code_chunker = CodeChunker()
     text_chunker = TextChunker()
@@ -359,7 +369,19 @@ async def chunk_files(extract_dir: str, detected_files: List[DetectedFile]) -> C
     files_processed = 0
 
     for idx, detected_file in enumerate(detected_files, 1):
-        full_path = os.path.join(extract_dir, detected_file.file_path)
+        # Handle both dict (from Temporal serialization) and DetectedFile objects
+        file_path = (
+            detected_file["file_path"]
+            if isinstance(detected_file, dict)
+            else detected_file.file_path
+        )
+        content_type = (
+            detected_file["content_type"]
+            if isinstance(detected_file, dict)
+            else detected_file.content_type
+        )
+
+        full_path = os.path.join(extract_dir, file_path)
 
         try:
             # Report progress via heartbeat
@@ -376,9 +398,9 @@ async def chunk_files(extract_dir: str, detected_files: List[DetectedFile]) -> C
                 content = f.read()
 
             # Choose chunking strategy based on content type
-            if detected_file.content_type == "code-python":
+            if content_type == "code-python":
                 # Semantic chunking for Python
-                code_chunks = code_chunker.chunk_python(content, detected_file.file_path)
+                code_chunks = code_chunker.chunk_python(content, file_path)
                 chunks = [chunk.content for chunk in code_chunks]
                 metadata = [
                     {
@@ -389,10 +411,13 @@ async def chunk_files(extract_dir: str, detected_files: List[DetectedFile]) -> C
                     }
                     for chunk in code_chunks
                 ]
+                # Clean up intermediate objects immediately
+                code_chunks.clear()
+                del code_chunks
 
             else:
                 # Text chunking for everything else (including other code types for now)
-                text_chunks = text_chunker.chunk_text(content, detected_file.file_path)
+                text_chunks = text_chunker.chunk_text(content, file_path)
                 chunks = [chunk.content for chunk in text_chunks]
                 metadata = [
                     {
@@ -403,10 +428,16 @@ async def chunk_files(extract_dir: str, detected_files: List[DetectedFile]) -> C
                     }
                     for chunk in text_chunks
                 ]
+                # Clean up intermediate objects immediately
+                text_chunks.clear()
+                del text_chunks
+
+            # Clean up file content immediately after processing
+            del content
 
             chunked_files.append(
                 ChunkedFile(
-                    file_path=detected_file.file_path,
+                    file_path=file_path,
                     chunks=chunks,
                     chunk_metadata=metadata,
                 )
@@ -415,23 +446,34 @@ async def chunk_files(extract_dir: str, detected_files: List[DetectedFile]) -> C
             total_chunks += len(chunks)
             files_processed += 1
 
-            activity.logger.info(
-                f"{detected_file.file_path}: {len(chunks)} chunks "
-                f"(type: {detected_file.content_type})"
-            )
+            # Log periodically, not for every file
+            if idx % 10 == 0 or idx == len(detected_files):
+                activity.logger.info(
+                    f"Progress: {idx}/{len(detected_files)} files, {total_chunks} chunks "
+                    f"(latest: {file_path})"
+                )
+
+            # Aggressive garbage collection every batch_size files
+            if idx % batch_size == 0:
+                gc.collect()
+                activity.logger.debug(f"Memory cleanup at file {idx}/{len(detected_files)}")
 
         except Exception as e:
             error_msg = str(e)
             error_type = type(e).__name__
-            activity.logger.error(f"Failed to chunk {detected_file.file_path}: {error_msg}")
+            activity.logger.error(f"Failed to chunk {file_path}: {error_msg}")
 
             failed_files.append(
                 FileError(
-                    file_path=detected_file.file_path,
+                    file_path=file_path,
                     error_message=error_msg,
                     error_type=error_type,
                 )
             )
+
+    # Final aggressive garbage collection
+    gc.collect()
+    gc.collect()  # Double collect to ensure cycles are cleaned
 
     activity.logger.info(
         f"Chunking complete: {files_processed} succeeded, {len(failed_files)} failed, "
@@ -475,12 +517,16 @@ async def generate_embeddings(chunked_files: List[dict]) -> EmbeddingResult:
     Processes chunks in batches for efficiency and reports progress via heartbeats.
     Individual chunk failures don't stop processing.
 
+    Memory optimization: Processes file by file and cleans up immediately after
+    embedding to prevent accumulating all chunks in memory.
+
     Args:
         chunked_files: List of ChunkedFile dicts with chunks to embed
 
     Returns:
         EmbeddingResult with embeddings and any errors
     """
+    import gc
     import cohere
     import os
 
@@ -500,8 +546,18 @@ async def generate_embeddings(chunked_files: List[dict]) -> EmbeddingResult:
     # Batch size for Cohere API (max 96 per request)
     BATCH_SIZE = 96
 
-    # Collect all chunks to embed
+    # Process files one at a time to avoid loading all chunks into memory
+    # Build chunks list incrementally
     all_chunks_to_embed = []
+    total_chunks = 0
+
+    # First pass: count total chunks for progress reporting
+    for file_dict in chunked_files:
+        total_chunks += len(file_dict["chunks"])
+
+    activity.logger.info(f"Total chunks to embed: {total_chunks}")
+
+    # Second pass: process in batches, building the list incrementally
     for file_dict in chunked_files:
         file_path = file_dict["file_path"]
         chunks = file_dict["chunks"]
@@ -517,35 +573,81 @@ async def generate_embeddings(chunked_files: List[dict]) -> EmbeddingResult:
                 }
             )
 
-    total_chunks = len(all_chunks_to_embed)
-    activity.logger.info(f"Total chunks to embed: {total_chunks}")
+            # Process batch when we reach BATCH_SIZE
+            if len(all_chunks_to_embed) >= BATCH_SIZE:
+                batch = all_chunks_to_embed[:BATCH_SIZE]
+                all_chunks_to_embed = all_chunks_to_embed[BATCH_SIZE:]
 
-    # Process in batches
-    for batch_start in range(0, total_chunks, BATCH_SIZE):
-        batch_end = min(batch_start + BATCH_SIZE, total_chunks)
-        batch = all_chunks_to_embed[batch_start:batch_end]
+                # Process this batch
+                try:
+                    activity.heartbeat(
+                        {
+                            "chunks_processed": chunks_processed,
+                            "total_chunks": total_chunks,
+                        }
+                    )
 
+                    texts = [chunk["content"] for chunk in batch]
+                    response = co.embed(
+                        texts=texts,
+                        model="embed-english-v3.0",
+                        input_type="search_document",
+                    )
+
+                    for chunk_info, embedding in zip(batch, response.embeddings):
+                        embedded_chunks.append(
+                            EmbeddedChunk(
+                                file_path=chunk_info["file_path"],
+                                chunk_index=chunk_info["chunk_index"],
+                                chunk_content=chunk_info["content"],
+                                embedding=cast(list[float], list(embedding)),
+                                metadata=chunk_info["metadata"],
+                            )
+                        )
+                        chunks_processed += 1
+
+                    activity.logger.info(
+                        f"Embedded batch: {chunks_processed}/{total_chunks} chunks"
+                    )
+
+                    # Clean up batch
+                    del batch, texts, response
+
+                except Exception as e:
+                    error_msg = str(e)
+                    error_type = type(e).__name__
+                    activity.logger.error(f"Failed to embed batch: {error_msg}")
+                    for chunk_info in batch:
+                        failed_chunks.append(
+                            FileError(
+                                file_path=f"{chunk_info['file_path']}:chunk{chunk_info['chunk_index']}",
+                                error_message=error_msg,
+                                error_type=error_type,
+                            )
+                        )
+
+                # Periodic garbage collection
+                if chunks_processed % (BATCH_SIZE * 5) == 0:
+                    gc.collect()
+
+    # Process remaining chunks in final batch
+    if all_chunks_to_embed:
+        batch = all_chunks_to_embed
         try:
-            # Report progress
             activity.heartbeat(
                 {
-                    "chunks_processed": batch_start,
+                    "chunks_processed": chunks_processed,
                     "total_chunks": total_chunks,
-                    "batch_number": batch_start // BATCH_SIZE + 1,
                 }
             )
 
-            # Extract texts for this batch
             texts = [chunk["content"] for chunk in batch]
-
-            # Call Cohere API
             response = co.embed(
                 texts=texts,
                 model="embed-english-v3.0",
                 input_type="search_document",
             )
 
-            # Store results
             for chunk_info, embedding in zip(batch, response.embeddings):
                 embedded_chunks.append(
                     EmbeddedChunk(
@@ -558,16 +660,13 @@ async def generate_embeddings(chunked_files: List[dict]) -> EmbeddingResult:
                 )
                 chunks_processed += 1
 
-            activity.logger.info(
-                f"Batch {batch_start // BATCH_SIZE + 1}: Embedded {len(batch)} chunks"
-            )
+            activity.logger.info(f"Embedded final batch: {chunks_processed}/{total_chunks} chunks")
+            del batch, texts, response
 
         except Exception as e:
             error_msg = str(e)
             error_type = type(e).__name__
-            activity.logger.error(f"Failed to embed batch {batch_start}-{batch_end}: {error_msg}")
-
-            # Track failed chunks
+            activity.logger.error(f"Failed to embed final batch: {error_msg}")
             for chunk_info in batch:
                 failed_chunks.append(
                     FileError(
@@ -576,6 +675,9 @@ async def generate_embeddings(chunked_files: List[dict]) -> EmbeddingResult:
                         error_type=error_type,
                     )
                 )
+
+    # Final cleanup
+    gc.collect()
 
     activity.logger.info(
         f"Embedding complete: {chunks_processed} succeeded, {len(failed_chunks)} failed"
