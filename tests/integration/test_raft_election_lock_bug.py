@@ -16,6 +16,8 @@ Fix:
 """
 
 import asyncio
+import time
+from typing import List, Optional
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -23,6 +25,97 @@ import pytest
 from vectordb.clustering.raft_config import RaftClusterConfig, RaftNodeConfig
 from vectordb.clustering.raft_node import RaftNode
 from vectordb.clustering.raft_state import NodeState, RequestVoteResponse
+
+
+# =============================================================================
+# Helper Functions for Event-Based Waiting
+# =============================================================================
+
+
+async def wait_for_leader(
+    nodes: List[RaftNode], timeout: float = 5.0, poll_interval: float = 0.05
+) -> Optional[RaftNode]:
+    """Wait for a leader to be elected among the nodes.
+
+    Args:
+        nodes: List of RaftNode instances to check
+        timeout: Maximum time to wait in seconds (default: 5.0)
+        poll_interval: How often to check for leader in seconds (default: 0.05)
+
+    Returns:
+        The leader node if elected, None if timeout
+
+    This is event-based (polls quickly) rather than time-based (fixed sleep),
+    making tests both faster and more reliable.
+    """
+    start_time = time.time()
+
+    while time.time() - start_time < timeout:
+        # Check if any node is leader
+        for node in nodes:
+            if await node.get_state() == NodeState.LEADER:
+                return node
+
+        # Short poll interval - responds quickly to state changes
+        await asyncio.sleep(poll_interval)
+
+    return None
+
+
+async def wait_for_condition(
+    check_fn,
+    timeout: float = 5.0,
+    poll_interval: float = 0.05,
+    error_msg: str = "Condition not met",
+) -> bool:
+    """Wait for a condition to become true.
+
+    Args:
+        check_fn: Async function that returns True when condition is met
+        timeout: Maximum time to wait in seconds
+        poll_interval: How often to check condition in seconds
+        error_msg: Error message if timeout occurs
+
+    Returns:
+        True if condition met, raises TimeoutError otherwise
+    """
+    start_time = time.time()
+
+    while time.time() - start_time < timeout:
+        if await check_fn():
+            return True
+        await asyncio.sleep(poll_interval)
+
+    raise TimeoutError(f"{error_msg} (waited {timeout}s)")
+
+
+async def wait_for_rpc_calls(
+    rpc_calls_list: list, min_calls: int = 1, timeout: float = 2.0, poll_interval: float = 0.05
+) -> bool:
+    """Wait for RPC calls to be made.
+
+    Args:
+        rpc_calls_list: List that gets populated with RPC calls
+        min_calls: Minimum number of calls to wait for
+        timeout: Maximum time to wait
+        poll_interval: How often to check
+
+    Returns:
+        True if condition met, raises TimeoutError otherwise
+    """
+
+    async def check():
+        return len(rpc_calls_list) >= min_calls
+
+    await wait_for_condition(
+        check, timeout=timeout, poll_interval=poll_interval, error_msg="RPC calls not made"
+    )
+    return True
+
+
+# =============================================================================
+# Test Fixtures
+# =============================================================================
 
 
 @pytest.fixture
@@ -42,6 +135,11 @@ def three_node_configs():
         )
         for i in range(3)
     ]
+
+
+# =============================================================================
+# Test Cases
+# =============================================================================
 
 
 class TestElectionLockReentrancy:
@@ -91,21 +189,10 @@ class TestElectionLockReentrancy:
                 for node in nodes:
                     await node.start()
 
-                # Wait for leader election to complete
+                # Wait for leader election to complete (event-based, not time-based)
                 # With the bug: This would timeout because elections deadlock
-                # With the fix: A leader should be elected within ~300ms (2x max election timeout)
-                leader = None
-                for _ in range(20):  # Wait up to 2 seconds (20 * 100ms)
-                    await asyncio.sleep(0.1)
-
-                    # Check if any node became leader
-                    for node in nodes:
-                        if await node.get_state() == NodeState.LEADER:
-                            leader = node
-                            break
-
-                    if leader:
-                        break
+                # With the fix: A leader should be elected quickly (~300ms)
+                leader = await wait_for_leader(nodes, timeout=5.0)
 
                 # Assert: A leader should have been elected
                 assert leader is not None, (
@@ -174,8 +261,8 @@ class TestElectionLockReentrancy:
                 for node in nodes:
                     await node.start()
 
-                # Wait for election activity
-                await asyncio.sleep(0.5)  # Wait for at least one election cycle
+                # Wait for RPC calls to be made (event-based)
+                await wait_for_rpc_calls(rpc_calls, min_calls=1, timeout=2.0)
 
                 # Assert: RequestVote RPCs should have been sent
                 assert len(rpc_calls) > 0, (
@@ -229,15 +316,22 @@ class TestElectionLockReentrancy:
                 for node in nodes:
                     await node.start()
 
-                # Wait for multiple election cycles
-                await asyncio.sleep(0.5)  # Should have ~5-10 election attempts
+                # Wait for terms to increment (indicating multiple elections)
+                async def check_terms_incremented():
+                    terms = [await node.get_term() for node in nodes]
+                    return max(terms) >= 3
 
-                # Get terms from all nodes
+                # Wait for condition (event-based, not fixed sleep)
+                await wait_for_condition(
+                    check_terms_incremented,
+                    timeout=2.0,
+                    error_msg="Terms didn't increment (elections may be deadlocking)",
+                )
+
+                # Get final terms
                 terms = [await node.get_term() for node in nodes]
 
                 # Assert: Terms should have incremented significantly
-                # Each failed election increments term, so we should see terms > 1
-                # With the bug, elections would deadlock and terms wouldn't increment properly
                 assert max(terms) >= 3, (
                     f"Terms didn't increment enough: {terms}. "
                     "This suggests elections are deadlocking."
