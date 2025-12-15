@@ -463,37 +463,19 @@ ssl_context.load_cert_chain("node.crt", "node.key")
 #### 5. Operations
 
 **Rolling Updates:**
-```bash
-# Update one node at a time
-1. Stop node-3
-2. Update binary
-3. Start node-3
-4. Wait for catch-up
-5. Repeat for node-2, node-1
-```
+- Update one node at a time to maintain quorum
+- Wait for node to catch up before updating next
+- Update followers first, leader last
 
 **Backup & Disaster Recovery:**
-```bash
-# Automated backups
-0 2 * * * snapshot_raft_cluster.sh
-
-# Test restore monthly
-ansible-playbook restore-cluster.yml --check
-```
+- Automated periodic snapshots
+- Regular restore testing
+- Point-in-time recovery capability
 
 **Configuration Management:**
-```yaml
-# Kubernetes deployment with anti-affinity
-apiVersion: apps/v1
-kind: StatefulSet
-metadata:
-  name: vectordb-raft
-spec:
-  replicas: 3
-  podAntiAffinity:
-    # Spread across availability zones
-    topologyKey: failure-domain.beta.kubernetes.io/zone
-```
+- Pod anti-affinity to spread across availability zones
+- StatefulSet for stable network identities
+- Persistent volumes for data durability
 
 #### 6. Performance Optimizations ⚡
 
