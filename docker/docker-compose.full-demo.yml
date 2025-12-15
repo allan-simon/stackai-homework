@@ -254,10 +254,8 @@ services:
     networks:
       - demo-network
     depends_on:
-      temporal:
-        condition: service_healthy
-      node-1:
-        condition: service_started
+      - temporal
+      - node-1
     restart: unless-stopped
 
   ingestion-worker:
@@ -279,10 +277,8 @@ services:
     networks:
       - demo-network
     depends_on:
-      temporal:
-        condition: service_healthy
-      node-1:
-        condition: service_started
+      - temporal
+      - node-1
     restart: unless-stopped
 
 networks:
