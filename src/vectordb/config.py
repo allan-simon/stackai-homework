@@ -102,4 +102,5 @@ class Settings(BaseSettings):
 
 
 # Global settings instance
-settings = Settings()
+# Note: Settings loads from environment variables (BaseSettings behavior)
+settings = Settings()  # type: ignore[call-arg]
