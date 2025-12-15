@@ -255,7 +255,7 @@ services:
       - demo-network
     depends_on:
       temporal:
-        condition: service_started
+        condition: service_healthy
       node-1:
         condition: service_started
     restart: unless-stopped
@@ -280,7 +280,7 @@ services:
       - demo-network
     depends_on:
       temporal:
-        condition: service_started
+        condition: service_healthy
       node-1:
         condition: service_started
     restart: unless-stopped
