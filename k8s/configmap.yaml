@@ -28,5 +28,11 @@ data:
   # Temporal frontend gRPC endpoint for workflow execution (from Helm deployment)
   TEMPORAL_HOST: "temporal-frontend:7233"
 
+  # S3 Configuration for File Storage
+  # Set this to enable S3 storage for ingestion file uploads
+  # If not set, uses local filesystem storage
+  AWS_S3_BUCKET: "PLACEHOLDER_S3_BUCKET_NAME"
+  # AWS_S3_PREFIX: "uploads/"  # Optional: uncomment to customize S3 key prefix
+
   # Note: COHERE_API_KEY is stored in k8s/secret.yaml for security
   # It is injected as an environment variable from the secret
