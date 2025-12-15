@@ -243,7 +243,7 @@ services:
       context: ..
       dockerfile: docker/Dockerfile
     container_name: temporal-worker
-    command: python -m vectordb.workflows.worker
+    command: uv run python -m src.vectordb.workflows.worker
     environment:
       - TEMPORAL_HOST=temporal:7233
       - TEMPORAL_NAMESPACE=default
@@ -265,7 +265,7 @@ services:
       context: ..
       dockerfile: docker/Dockerfile
     container_name: ingestion-worker
-    command: python -m ingestion.workflows.worker
+    command: uv run python -m src.ingestion.workflows.worker
     environment:
       - TEMPORAL_HOST=temporal:7233
       - TEMPORAL_NAMESPACE=default
