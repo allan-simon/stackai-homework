@@ -92,8 +92,11 @@ class TestChunkAPI:
 
         assert response.status_code == 200
         data = response.json()
-        assert isinstance(data, list)
-        assert len(data) == 0
+        assert "data" in data
+        assert "pagination" in data
+        assert isinstance(data["data"], list)
+        assert len(data["data"]) == 0
+        assert data["pagination"]["total_items"] == 0
 
     async def test_list_chunks_with_data(self, client, library, document):
         """Test listing chunks with data."""
@@ -119,7 +122,10 @@ class TestChunkAPI:
 
         assert response.status_code == 200
         data = response.json()
-        assert len(data) == 2
+        assert "data" in data
+        assert "pagination" in data
+        assert len(data["data"]) == 2
+        assert data["pagination"]["total_items"] == 2
 
     async def test_get_chunk_success(self, client, library, document):
         """Test getting a chunk by ID."""

@@ -140,16 +140,23 @@ class DocumentRepository(BaseRepository[Document]):
             rows = await cursor.fetchall()
             return [self._row_to_document(row) for row in rows]
 
-    async def list_by_library(self, library_id: LibraryId) -> list[Document]:
-        """Retrieve all documents for a specific library.
+    async def list_by_library(
+        self, library_id: LibraryId, limit: int | None = None, offset: int = 0
+    ) -> list[Document]:
+        """Retrieve all documents for a specific library with optional pagination.
 
         Args:
             library_id: ID of the library
+            limit: Maximum number of documents to return (None for all)
+            offset: Number of documents to skip
 
         Returns:
             List of documents in the library
         """
         sql = "SELECT * FROM documents WHERE library_id = ? ORDER BY created_at DESC"
+
+        if limit is not None:
+            sql += f" LIMIT {limit} OFFSET {offset}"
 
         async with self.db.connection() as conn:
             cursor = await conn.execute(sql, (library_id,))

@@ -6,8 +6,9 @@ This keeps the endpoints clean and focuses on the happy path.
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 
+from ...domain.schemas.common import PaginatedResponse
 from ...domain.schemas.library import LibraryCreate, LibraryResponse, LibraryUpdate
 from ...domain.schemas.search import SearchRequest, SearchResponse, TextSearchRequest
 from ...domain.types import LibraryId
@@ -35,14 +36,15 @@ async def create_library(
 
 @router.get(
     "",
-    response_model=list[LibraryResponse],
+    response_model=PaginatedResponse[LibraryResponse],
     summary="List all libraries",
-    description="Get a list of all vector libraries",
+    description="Get a paginated list of all vector libraries",
 )
 async def list_libraries(
     service: Annotated[LibraryService, Depends(get_library_service)],
-) -> list[LibraryResponse]:
-    return await service.list_libraries()
+    page: Annotated[int, Query(ge=1, description="Page number (1-indexed)")] = 1,
+) -> PaginatedResponse[LibraryResponse]:
+    return await service.list_libraries(page=page, page_size=100)
 
 
 @router.get(

@@ -177,16 +177,22 @@ async def test_list_libraries(library_service, mock_repository, sample_library):
         chunk_count=25,
         created_at=datetime(2024, 1, 2, 12, 0, 0),
     )
+    mock_repository.count_all.return_value = 2
     mock_repository.list_all.return_value = [sample_library, library2]
 
     # Act
-    result = await library_service.list_libraries()
+    result = await library_service.list_libraries(page=1, page_size=100)
 
     # Assert
-    assert len(result) == 2
-    assert result[0].name == "test-library"
-    assert result[1].name == "another-library"
-    mock_repository.list_all.assert_called_once()
+    assert len(result.data) == 2
+    assert result.data[0].name == "test-library"
+    assert result.data[1].name == "another-library"
+    assert result.pagination.page == 1
+    assert result.pagination.page_size == 100
+    assert result.pagination.total_items == 2
+    assert result.pagination.total_pages == 1
+    mock_repository.count_all.assert_called_once()
+    mock_repository.list_all.assert_called_once_with(limit=100, offset=0)
 
 
 async def test_update_library_success(library_service, mock_repository, sample_library):

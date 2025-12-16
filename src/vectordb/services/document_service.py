@@ -4,6 +4,7 @@ import logging
 
 from ..domain.exceptions import ResourceAlreadyExistsError, ResourceNotFoundError, ValidationError
 from ..domain.models.document import Document
+from ..domain.schemas.common import PaginatedResponse, PaginationMetadata
 from ..domain.schemas.document import DocumentCreate, DocumentResponse, DocumentUpdate
 from ..domain.types import LibraryId
 from ..repositories.chunk import ChunkRepository
@@ -93,13 +94,53 @@ class DocumentService:
 
         return self._to_response(document)
 
-    async def list_documents_by_library(self, library_id: str) -> list[DocumentResponse]:
+    async def list_documents_by_library(
+        self, library_id: str, page: int = 1, page_size: int = 100
+    ) -> PaginatedResponse[DocumentResponse]:
+        """List documents in a library with pagination.
+
+        Args:
+            library_id: Library ID
+            page: Page number (1-indexed)
+            page_size: Number of items per page
+
+        Returns:
+            Paginated response with documents and metadata
+
+        Raises:
+            ResourceNotFoundError: If library does not exist
+        """
         library = await self.library_repo.get_by_id(library_id)
         if library is None:
             raise ResourceNotFoundError("Library", library_id)
 
-        documents = await self.document_repo.list_by_library(LibraryId(library_id))
-        return [self._to_response(doc) for doc in documents]
+        # Calculate offset
+        offset = (page - 1) * page_size
+
+        # Get total count and paginated data
+        total_items = await self.document_repo.count_by_library(LibraryId(library_id))
+        documents = await self.document_repo.list_by_library(
+            LibraryId(library_id), limit=page_size, offset=offset
+        )
+
+        # Calculate pagination metadata
+        total_pages = (total_items + page_size - 1) // page_size  # Ceiling division
+        has_next = page < total_pages
+        has_previous = page > 1
+
+        pagination = PaginationMetadata(
+            page=page,
+            page_size=page_size,
+            total_items=total_items,
+            total_pages=total_pages,
+            has_next=has_next,
+            has_previous=has_previous,
+        )
+
+        return PaginatedResponse(
+            data=[self._to_response(doc) for doc in documents],
+            pagination=pagination,
+        )
 
     async def update_document(
         self, document_id: str, update_data: DocumentUpdate

@@ -2,9 +2,10 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 
 from ...domain.schemas.chunk import ChunkCreate, ChunkResponse, ChunkUpdate
+from ...domain.schemas.common import PaginatedResponse
 from ...services.chunk_service import ChunkService
 from ..dependencies import get_chunk_service
 
@@ -29,15 +30,16 @@ async def create_chunk(
 
 @router.get(
     "/documents/{document_id}/chunks",
-    response_model=list[ChunkResponse],
+    response_model=PaginatedResponse[ChunkResponse],
     summary="List all chunks in a document",
-    description="Get a list of all chunks within a specific document",
+    description="Get a paginated list of all chunks within a specific document",
 )
 async def list_chunks(
     document_id: str,
     service: Annotated[ChunkService, Depends(get_chunk_service)],
-) -> list[ChunkResponse]:
-    return await service.list_chunks_by_document(document_id)
+    page: Annotated[int, Query(ge=1, description="Page number (1-indexed)")] = 1,
+) -> PaginatedResponse[ChunkResponse]:
+    return await service.list_chunks_by_document(document_id, page=page, page_size=100)
 
 
 @router.get(

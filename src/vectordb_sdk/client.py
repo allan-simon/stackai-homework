@@ -338,16 +338,21 @@ class VectorDBClient:
         except httpx.RequestError as e:
             raise VectorDBConnectionError(f"Connection error: {e}")
 
-    async def list_libraries(self) -> list[dict[str, Any]]:
-        """List all libraries.
+    async def list_libraries(self, page: int = 1) -> list[dict[str, Any]]:
+        """List all libraries with pagination.
+
+        Args:
+            page: Page number (1-indexed, default: 1)
 
         Returns:
-            List of library responses
+            List of library responses (extracts data from paginated response)
         """
         try:
-            response = await self.client.get("/api/v1/libraries")
+            response = await self.client.get("/api/v1/libraries", params={"page": page})
             response.raise_for_status()
-            result: list[dict[str, Any]] = response.json()
+            paginated_result = response.json()
+            # Extract data from paginated response for backwards compatibility
+            result: list[dict[str, Any]] = paginated_result.get("data", [])
             return result
         except httpx.HTTPStatusError as e:
             self._handle_error(e.response)
@@ -482,19 +487,24 @@ class VectorDBClient:
         except httpx.RequestError as e:
             raise VectorDBConnectionError(f"Connection error: {e}")
 
-    async def list_documents(self, library_id: str) -> list[dict[str, Any]]:
-        """List all documents in a library.
+    async def list_documents(self, library_id: str, page: int = 1) -> list[dict[str, Any]]:
+        """List all documents in a library with pagination.
 
         Args:
             library_id: Library ID
+            page: Page number (1-indexed, default: 1)
 
         Returns:
-            List of document responses
+            List of document responses (extracts data from paginated response)
         """
         try:
-            response = await self.client.get(f"/api/v1/libraries/{library_id}/documents")
+            response = await self.client.get(
+                f"/api/v1/libraries/{library_id}/documents", params={"page": page}
+            )
             response.raise_for_status()
-            result: list[dict[str, Any]] = response.json()
+            paginated_result = response.json()
+            # Extract data from paginated response for backwards compatibility
+            result: list[dict[str, Any]] = paginated_result.get("data", [])
             return result
         except httpx.HTTPStatusError as e:
             self._handle_error(e.response)
@@ -623,19 +633,24 @@ class VectorDBClient:
         except httpx.RequestError as e:
             raise VectorDBConnectionError(f"Connection error: {e}")
 
-    async def list_chunks(self, document_id: str) -> list[dict[str, Any]]:
-        """List all chunks in a document.
+    async def list_chunks(self, document_id: str, page: int = 1) -> list[dict[str, Any]]:
+        """List all chunks in a document with pagination.
 
         Args:
             document_id: Document ID
+            page: Page number (1-indexed, default: 1)
 
         Returns:
-            List of chunk responses
+            List of chunk responses (extracts data from paginated response)
         """
         try:
-            response = await self.client.get(f"/api/v1/documents/{document_id}/chunks")
+            response = await self.client.get(
+                f"/api/v1/documents/{document_id}/chunks", params={"page": page}
+            )
             response.raise_for_status()
-            result: list[dict[str, Any]] = response.json()
+            paginated_result = response.json()
+            # Extract data from paginated response for backwards compatibility
+            result: list[dict[str, Any]] = paginated_result.get("data", [])
             return result
         except httpx.HTTPStatusError as e:
             self._handle_error(e.response)
