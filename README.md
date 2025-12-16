@@ -72,9 +72,19 @@ Three algorithms from scratch:
 | IVF | O(d·k + m·d) | ~94% | 10k-1M vectors |
 | HNSW | O(log n·ef·d) | ~97% | >100k vectors |
 
-- **Flat**: Brute-force baseline
-- **IVF**: k-means clustering for space partitioning
-- **HNSW**: Multi-layer graph for approximate search
+**Why these three?**
+- **Flat**: Perfect recall baseline - verifies other algorithms are correct
+- **IVF**: Classic industry approach (used in FAISS) - demonstrates clustering-based indexing
+- **HNSW**: State-of-the-art (best recall-speed tradeoff) - shows understanding of graph-based methods
+
+**Where each shines:**
+- Flat: Small datasets, when accuracy is critical
+- IVF: Production systems with 100k-1M vectors (good balance)
+- HNSW: Large-scale search engines, recommendation systems (billions of vectors)
+
+**Not chosen:**
+- **LSH** (Locality-Sensitive Hashing): Lower recall, harder to tune parameters
+- **Product Quantization**: Memory-efficient but complex, better as HNSW enhancement
 
 All use cosine similarity. Implementations: `src/vectordb/indexing/`
 
