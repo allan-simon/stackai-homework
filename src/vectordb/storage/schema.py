@@ -1,67 +1,11 @@
-"""Database schema definitions for SQLite."""
+"""Database schema definitions for SQLite.
 
-# SQL schema version - increment when making schema changes
-SCHEMA_VERSION = 2
-
-# Schema initialization SQL statements
-SCHEMA_SQL = """
--- Metadata table to track schema version
-CREATE TABLE IF NOT EXISTS _schema_metadata (
-    key TEXT PRIMARY KEY,
-    value TEXT NOT NULL
-);
-
--- Libraries table
-CREATE TABLE IF NOT EXISTS libraries (
-    library_id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    description TEXT NOT NULL,
-    vector_dimension INTEGER NOT NULL,
-    index_type TEXT NOT NULL CHECK(index_type IN ('flat', 'ivf', 'hnsw')),
-    index_config TEXT NOT NULL,  -- JSON
-    metadata TEXT NOT NULL,      -- JSON
-    created_at TEXT NOT NULL
-);
-
--- Documents table
-CREATE TABLE IF NOT EXISTS documents (
-    document_id TEXT PRIMARY KEY,
-    library_id TEXT NOT NULL,
-    title TEXT NOT NULL,
-    content TEXT NOT NULL,
-    metadata TEXT NOT NULL,  -- JSON
-    chunk_ids TEXT NOT NULL, -- JSON array
-    created_at TEXT NOT NULL,
-    FOREIGN KEY (library_id) REFERENCES libraries(library_id) ON DELETE CASCADE
-);
-
--- Chunks table
-CREATE TABLE IF NOT EXISTS chunks (
-    chunk_id TEXT PRIMARY KEY,
-    document_id TEXT NOT NULL,
-    start_offset INTEGER NOT NULL DEFAULT 0,  -- Character offset in document
-    end_offset INTEGER NOT NULL DEFAULT 0,    -- End character offset in document
-    content TEXT,                              -- Optional, for backward compatibility
-    vector BLOB NOT NULL,                      -- Packed float array
-    metadata TEXT NOT NULL,                    -- JSON
-    created_at TEXT NOT NULL,
-    FOREIGN KEY (document_id) REFERENCES documents(document_id) ON DELETE CASCADE
-);
-
--- Index snapshots table for persistence
-CREATE TABLE IF NOT EXISTS index_snapshots (
-    library_id TEXT PRIMARY KEY,
-    index_type TEXT NOT NULL CHECK(index_type IN ('flat', 'ivf', 'hnsw')),
-    index_state BLOB NOT NULL,   -- Serialized index state (pickle)
-    version INTEGER NOT NULL,     -- Snapshot version for tracking
-    created_at TEXT NOT NULL,
-    FOREIGN KEY (library_id) REFERENCES libraries(library_id) ON DELETE CASCADE
-);
-
--- Indexes for better query performance
-CREATE INDEX IF NOT EXISTS idx_documents_library_id ON documents(library_id);
-CREATE INDEX IF NOT EXISTS idx_chunks_document_id ON chunks(document_id);
+The current schema is defined by applying all migrations from version 0 to SCHEMA_VERSION.
+See migrations.py for the actual schema creation logic.
 """
+
+# Current schema version - increment when adding new migrations
+SCHEMA_VERSION = 2
 
 
 def get_schema_version_sql() -> str:
