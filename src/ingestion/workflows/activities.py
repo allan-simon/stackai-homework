@@ -354,12 +354,21 @@ async def detect_content_types(extract_dir: str, files: List[str]) -> ContentDet
 
 
 @dataclass
+class ChunkOffset:
+    """Chunk defined by offsets into document content"""
+
+    start_offset: int
+    end_offset: int
+    metadata: dict[str, Any]
+
+
+@dataclass
 class ChunkedFile:
-    """Result from chunking a single file"""
+    """Result from chunking a single file - now with document ID and offsets"""
 
     file_path: str
-    chunks: List[str]
-    chunk_metadata: List[dict[str, Any]]  # Metadata for each chunk (line numbers, names, etc.)
+    document_id: str  # Document created in DB
+    chunks: List[ChunkOffset]  # Offsets into document content, not full content
 
 
 @dataclass
@@ -376,38 +385,52 @@ class ChunkingResult:
 async def chunk_files(
     extract_dir: str,
     detected_files: List[DetectedFile],
+    library_id: str,
     batch_size: int = 20,  # Process 20 files at a time
 ) -> ChunkingResult:
     """
-    Chunk files based on their detected content type.
+    Chunk files and create documents in the database.
+
+    NEW DESIGN: Creates documents FIRST, then returns offsets instead of content.
+    This reduces Temporal payload size and makes documents the single source of truth.
+
+    Flow:
+    1. Read file content
+    2. Create document in VectorDB → get document_id
+    3. Chunk content → get offsets
+    4. Return document_id + offsets (NOT content)
 
     Applies adaptive chunking:
     - Code files: Semantic chunking by function/class
-    - Text files: Sliding window with overlap
+    - Text files: Sequential chunking (no overlap for exact reconstruction)
 
     Reports progress via heartbeats and tracks errors for observability.
     Individual file failures don't stop processing.
 
-    Memory optimization: Processes files in batches with aggressive cleanup
-    to prevent OOM with large file sets. Limits memory usage by not accumulating
-    all chunks before returning.
-
     Args:
         extract_dir: Directory containing files
         detected_files: Files with detected content types
+        library_id: Library ID to create documents in
         batch_size: Number of files to process before yielding results (default: 20)
 
     Returns:
-        ChunkingResult with chunked content and any errors
+        ChunkingResult with document IDs and chunk offsets (no content duplication)
     """
     import gc
+    import os
+    from vectordb_sdk import VectorDBClient
     from ..services.code_chunker import CodeChunker
-    from ..services.text_chunker import TextChunker
+    from ..services.text_chunker import TextChunk, TextChunker
 
-    activity.logger.info(f"Chunking {len(detected_files)} files (batch_size={batch_size})")
+    activity.logger.info(
+        f"Chunking {len(detected_files)} files in library {library_id} (batch_size={batch_size})"
+    )
 
     code_chunker = CodeChunker()
-    text_chunker = TextChunker()
+    text_chunker = TextChunker(overlap=0)  # No overlap for exact reconstruction
+
+    # Get VectorDB URL for document creation
+    vectordb_url = os.environ.get("VECTORDB_API_URL", "http://localhost:8000")
 
     chunked_files = []
     failed_files = []
@@ -443,38 +466,63 @@ async def chunk_files(
             with open(full_path, "r", encoding="utf-8", errors="ignore") as f:
                 content = f.read()
 
+            # Create document FIRST - content is stored in DB
+            async with VectorDBClient(vectordb_url, timeout=30.0) as client:
+                # Use full path as title to ensure uniqueness within library
+                # This prevents collisions when multiple files have the same name in different directories
+                doc = await client.create_document(
+                    library_id=library_id,
+                    title=file_path,  # Use full path for uniqueness
+                    content=content,  # Full file content
+                    metadata={"source_path": file_path, "content_type": content_type},
+                )
+                document_id = doc["document_id"]
+
+            activity.logger.info(f"Created document {document_id} for {file_path}")
+
             # Choose chunking strategy based on content type
+            # Return OFFSETS only, not content
+            chunk_offsets = []
+
             if content_type == "code-python":
                 # Semantic chunking for Python
                 code_chunks = code_chunker.chunk_python(content, file_path)
-                chunks = [chunk.content for chunk in code_chunks]
-                metadata = [
-                    {
-                        "type": chunk.chunk_type,
-                        "name": chunk.name,
-                        "line_start": chunk.line_start,
-                        "line_end": chunk.line_end,
-                    }
-                    for chunk in code_chunks
-                ]
-                # Clean up intermediate objects immediately
+                for chunk in code_chunks:
+                    # Calculate character offsets for this chunk
+                    # Note: code chunks have line numbers, need to convert to char offsets
+                    lines = content.split("\n")
+                    start_offset = sum(len(line) + 1 for line in lines[: chunk.line_start - 1])
+                    end_offset = start_offset + len(chunk.content)
+
+                    chunk_offsets.append(
+                        ChunkOffset(
+                            start_offset=start_offset,
+                            end_offset=end_offset,
+                            metadata={
+                                "type": chunk.chunk_type,
+                                "name": chunk.name,
+                                "line_start": chunk.line_start,
+                                "line_end": chunk.line_end,
+                            },
+                        )
+                    )
+                # Clean up
                 code_chunks.clear()
                 del code_chunks
 
             else:
-                # Text chunking for everything else (including other code types for now)
-                # Iterate once through the generator to build both lists
-                chunks = []
-                metadata = []
-                for chunk in text_chunker.chunk_text(content, file_path):
-                    chunks.append(chunk.content)
-                    metadata.append(
-                        {
-                            "type": "text",
-                            "char_start": chunk.char_start,
-                            "char_end": chunk.char_end,
-                            "chunk_index": chunk.chunk_index,
-                        }
+                # Text chunking - already returns char offsets
+                text_chunk: TextChunk
+                for text_chunk in text_chunker.chunk_text(content, file_path):
+                    chunk_offsets.append(
+                        ChunkOffset(
+                            start_offset=text_chunk.char_start,
+                            end_offset=text_chunk.char_end,
+                            metadata={
+                                "type": "text",
+                                "chunk_index": text_chunk.chunk_index,
+                            },
+                        )
                     )
 
             # Clean up file content immediately after processing
@@ -483,12 +531,12 @@ async def chunk_files(
             chunked_files.append(
                 ChunkedFile(
                     file_path=file_path,
-                    chunks=chunks,
-                    chunk_metadata=metadata,
+                    document_id=document_id,
+                    chunks=chunk_offsets,
                 )
             )
 
-            total_chunks += len(chunks)
+            total_chunks += len(chunk_offsets)
             files_processed += 1
 
             # Log periodically, not for every file
@@ -535,11 +583,13 @@ async def chunk_files(
 
 @dataclass
 class EmbeddedChunk:
-    """A chunk with its embedding"""
+    """A chunk with its embedding - now using offsets instead of content"""
 
     file_path: str
+    document_id: str
     chunk_index: int
-    chunk_content: str
+    start_offset: int
+    end_offset: int
     embedding: List[float]
     metadata: dict[str, Any]
 
@@ -559,25 +609,37 @@ async def generate_embeddings(chunked_files: List[dict[str, Any]]) -> EmbeddingR
     """
     Generate embeddings for all chunks using Cohere API.
 
+    NEW DESIGN: Fetches document content by ID and extracts chunks using offsets.
+    This avoids passing full content through Temporal.
+
+    Flow:
+    1. Receive chunked_files with document_id + offsets
+    2. Fetch document content from DB by document_id
+    3. Extract chunk text using offsets
+    4. Generate embeddings
+    5. Return document_id + offsets + embeddings (no content)
+
     Processes chunks in batches for efficiency and reports progress via heartbeats.
     Individual chunk failures don't stop processing.
 
-    Memory optimization: Processes file by file and cleans up immediately after
-    embedding to prevent accumulating all chunks in memory.
-
     Args:
-        chunked_files: List of ChunkedFile dicts with chunks to embed
+        chunked_files: List of ChunkedFile dicts with document_id and chunk offsets
 
     Returns:
-        EmbeddingResult with embeddings and any errors
+        EmbeddingResult with embeddings and offsets (no content duplication)
     """
     import gc
+    import os
     import cohere
+    from vectordb_sdk import VectorDBClient
 
     activity.logger.info(f"Generating embeddings for chunks from {len(chunked_files)} files")
 
     # Initialize Cohere client
     co = cohere.Client(settings.cohere_api_key)
+
+    # Get VectorDB URL for fetching document content
+    vectordb_url = os.environ.get("VECTORDB_API_URL", "http://localhost:8000")
 
     embedded_chunks = []
     failed_chunks = []
@@ -597,21 +659,48 @@ async def generate_embeddings(chunked_files: List[dict[str, Any]]) -> EmbeddingR
 
     activity.logger.info(f"Total chunks to embed: {total_chunks}")
 
-    # Second pass: process in batches, building the list incrementally
-    for file_dict in chunked_files:
-        file_path = file_dict["file_path"]
-        chunks = file_dict["chunks"]
-        metadata_list = file_dict["chunk_metadata"]
+    # Second pass: fetch documents and extract chunks by offset
+    async with VectorDBClient(vectordb_url, timeout=30.0) as client:
+        for file_dict in chunked_files:
+            file_path = file_dict["file_path"]
+            document_id = file_dict["document_id"]
+            chunk_offsets = file_dict["chunks"]
 
-        for chunk_idx, (chunk_content, chunk_metadata) in enumerate(zip(chunks, metadata_list)):
-            all_chunks_to_embed.append(
-                {
-                    "file_path": file_path,
-                    "chunk_index": chunk_idx,
-                    "content": chunk_content,
-                    "metadata": chunk_metadata,
-                }
-            )
+            # Fetch document content from DB
+            try:
+                doc = await client.get_document(document_id)
+                doc_content = doc["content"]
+            except Exception as e:
+                activity.logger.error(f"Failed to fetch document {document_id}: {e}")
+                # Skip this file
+                continue
+
+            # Extract chunks using offsets
+            for chunk_idx, chunk_offset in enumerate(chunk_offsets):
+                # Handle both dict and dataclass formats
+                if isinstance(chunk_offset, dict):
+                    start = chunk_offset["start_offset"]
+                    end = chunk_offset["end_offset"]
+                    metadata = chunk_offset["metadata"]
+                else:
+                    start = chunk_offset.start_offset
+                    end = chunk_offset.end_offset
+                    metadata = chunk_offset.metadata
+
+                # Extract chunk content from document
+                chunk_content = doc_content[start:end]
+
+                all_chunks_to_embed.append(
+                    {
+                        "file_path": file_path,
+                        "document_id": document_id,
+                        "chunk_index": chunk_idx,
+                        "start_offset": start,
+                        "end_offset": end,
+                        "content": chunk_content,
+                        "metadata": metadata,
+                    }
+                )
 
             # Process batch when we reach BATCH_SIZE
             if len(all_chunks_to_embed) >= BATCH_SIZE:
@@ -638,8 +727,10 @@ async def generate_embeddings(chunked_files: List[dict[str, Any]]) -> EmbeddingR
                         embedded_chunks.append(
                             EmbeddedChunk(
                                 file_path=chunk_info["file_path"],
+                                document_id=chunk_info["document_id"],
                                 chunk_index=chunk_info["chunk_index"],
-                                chunk_content=chunk_info["content"],
+                                start_offset=chunk_info["start_offset"],
+                                end_offset=chunk_info["end_offset"],
                                 embedding=cast(list[float], list(embedding)),
                                 metadata=chunk_info["metadata"],
                             )
@@ -692,8 +783,10 @@ async def generate_embeddings(chunked_files: List[dict[str, Any]]) -> EmbeddingR
                 embedded_chunks.append(
                     EmbeddedChunk(
                         file_path=chunk_info["file_path"],
+                        document_id=chunk_info["document_id"],
                         chunk_index=chunk_info["chunk_index"],
-                        chunk_content=chunk_info["content"],
+                        start_offset=chunk_info["start_offset"],
+                        end_offset=chunk_info["end_offset"],
                         embedding=cast(list[float], list(embedding)),
                         metadata=chunk_info["metadata"],
                     )
@@ -746,13 +839,19 @@ async def index_chunks(embedded_chunks: List[dict[str, Any]], library_id: str) -
     """
     Index embedded chunks into VectorDB via API.
 
-    Creates a document for each source file and indexes all its chunks.
-    Reports progress via heartbeats.
+    NEW DESIGN: Documents already created in chunk_files activity.
+    Now we just create chunks with document_id + offsets + embeddings (NO content).
 
+    Flow:
+    1. Receive embedded chunks with document_id + offsets + embeddings
+    2. Create chunks in DB with offsets only (content extracted on-the-fly later)
+    3. Report indexing results
+
+    Reports progress via heartbeats.
     Uses the Raft-aware SDK to automatically handle leader discovery and failover.
 
     Args:
-        embedded_chunks: List of EmbeddedChunk dicts
+        embedded_chunks: List of EmbeddedChunk dicts with offsets and embeddings
         library_id: Library to index into
 
     Returns:
@@ -762,62 +861,53 @@ async def index_chunks(embedded_chunks: List[dict[str, Any]], library_id: str) -
 
     activity.logger.info(f"Indexing {len(embedded_chunks)} chunks into library {library_id}")
 
-    # Group chunks by file
-    chunks_by_file: dict[str, list[dict[str, Any]]] = {}
+    # Group chunks by document (documents already created in chunk_files activity)
+    chunks_by_doc: dict[str, list[dict[str, Any]]] = {}
+    document_ids_set = set()
+
     for chunk_dict in embedded_chunks:
-        file_path = chunk_dict["file_path"]
-        if file_path not in chunks_by_file:
-            chunks_by_file[file_path] = []
-        chunks_by_file[file_path].append(chunk_dict)
+        document_id = chunk_dict["document_id"]
+        document_ids_set.add(document_id)
+        if document_id not in chunks_by_doc:
+            chunks_by_doc[document_id] = []
+        chunks_by_doc[document_id].append(chunk_dict)
 
     indexed_count = 0
     failed_count = 0
-    document_ids = []
+    document_ids = list(document_ids_set)
 
     # Get VectorDB URL from environment
     # SDK handles both single URL and comma-separated cluster URLs
     vectordb_url = os.environ.get("VECTORDB_API_URL", "http://localhost:8000")
 
     async with VectorDBClient(vectordb_url, timeout=30.0) as client:
-        for file_idx, (file_path, file_chunks) in enumerate(chunks_by_file.items(), 1):
+        for doc_idx, (document_id, doc_chunks) in enumerate(chunks_by_doc.items(), 1):
             try:
                 # Report progress
                 activity.heartbeat(
                     {
-                        "files_processed": file_idx,
-                        "total_files": len(chunks_by_file),
+                        "documents_processed": doc_idx,
+                        "total_documents": len(chunks_by_doc),
                         "chunks_indexed": indexed_count,
                     }
                 )
 
-                # Create document
-                doc_name = file_path.split("/")[-1]  # Just filename
-                doc = await client.create_document(
-                    library_id=library_id,
-                    title=doc_name,
-                    content="",  # Content is in chunks
-                    metadata={"source_path": file_path},
-                )
-                doc_id = doc["document_id"]
-                document_ids.append(doc_id)
-
-                # Index chunks for this document
-                for chunk_dict in file_chunks:
+                # Create chunks with offsets only (NO content)
+                for chunk_dict in doc_chunks:
                     await client.create_chunk(
-                        document_id=doc_id,
-                        content=chunk_dict["chunk_content"],
+                        document_id=document_id,
+                        start_offset=chunk_dict["start_offset"],
+                        end_offset=chunk_dict["end_offset"],
                         vector=chunk_dict["embedding"],
                         metadata=chunk_dict["metadata"],
                     )
 
-                indexed_count += len(file_chunks)
-                activity.logger.info(
-                    f"Indexed {len(file_chunks)} chunks for {file_path} (doc {doc_id})"
-                )
+                indexed_count += len(doc_chunks)
+                activity.logger.info(f"Indexed {len(doc_chunks)} chunks for document {document_id}")
 
             except Exception as e:
-                activity.logger.error(f"Failed to index {file_path}: {e}")
-                failed_count += len(file_chunks)
+                activity.logger.error(f"Failed to index chunks for document {document_id}: {e}")
+                failed_count += len(doc_chunks)
 
     activity.logger.info(
         f"Indexing complete: {indexed_count} chunks indexed, {failed_count} failed"

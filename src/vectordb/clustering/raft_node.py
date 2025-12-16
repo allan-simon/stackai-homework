@@ -900,9 +900,17 @@ class RaftNode:
             current_term = self.persistent.current_term
 
         # Send RequestVote RPCs to all peers (outside lock to avoid blocking)
-        rpc_client = RaftRPCClient(timeout_seconds=0.5)
+        rpc_client = RaftRPCClient(timeout_seconds=0.1)
+        peers = self.config.get_peer_nodes()
+        logger.info(
+            f"Node {self.node_id}: Sending RequestVote to {len(peers)} peers: "
+            f"{[p.node_id for p in peers]}"
+        )
         try:
-            for peer in self.config.get_peer_nodes():
+            for peer in peers:
+                logger.info(
+                    f"Node {self.node_id}: Requesting vote from {peer.node_id} at {peer.get_url()}"
+                )
                 # Send RequestVote RPC
                 request = RequestVoteRequest(
                     term=current_term,
@@ -911,6 +919,7 @@ class RaftNode:
                     last_log_term=last_log_term,
                 )
                 response = await rpc_client.send_request_vote(peer.get_url(), request)
+                logger.info(f"Node {self.node_id}: Got response from {peer.node_id}: {response}")
 
                 if response is None:
                     logger.warning(

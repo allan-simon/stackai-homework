@@ -3,15 +3,24 @@
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
 
 class ChunkBase(BaseModel):
-    """Base schema with common chunk fields."""
+    """Base schema with common chunk fields.
 
-    content: str = Field(..., min_length=1, description="Text content of the chunk")
+    Chunks store character offsets into document content rather than duplicating
+    the content. This reduces storage and makes documents the single source of truth.
+    Content is extracted on-demand using offsets.
+    """
+
+    start_offset: int = Field(..., ge=0, description="Start character position in document")
+    end_offset: int = Field(..., gt=0, description="End character position in document")
     vector: list[float] = Field(..., min_length=1, description="Embedding vector for the chunk")
     metadata: dict[str, Any] = Field(default_factory=dict, description="Additional metadata")
+    content: str | None = Field(
+        None, description="Optional text content (for backward compatibility)"
+    )
 
     @field_validator("vector")
     @classmethod
@@ -19,6 +28,16 @@ class ChunkBase(BaseModel):
         """Validate that all vector elements are numeric."""
         if not all(isinstance(x, (int, float)) for x in v):
             raise ValueError("Vector must contain only numeric values")
+        return v
+
+    @field_validator("end_offset")
+    @classmethod
+    def validate_offsets(cls, v: int, info: ValidationInfo) -> int:
+        """Validate that end_offset > start_offset."""
+        # In Pydantic v2, use info.data to access other fields
+        start_offset = info.data.get("start_offset")
+        if start_offset is not None and v <= start_offset:
+            raise ValueError("end_offset must be greater than start_offset")
         return v
 
 
@@ -82,12 +101,14 @@ class ChunkResponse(ChunkBase):
     """Schema for chunk responses.
 
     Returned by GET and POST endpoints. Includes system-generated fields
-    like chunk_id and timestamps.
+    like chunk_id and timestamps. Content is extracted from document using
+    offsets when the chunk is retrieved.
     """
 
     chunk_id: str = Field(..., description="Unique chunk identifier (UUIDv7 format)")
     document_id: str = Field(..., description="Document ID this chunk belongs to (UUIDv7 format)")
     created_at: datetime = Field(..., description="Chunk creation timestamp (UTC)")
+    content: str = Field(..., description="Text content extracted from document using offsets")
 
     model_config = ConfigDict(
         from_attributes=True,  # Enable ORM mode for dataclass conversion

@@ -222,7 +222,7 @@ services:
       retries: 5
 
   temporal:
-    image: temporalio/auto-setup:1.22.4
+    image: temporalio/auto-setup:1.29.1
     container_name: temporal-server
     ports:
       - "7233:7233"
@@ -242,7 +242,7 @@ services:
     restart: unless-stopped
 
   temporal-ui:
-    image: temporalio/ui:2.21.3
+    image: temporalio/ui:2.43.3
     container_name: temporal-ui
     ports:
       - "8080:8080"

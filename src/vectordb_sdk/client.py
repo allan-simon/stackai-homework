@@ -575,16 +575,24 @@ class VectorDBClient:
     async def create_chunk(
         self,
         document_id: str,
-        content: str,
         vector: list[float],
+        start_offset: int | None = None,
+        end_offset: int | None = None,
+        content: str | None = None,
         metadata: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Create a new chunk in a document.
 
+        Chunks store character offsets into the document content rather than
+        duplicating the content. This reduces storage and makes the document
+        the single source of truth. Content is extracted on-demand using offsets.
+
         Args:
             document_id: Document ID
-            content: Text content of the chunk
             vector: Embedding vector
+            start_offset: Start character position in document (required if content not provided)
+            end_offset: End character position in document (required if content not provided)
+            content: Optional text content (for backward compatibility)
             metadata: Additional metadata
 
         Returns:
@@ -593,11 +601,27 @@ class VectorDBClient:
         if not self._client:
             raise VectorDBConnectionError("Client not initialized. Use async context manager.")
 
-        payload = {
-            "content": content,
-            "vector": vector,
-            "metadata": metadata or {},
-        }
+        # Build payload - prefer offsets over content
+        if start_offset is not None and end_offset is not None:
+            payload = {
+                "start_offset": start_offset,
+                "end_offset": end_offset,
+                "vector": vector,
+                "metadata": metadata or {},
+            }
+            if content:
+                payload["content"] = content  # Optional
+        elif content is not None:
+            # Backward compatibility: content without offsets
+            payload = {
+                "content": content,
+                "start_offset": 0,
+                "end_offset": len(content),
+                "vector": vector,
+                "metadata": metadata or {},
+            }
+        else:
+            raise ValueError("Either (start_offset, end_offset) or content must be provided")
 
         async def _operation() -> dict[str, Any]:
             try:

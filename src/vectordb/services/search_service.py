@@ -143,6 +143,8 @@ class SearchService:
             result = ChunkWithScore(
                 chunk_id=chunk.chunk_id,
                 document_id=chunk.document_id,
+                start_offset=chunk.start_offset,
+                end_offset=chunk.end_offset,
                 content=chunk.content,
                 vector=chunk.vector if search_request.include_vectors else [],
                 metadata=chunk.metadata,

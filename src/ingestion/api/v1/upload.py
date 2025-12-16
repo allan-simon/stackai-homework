@@ -7,7 +7,7 @@ Accepts ZIP files and triggers Temporal workflows for processing.
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from pydantic import BaseModel
 from temporalio.client import Client
 
@@ -68,7 +68,7 @@ async def get_temporal_client() -> Client:
 )
 async def upload_file(
     file: UploadFile = File(..., description="ZIP file containing documents"),
-    library_id: str = "default",
+    library_id: str = Form(..., description="Library ID to upload documents into"),
     temporal_client: Client = Depends(get_temporal_client),
 ) -> UploadResponse:
     """

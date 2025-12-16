@@ -32,14 +32,16 @@ class ChunkRepository(BaseRepository[Chunk]):
         """
         sql = """
             INSERT INTO chunks (
-                chunk_id, document_id, content,
-                vector, metadata, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?)
+                chunk_id, document_id, start_offset, end_offset,
+                content, vector, metadata, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """
         params = (
             chunk.chunk_id,
             chunk.document_id,
-            chunk.content,
+            chunk.start_offset,
+            chunk.end_offset,
+            chunk.content if chunk.content else None,  # Optional
             self._pack_vector(chunk.vector),
             json.dumps(chunk.metadata),
             chunk.created_at.isoformat(),
@@ -282,8 +284,10 @@ class ChunkRepository(BaseRepository[Chunk]):
         return Chunk(
             chunk_id=ChunkId(row["chunk_id"]),
             document_id=DocumentId(row["document_id"]),
-            content=row["content"],
+            start_offset=row["start_offset"],
+            end_offset=row["end_offset"],
             vector=self._unpack_vector(row["vector"]),
             metadata=json.loads(row["metadata"]),
+            content=row["content"] if row["content"] else "",  # Optional field
             created_at=datetime.fromisoformat(row["created_at"]),
         )
