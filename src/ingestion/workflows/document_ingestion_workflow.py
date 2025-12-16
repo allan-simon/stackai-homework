@@ -167,11 +167,11 @@ class DocumentIngestionWorkflow:
                     f"(files {batch_start+1}-{batch_end})"
                 )
 
-                # Step 3: Chunk this batch
+                # Step 3: Chunk this batch (and create documents in DB)
                 self._current_step = f"chunking_batch_{batch_num}"
                 chunking_result_data = await workflow.execute_activity(
                     "chunk_files",
-                    args=[unzip_result_data["extract_dir"], batch_files],
+                    args=[unzip_result_data["extract_dir"], batch_files, input.library_id],
                     start_to_close_timeout=timedelta(minutes=5),
                     heartbeat_timeout=timedelta(seconds=30),
                     retry_policy=RetryPolicy(

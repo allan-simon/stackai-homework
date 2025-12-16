@@ -14,7 +14,7 @@ Example:
     library = await client.create_library(
         name="my-library",
         description="My vector library",
-        vector_dimension=768
+        vector_dimension=1024
     )
 
     # Search

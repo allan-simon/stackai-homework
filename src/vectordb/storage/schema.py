@@ -1,7 +1,7 @@
 """Database schema definitions for SQLite."""
 
 # SQL schema version - increment when making schema changes
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2  # Added start_offset, end_offset to chunks table
 
 # Schema initialization SQL statements
 SCHEMA_SQL = """
@@ -41,9 +41,11 @@ CREATE TABLE IF NOT EXISTS documents (
 CREATE TABLE IF NOT EXISTS chunks (
     chunk_id TEXT PRIMARY KEY,
     document_id TEXT NOT NULL,
-    content TEXT NOT NULL,
-    vector BLOB NOT NULL,    -- Packed float array
-    metadata TEXT NOT NULL,  -- JSON
+    start_offset INTEGER NOT NULL DEFAULT 0,  -- Character offset in document
+    end_offset INTEGER NOT NULL DEFAULT 0,    -- End character offset in document
+    content TEXT,                              -- Optional, for backward compatibility
+    vector BLOB NOT NULL,                      -- Packed float array
+    metadata TEXT NOT NULL,                    -- JSON
     created_at TEXT NOT NULL,
     FOREIGN KEY (document_id) REFERENCES documents(document_id) ON DELETE CASCADE
 );

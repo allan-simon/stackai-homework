@@ -80,11 +80,26 @@ async def test_library(library_repo):
 
 @pytest.fixture
 async def test_document(document_repo, test_library):
-    """Create a test document."""
+    """Create a test document with concatenated chunk content.
+
+    The document contains all chunk texts concatenated, so offsets can be calculated.
+    """
+    # Concatenate all chunk content strings
+    chunk_contents = [
+        "Python Tutorial 2024",
+        "Advanced Python 2023",
+        "Python for Data Science 2022",
+        "JavaScript Basics 2024",
+        "React Advanced 2023",
+        "Old Tutorial 2020",
+    ]
+
+    document_content = "".join(chunk_contents)
+
     document = Document.create(
         library_id=test_library.library_id,
         title="Test Document",
-        content="Document for metadata filtering testing",
+        content=document_content,
         metadata={"source": "test"},
     )
     return await document_repo.create(document)
@@ -93,7 +108,7 @@ async def test_document(document_repo, test_library):
 @pytest.fixture
 async def populated_library(chunk_service, test_library, test_document):
     """Create a library with diverse metadata for testing."""
-    # Create chunks with rich metadata
+    # Create chunks with rich metadata - offsets calculated based on document content
     chunks_data = [
         # Python articles from different years
         (
@@ -173,9 +188,21 @@ async def populated_library(chunk_service, test_library, test_document):
         ),
     ]
 
+    # Calculate offsets for each chunk based on cumulative content length
+    current_offset = 0
     for vector, content, metadata in chunks_data:
-        chunk_data = ChunkCreate(content=content, vector=vector, metadata=metadata)
+        start_offset = current_offset
+        end_offset = current_offset + len(content)
+
+        chunk_data = ChunkCreate(
+            start_offset=start_offset,
+            end_offset=end_offset,
+            vector=vector,
+            metadata=metadata,
+        )
         await chunk_service.create_chunk(test_document.document_id, chunk_data)
+
+        current_offset = end_offset
 
     return test_library
 

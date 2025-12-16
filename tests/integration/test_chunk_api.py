@@ -37,9 +37,12 @@ class TestChunkAPI:
     """Test suite for Chunk API endpoints."""
 
     async def test_create_chunk_success(self, client, library, document):
-        """Test successful chunk creation."""
+        """Test successful chunk creation with offsets."""
+        # Document content is "Document for chunk testing" (26 chars)
+        # Extract "Document for chunk" (0-19)
         chunk_data = {
-            "content": "This is a chunk of text.",
+            "start_offset": 0,
+            "end_offset": 19,
             "vector": [0.1, 0.2, 0.3],
             "metadata": {"chunk_index": 0, "token_count": 5},
         }
@@ -51,7 +54,9 @@ class TestChunkAPI:
 
         assert response.status_code == 201
         data = response.json()
-        assert data["content"] == "This is a chunk of text."
+        assert data["content"] == "Document for chunk "  # Extracted from document (includes space)
+        assert data["start_offset"] == 0
+        assert data["end_offset"] == 19
         assert data["vector"] == [0.1, 0.2, 0.3]
         assert data["document_id"] == document["document_id"]
         assert data["metadata"]["chunk_index"] == 0
@@ -61,8 +66,9 @@ class TestChunkAPI:
     async def test_create_chunk_wrong_vector_dimension(self, client, library, document):
         """Test creating chunk with wrong vector dimension returns 400."""
         chunk_data = {
-            "content": "Chunk content",
-            "vector": [0.1, 0.2],
+            "start_offset": 0,
+            "end_offset": 8,
+            "vector": [0.1, 0.2],  # Wrong dimension (should be 3)
         }
 
         response = await client.post(
@@ -75,7 +81,8 @@ class TestChunkAPI:
     async def test_create_chunk_nonexistent_document(self, client, library):
         """Test creating chunk for non-existent document returns 404."""
         chunk_data = {
-            "content": "Chunk content",
+            "start_offset": 0,
+            "end_offset": 10,
             "vector": [0.1, 0.2, 0.3],
         }
 
@@ -101,11 +108,13 @@ class TestChunkAPI:
     async def test_list_chunks_with_data(self, client, library, document):
         """Test listing chunks with data."""
         chunk1 = {
-            "content": "First chunk",
+            "start_offset": 0,
+            "end_offset": 8,
             "vector": [0.1, 0.2, 0.3],
         }
         chunk2 = {
-            "content": "Second chunk",
+            "start_offset": 9,
+            "end_offset": 17,
             "vector": [0.4, 0.5, 0.6],
         }
 
@@ -130,7 +139,8 @@ class TestChunkAPI:
     async def test_get_chunk_success(self, client, library, document):
         """Test getting a chunk by ID."""
         chunk_data = {
-            "content": "Test chunk",
+            "start_offset": 0,
+            "end_offset": 10,
             "vector": [0.1, 0.2, 0.3],
         }
         create_response = await client.post(
@@ -145,7 +155,7 @@ class TestChunkAPI:
         assert response.status_code == 200
         data = response.json()
         assert data["chunk_id"] == chunk_id
-        assert data["content"] == "Test chunk"
+        assert data["content"] == "Document f"  # First 10 chars of "Document for chunk testing"
 
     async def test_get_chunk_not_found(self, client, library, document):
         """Test getting non-existent chunk returns 404."""
@@ -156,7 +166,8 @@ class TestChunkAPI:
     async def test_update_chunk_success(self, client, library, document):
         """Test updating a chunk."""
         chunk_data = {
-            "content": "Original content",
+            "start_offset": 0,
+            "end_offset": 10,
             "vector": [0.1, 0.2, 0.3],
         }
         create_response = await client.post(
@@ -189,7 +200,8 @@ class TestChunkAPI:
     async def test_update_chunk_vector(self, client, library, document):
         """Test updating chunk vector."""
         chunk_data = {
-            "content": "Content",
+            "start_offset": 0,
+            "end_offset": 10,
             "vector": [0.1, 0.2, 0.3],
         }
         create_response = await client.post(
@@ -211,7 +223,7 @@ class TestChunkAPI:
 
     async def test_update_chunk_not_found(self, client, library, document):
         """Test updating non-existent chunk returns 404."""
-        update_data = {"content": "Updated content"}
+        update_data = {"start_offset": 5, "end_offset": 15}
         response = await client.put(
             "/api/v1/chunks/non-existent-id",
             json=update_data,
@@ -222,7 +234,8 @@ class TestChunkAPI:
     async def test_delete_chunk_success(self, client, library, document):
         """Test deleting a chunk."""
         chunk_data = {
-            "content": "To delete",
+            "start_offset": 0,
+            "end_offset": 10,
             "vector": [0.1, 0.2, 0.3],
         }
         create_response = await client.post(
@@ -248,7 +261,8 @@ class TestChunkAPI:
     async def test_chunk_crud_flow(self, client, library, document):
         """Test complete CRUD flow for a chunk."""
         chunk_data = {
-            "content": "CRUD test chunk",
+            "start_offset": 0,
+            "end_offset": 10,
             "vector": [0.1, 0.2, 0.3],
             "metadata": {"version": 1},
         }
@@ -263,10 +277,9 @@ class TestChunkAPI:
         get_response = await client.get(f"/api/v1/chunks/{chunk_id}")
         assert get_response.status_code == 200
         retrieved = get_response.json()
-        assert retrieved["content"] == "CRUD test chunk"
+        assert retrieved["content"] == "Document f"  # Extracted from document
 
         update_data = {
-            "content": "Updated chunk content",
             "metadata": {"version": 2},
         }
         update_response = await client.put(
@@ -275,7 +288,7 @@ class TestChunkAPI:
         )
         assert update_response.status_code == 200
         updated = update_response.json()
-        assert updated["content"] == "Updated chunk content"
+        assert updated["content"] == "Document f"  # Content unchanged (extracted from document)
         assert updated["metadata"]["version"] == 2
 
         delete_response = await client.delete(f"/api/v1/chunks/{chunk_id}")
@@ -306,11 +319,13 @@ class TestChunkAPI:
         doc1 = doc1_response.json()
 
         chunk1 = {
-            "content": "Chunk 1 in doc1",
+            "start_offset": 0,
+            "end_offset": 5,
             "vector": [0.1, 0.2, 0.3],
         }
         chunk2 = {
-            "content": "Chunk 2 in doc1",
+            "start_offset": 6,
+            "end_offset": 11,
             "vector": [0.4, 0.5, 0.6],
         }
         c1_response = await client.post(
@@ -336,7 +351,8 @@ class TestChunkAPI:
         doc2 = doc2_response.json()
 
         chunk3 = {
-            "content": "Chunk 1 in doc2",
+            "start_offset": 0,
+            "end_offset": 6,
             "vector": [0.7, 0.8, 0.9],
         }
         await client.post(
@@ -361,4 +377,6 @@ class TestChunkAPI:
         # Verify only 1 chunk remains in the database
         all_chunks_after = await chunk_repo.list_all()
         assert len(all_chunks_after) == 1
-        assert all_chunks_after[0].content == "Chunk 1 in doc2"
+        # Content is not stored in chunks (extracted on-demand), verify offsets instead
+        assert all_chunks_after[0].start_offset == 0
+        assert all_chunks_after[0].end_offset == 6
