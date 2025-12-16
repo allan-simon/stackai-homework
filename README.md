@@ -205,4 +205,4 @@ tests/
 
 Time: ~4 days
 
-Papers: Raft (Ongaro 2014), HNSW (Malkov 2018), IVF (Jégou 2011)
+References: See [`BIBLIOGRAPHY.md`](BIBLIOGRAPHY.md) for papers, blog posts, and code references
