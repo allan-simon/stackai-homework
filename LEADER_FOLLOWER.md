@@ -251,11 +251,13 @@ async with RaftTestCluster(node_count=3) as cluster:
 - Log replication with majority commit
 - State machine integration
 - Write coordinator error handling
+- **Chaos engineering (33 tests)**: Leader crashes during writes, network delays, concurrent operations
+  - See [`CHAOS_TESTS_EFFECTIVENESS.md`](CHAOS_TESTS_EFFECTIVENESS.md) for methodology
 
-### What's Not Tested (Production Would)
+### What's Not Tested (Production Would Also Need)
 
-- Chaos engineering (random failures during operation)
-- Jepsen-style invariant checking (split brain detection)
+- Jepsen-style invariant checking (formal verification of split brain prevention)
+- Long-running stress tests (weeks of operation)
 - Performance benchmarks (10K concurrent writes)
 
 ---
