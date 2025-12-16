@@ -158,13 +158,13 @@ Details: [`docs/temporal-setup.md`](docs/temporal-setup.md)
 ## Testing
 
 ```bash
-pytest tests/ -v                    # 230+ tests
+pytest tests/ -v                    # 96 tests
 pytest --cov=vectordb tests/        # 87% coverage
 ```
 
-- **Unit** (~150): Algorithms, models, services
-- **Integration** (~50): API flows, Raft, Temporal
-- **Chaos** (33): Leader crashes, partitions, concurrent writes
+- **Unit**: Algorithms, models, services
+- **Integration**: API flows, Raft, Temporal
+- **Chaos** (33 tests): Leader crashes, partitions, concurrent writes
 
 Approach: behavior over mocks, test invariants not implementation.
 
