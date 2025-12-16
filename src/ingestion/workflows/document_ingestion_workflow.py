@@ -192,12 +192,6 @@ class DocumentIngestionWorkflow:
                 batch_chunks_created = chunking_result_data["total_chunks"]
                 self._chunks_created += batch_chunks_created
 
-                # Log which files were processed and their chunk counts
-                for file_dict in chunking_result_data["chunked_files"]:
-                    file_name = file_dict["file_path"].split("/")[-1]
-                    num_chunks = len(file_dict["chunks"])
-                    workflow.logger.info(f"  📄 {file_name}: {num_chunks} chunks")
-
                 workflow.logger.info(
                     f"Batch {batch_num}: {chunking_result_data['files_processed']} files chunked, "
                     f"{batch_chunks_created} chunks created"
@@ -205,40 +199,20 @@ class DocumentIngestionWorkflow:
 
                 # Step 4: Generate embeddings for this batch
                 self._current_step = f"embedding_batch_{batch_num}"
-                workflow.logger.info(f"🟢 About to call generate_embeddings for batch {batch_num}")
-
-                try:
-                    embedding_result_data = await workflow.execute_activity(
-                        "generate_embeddings",
-                        chunking_result_data["chunked_files"],
-                        start_to_close_timeout=timedelta(minutes=10),
-                        heartbeat_timeout=timedelta(seconds=30),
-                        retry_policy=RetryPolicy(
-                            maximum_attempts=3,
-                            initial_interval=timedelta(seconds=5),
-                            maximum_interval=timedelta(seconds=60),
-                        ),
-                    )
-                    workflow.logger.info(f"🟢 generate_embeddings returned for batch {batch_num}")
-                    workflow.logger.info(f"🟢 Result type: {type(embedding_result_data)}")
-                    workflow.logger.info(
-                        f"🟢 Result keys: {list(embedding_result_data.keys()) if isinstance(embedding_result_data, dict) else 'NOT A DICT'}"
-                    )
-                except Exception as e:
-                    workflow.logger.error(f"🔴 generate_embeddings failed: {type(e).__name__}: {e}")
-                    raise
+                embedding_result_data = await workflow.execute_activity(
+                    "generate_embeddings",
+                    chunking_result_data["chunked_files"],
+                    start_to_close_timeout=timedelta(minutes=10),
+                    heartbeat_timeout=timedelta(seconds=30),
+                    retry_policy=RetryPolicy(
+                        maximum_attempts=3,
+                        initial_interval=timedelta(seconds=5),
+                        maximum_interval=timedelta(seconds=60),
+                    ),
+                )
 
                 # Track embedding errors
-                try:
-                    workflow.logger.info("🟢 Accessing failed_chunks...")
-                    batch_embedding_errors = len(embedding_result_data["failed_chunks"])
-                    workflow.logger.info(f"🟢 Got {batch_embedding_errors} failed chunks")
-                except Exception as e:
-                    workflow.logger.error(
-                        f"🔴 Failed to access failed_chunks: {type(e).__name__}: {e}"
-                    )
-                    raise
-
+                batch_embedding_errors = len(embedding_result_data["failed_chunks"])
                 self._embedding_errors += batch_embedding_errors
                 if embedding_result_data["failed_chunks"]:
                     for error in embedding_result_data["failed_chunks"]:
@@ -246,46 +220,23 @@ class DocumentIngestionWorkflow:
                             f"Embedding failed for {error['file_path']}: {error['error_message']}"
                         )
 
-                try:
-                    workflow.logger.info("🟢 Accessing total_embeddings...")
-                    batch_embeddings = embedding_result_data["total_embeddings"]
-                    workflow.logger.info(f"🟢 Got {batch_embeddings} total embeddings")
-                except Exception as e:
-                    workflow.logger.error(
-                        f"🔴 Failed to access total_embeddings: {type(e).__name__}: {e}"
-                    )
-                    raise
-
+                batch_embeddings = embedding_result_data["total_embeddings"]
                 self._embeddings_created += batch_embeddings
                 workflow.logger.info(f"Batch {batch_num}: {batch_embeddings} embeddings created")
 
                 # Step 5: Index this batch
                 self._current_step = f"indexing_batch_{batch_num}"
-                workflow.logger.info(f"🔵 [NEW] About to index batch {batch_num}")
-                workflow.logger.info(
-                    f"🔵 [NEW] embedding_result_data keys: {list(embedding_result_data.keys())}"
+                indexing_result_data = await workflow.execute_activity(
+                    "index_chunks",
+                    args=[embedding_result_data["embedded_chunks"], input.library_id],
+                    start_to_close_timeout=timedelta(minutes=5),
+                    heartbeat_timeout=timedelta(seconds=30),
+                    retry_policy=RetryPolicy(
+                        maximum_attempts=3,
+                        initial_interval=timedelta(seconds=2),
+                        maximum_interval=timedelta(seconds=30),
+                    ),
                 )
-                workflow.logger.info(
-                    f"Starting indexing for batch {batch_num}: "
-                    f"{len(embedding_result_data['embedded_chunks'])} chunks"
-                )
-                try:
-                    indexing_result_data = await workflow.execute_activity(
-                        "index_chunks",
-                        args=[embedding_result_data["embedded_chunks"], input.library_id],
-                        start_to_close_timeout=timedelta(minutes=5),
-                        heartbeat_timeout=timedelta(seconds=30),
-                        retry_policy=RetryPolicy(
-                            maximum_attempts=3,
-                            initial_interval=timedelta(seconds=2),
-                            maximum_interval=timedelta(seconds=30),
-                        ),
-                    )
-                except Exception as e:
-                    workflow.logger.error(
-                        f"Failed to call index_chunks activity: {type(e).__name__}: {str(e)}"
-                    )
-                    raise
 
                 # Track indexing results
                 batch_indexed = indexing_result_data["indexed_count"]
