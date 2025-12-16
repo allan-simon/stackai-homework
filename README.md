@@ -86,7 +86,7 @@ Three algorithms from scratch:
 - **LSH** (Locality-Sensitive Hashing): Lower recall, harder to tune parameters
 - **Product Quantization**: Memory-efficient but complex, better as HNSW enhancement
 
-All use cosine similarity. Implementations: `src/vectordb/indexing/`
+All use cosine similarity. Implementations: [`src/vectordb/indexing/`](https://github.com/allan-simon/stackai-homework/tree/master/src/vectordb/indexing)
 
 **Performance:** See [`benchmarks/README.md`](benchmarks/README.md) for detailed benchmarks and [`VECTORIZATION_RESULTS.md`](VECTORIZATION_RESULTS.md) for optimization results.
 
