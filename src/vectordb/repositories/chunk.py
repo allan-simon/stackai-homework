@@ -144,7 +144,7 @@ class ChunkRepository(BaseRepository[Chunk]):
         async with self.db.connection() as conn:
             cursor = await conn.execute(sql, (chunk_id,))
             await conn.commit()
-            return cursor.rowcount > 0
+            return bool(cursor.rowcount > 0)
 
     @override
     async def list_all(self) -> list[Chunk]:
@@ -206,7 +206,7 @@ class ChunkRepository(BaseRepository[Chunk]):
         async with self.db.connection() as conn:
             cursor = await conn.execute(sql, (document_id,))
             await conn.commit()
-            return cursor.rowcount
+            return int(cursor.rowcount)
 
     async def list_by_library(self, library_id: str) -> list[Chunk]:
         """Retrieve all chunks for a specific library.

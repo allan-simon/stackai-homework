@@ -263,7 +263,7 @@ class RAGWorkflow:
             raise
 
     @workflow.query
-    def get_status(self) -> dict:
+    def get_status(self) -> dict[str, Any]:
         """Query to get current workflow status (called via API or Temporal UI).
 
         Returns:

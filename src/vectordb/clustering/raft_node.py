@@ -78,8 +78,8 @@ class RaftNode:
         self._lock = asyncio.Lock()
 
         # Timer management (asyncio tasks)
-        self._election_timer: Optional[asyncio.Task] = None
-        self._heartbeat_timer: Optional[asyncio.Task] = None
+        self._election_timer: Optional[asyncio.Task[Any]] = None
+        self._heartbeat_timer: Optional[asyncio.Task[Any]] = None
         self._election_deadline: float = 0.0
 
         # Shutdown flag
@@ -981,7 +981,7 @@ class RaftNode:
             Current term number
         """
         async with self._lock:
-            return self.persistent.current_term
+            return int(self.persistent.current_term)
 
     async def get_leader_id(self) -> Optional[str]:
         """Get current leader's node ID (if known).
@@ -999,7 +999,7 @@ class RaftNode:
             True if this node is the leader, False otherwise
         """
         async with self._lock:
-            return self.state == NodeState.LEADER
+            return bool(self.state == NodeState.LEADER)
 
     async def wait_for_commit(self, min_index: int, timeout: float = 5.0) -> None:
         """Wait until commit_index reaches or exceeds min_index.

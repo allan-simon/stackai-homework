@@ -14,6 +14,7 @@ The workflow is durable and will survive crashes, retries, and long-running oper
 import logging
 from dataclasses import dataclass
 from datetime import timedelta
+from typing import Any
 
 from temporalio import workflow
 from temporalio.common import RetryPolicy
@@ -283,7 +284,7 @@ class DocumentIngestionWorkflow:
             )
 
     @workflow.query
-    def get_status(self) -> dict:
+    def get_status(self) -> dict[str, Any]:
         """Query to get current workflow status with detailed progress (called from API)"""
         return {
             "status": self._status,

@@ -22,7 +22,9 @@ repos:
         additional_dependencies:
           - types-requests
           - pydantic
-        args: [--ignore-missing-imports, --no-strict-optional, --explicit-package-bases]
+          - pydantic-settings
+        # Use pyproject.toml config (strict mode)
+        args: []
 
   # Additional useful hooks
   - repo: https://github.com/pre-commit/pre-commit-hooks

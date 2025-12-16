@@ -36,7 +36,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
-async def run_worker():
+async def run_worker() -> None:
     """Run the Temporal worker.
 
     This function:

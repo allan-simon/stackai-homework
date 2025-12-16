@@ -57,7 +57,7 @@ class AppendEntriesRequestSchema(BaseModel):
     leader_id: str
     prev_log_index: int
     prev_log_term: int
-    entries: list[dict]  # List of log entries
+    entries: list[dict[str, Any]]  # List of log entries
     leader_commit: int
 
 
@@ -156,7 +156,7 @@ async def append_entries(
 
 
 @router.get("/status")
-async def get_raft_status(request: Request) -> dict:
+async def get_raft_status(request: Request) -> dict[str, Any]:
     """Get current Raft node status (for debugging/monitoring).
 
     Args:

@@ -29,7 +29,7 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
-async def main():
+async def main() -> None:
     """Main worker entry point"""
     # Connect to Temporal server
     logger.info(f"Connecting to Temporal server at {settings.temporal_host}")
