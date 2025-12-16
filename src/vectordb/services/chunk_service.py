@@ -7,6 +7,7 @@ from ..clustering.raft_write_coordinator import RaftWriteCoordinator
 from ..domain.exceptions import ResourceNotFoundError, ValidationError
 from ..domain.models.chunk import Chunk
 from ..domain.schemas.chunk import ChunkCreate, ChunkResponse, ChunkUpdate
+from ..domain.schemas.common import PaginatedResponse, PaginationMetadata
 from ..domain.types import DocumentId
 from ..repositories.chunk import ChunkRepository
 from ..repositories.document import DocumentRepository
@@ -145,13 +146,53 @@ class ChunkService:
 
         return self._to_response(chunk)
 
-    async def list_chunks_by_document(self, document_id: str) -> list[ChunkResponse]:
+    async def list_chunks_by_document(
+        self, document_id: str, page: int = 1, page_size: int = 100
+    ) -> PaginatedResponse[ChunkResponse]:
+        """List chunks in a document with pagination.
+
+        Args:
+            document_id: Document ID
+            page: Page number (1-indexed)
+            page_size: Number of items per page
+
+        Returns:
+            Paginated response with chunks and metadata
+
+        Raises:
+            ResourceNotFoundError: If document does not exist
+        """
         document = await self.document_repo.get_by_id(document_id)
         if document is None:
             raise ResourceNotFoundError("Document", document_id)
 
-        chunks = await self.chunk_repo.list_by_document(DocumentId(document_id))
-        return [self._to_response(chunk) for chunk in chunks]
+        # Calculate offset
+        offset = (page - 1) * page_size
+
+        # Get total count and paginated data
+        total_items = await self.chunk_repo.count_by_document(DocumentId(document_id))
+        chunks = await self.chunk_repo.list_by_document(
+            DocumentId(document_id), limit=page_size, offset=offset
+        )
+
+        # Calculate pagination metadata
+        total_pages = (total_items + page_size - 1) // page_size  # Ceiling division
+        has_next = page < total_pages
+        has_previous = page > 1
+
+        pagination = PaginationMetadata(
+            page=page,
+            page_size=page_size,
+            total_items=total_items,
+            total_pages=total_pages,
+            has_next=has_next,
+            has_previous=has_previous,
+        )
+
+        return PaginatedResponse(
+            data=[self._to_response(chunk) for chunk in chunks],
+            pagination=pagination,
+        )
 
     async def update_chunk(self, chunk_id: str, update_data: ChunkUpdate) -> ChunkResponse:
         chunk = await self.chunk_repo.get_by_id(chunk_id)
