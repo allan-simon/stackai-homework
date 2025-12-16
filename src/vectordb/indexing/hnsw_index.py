@@ -93,8 +93,13 @@ class HNSWIndex(VectorIndex):
         # Graph stores bidirectional edges: (chunk_id, layer) -> list[chunk_id]
         self._graph: dict[tuple[ChunkId, int], list[ChunkId]] = {}
 
-        # Optimization: Store vectors in numpy array for fast batch operations
-        self._vector_array: np.ndarray = np.empty((0, dimension), dtype=np.float32)
+        # Optimization: Pre-allocate vector array (avoid O(n²) vstack)
+        # Start with reasonable initial capacity, double when full
+        self._initial_capacity = 1000
+        self._vector_array: np.ndarray = np.empty(
+            (self._initial_capacity, dimension), dtype=np.float32
+        )
+        self._current_size = 0  # Number of vectors actually stored
         self._chunk_id_to_idx: dict[ChunkId, int] = {}
         self._idx_to_chunk_id: dict[int, ChunkId] = {}
 
@@ -146,11 +151,12 @@ class HNSWIndex(VectorIndex):
         # Get indices for these chunk_ids
         indices = [self._chunk_id_to_idx[cid] for cid in chunk_ids]
 
-        # Batch compute distances using numpy array indexing (no vstack overhead!)
+        # Batch compute distances using numpy array indexing
         vectors = self._vector_array[indices]  # Shape: (len(chunk_ids), dimension)
         distances = 1.0 - np.dot(vectors, query)  # Shape: (len(chunk_ids),)
 
-        return list(zip(distances.tolist(), chunk_ids))
+        # Keep numpy floats (no .tolist() conversion needed)
+        return list(zip(distances, chunk_ids))
 
     def _search_layer(
         self,
@@ -302,12 +308,21 @@ class HNSWIndex(VectorIndex):
         node_layer = self._select_layer()
         self._levels[chunk_id] = node_layer
 
-        # Add to vector array for batch operations (optimization)
-        idx = len(self._vector_array)
+        # Add to vector array with O(1) amortized cost (array doubling)
+        idx = self._current_size
         self._chunk_id_to_idx[chunk_id] = idx
         self._idx_to_chunk_id[idx] = chunk_id
-        # Append to array (numpy vstack for single vector is acceptable)
-        self._vector_array = np.vstack([self._vector_array, vec_array.reshape(1, -1)])
+
+        # Resize array if needed (doubling strategy for O(1) amortized)
+        if self._current_size >= len(self._vector_array):
+            new_capacity = len(self._vector_array) * 2
+            new_array = np.empty((new_capacity, self._dimension), dtype=np.float32)
+            new_array[: self._current_size] = self._vector_array[: self._current_size]
+            self._vector_array = new_array
+
+        # Store vector at current position (O(1) operation)
+        self._vector_array[self._current_size] = vec_array
+        self._current_size += 1
 
         # If this is the first node, make it the entry point
         if self._entry_point is None:
