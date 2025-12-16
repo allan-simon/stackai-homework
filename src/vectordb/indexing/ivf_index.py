@@ -467,8 +467,6 @@ class IVFIndex(VectorIndex):
             for cluster_id_str, data in state["inverted_lists"].items():
                 cluster_id = int(cluster_id_str)
                 chunk_ids = [ChunkId(cid_str) for cid_str in data["chunk_ids"]]
-                # Convert to list of numpy arrays (not a single 2D array)
-                # This maintains O(1) insert performance
                 vectors = (
                     [np.array(vec, dtype=np.float32) for vec in data["vectors"]]
                     if data["vectors"]
