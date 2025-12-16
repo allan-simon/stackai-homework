@@ -36,7 +36,34 @@ The database is only marked as "ready" after all migrations complete, ensuring a
 ## How It Works
 
 ### Timestamp-Based IDs
-Migrations are named with timestamps (`YYYY-MM-DD-HH-MM-SS`) and applied in chronological order. This avoids merge conflicts when multiple developers create migrations in parallel.
+
+Migrations are named with timestamps (`YYYY-MM-DD-HH-MM-SS`) and applied in chronological order.
+
+**Why timestamps instead of sequential numbers?**
+
+This might feel hackish or unnecessary at first, but it solves a real problem in team environments:
+
+**Problem with sequential IDs** (like older Django migrations):
+```
+Developer A (feature branch):  0003_add_users.py
+Developer B (another branch):  0003_add_products.py
+→ Merge conflict! Both created migration #3
+```
+
+**Solution with timestamp IDs**:
+```
+Developer A (feature branch):  2025_01_15_10_30_00_add_users.py
+Developer B (another branch):  2025_01_15_14_45_00_add_products.py
+→ No conflict! Different filenames, both migrations coexist
+```
+
+Since **each migration is a separate file**, using timestamps as the filename means:
+- No merge conflicts when multiple developers add migrations in parallel
+- Migrations automatically apply in chronological order (sorted by timestamp)
+- No need to coordinate migration numbers across branches
+- Git handles merging cleanly (just two new files, no conflicts)
+
+This is the same pattern used by modern migration systems (Django 1.10+, Rails, etc.) for good reason.
 
 ### Migration Files
 Each migration is a Python file in this directory containing an async function:
