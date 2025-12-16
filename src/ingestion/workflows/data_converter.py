@@ -6,6 +6,7 @@ This solves the 2MB payload limit by:
 2. Using Gzip to compress the binary data (80-90% reduction for float arrays)
 """
 
+import dataclasses
 import gzip
 
 import msgpack
@@ -34,18 +35,17 @@ class MessagePackPayloadConverter(EncodingPayloadConverter):
     def to_payload(self, value) -> Payload:
         """Serialize value to MessagePack.
 
-        Falls back to next converter if value cannot be serialized.
+        Converts dataclasses to dicts before serialization.
         """
-        try:
-            data = msgpack.packb(value, use_bin_type=True)
-            return Payload(
-                metadata={"encoding": self.encoding.encode()},
-                data=data,
-            )
-        except (TypeError, AttributeError) as e:
-            # Cannot serialize this type (e.g., dataclasses, custom objects)
-            # Let the next converter (JSONPlainPayloadConverter) handle it
-            raise TypeError(f"MessagePack cannot serialize {type(value).__name__}") from e
+        # Convert dataclasses to dicts for serialization
+        if dataclasses.is_dataclass(value) and not isinstance(value, type):
+            value = dataclasses.asdict(value)
+
+        data = msgpack.packb(value, use_bin_type=True)
+        return Payload(
+            metadata={"encoding": self.encoding.encode()},
+            data=data,
+        )
 
     def from_payload(self, payload: Payload, type_hint=None):
         """Deserialize MessagePack to value."""
