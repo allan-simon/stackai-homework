@@ -13,6 +13,7 @@ from .version import __version__
 from .html.health import router as health_router
 from .html.libraries import router as libraries_router
 from .html.upload import router as upload_router
+from .html.documents import router as documents_router
 
 
 def create_web_app() -> FastAPI:
@@ -41,6 +42,7 @@ def create_web_app() -> FastAPI:
     _app.include_router(health_router, prefix="/html")
     _app.include_router(libraries_router, prefix="/html")
     _app.include_router(upload_router, prefix="/html")
+    _app.include_router(documents_router, prefix="/html")
 
     # Mount static files
     project_root = Path(__file__).parent.parent.parent
