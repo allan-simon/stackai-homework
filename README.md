@@ -32,7 +32,7 @@ A Vector Database implementing distributed consensus, multiple indexing algorith
 docker-compose up --build
 # → http://localhost:8000/docs
 
-# Full cluster (3 nodes + frontend)
+# Full cluster (3 nodes + frontend + Temporal + chaos monkey)
 docker-compose -f docker/docker-compose.full-demo.yml up --build
 # → http://localhost:3000
 ```
