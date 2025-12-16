@@ -239,12 +239,22 @@ POST /libraries/{id}/documents
 
 ```
 src/
+├── ingestion/           # Document ingestion service
+│   ├── api/             # Ingestion endpoints
+│   ├── services/        # Upload, chunking
+│   ├── storage/         # File storage (S3)
+│   └── workflows/       # Temporal ingestion workflows
 ├── vectordb/            # Core database
 │   ├── api/             # FastAPI endpoints
-│   ├── indexing/        # Flat, IVF, HNSW
 │   ├── clustering/      # Raft consensus
+│   ├── concurrency/     # Thread safety
+│   ├── domain/          # Models, exceptions
+│   ├── indexing/        # Flat, IVF, HNSW
+│   ├── repositories/    # Data access
+│   ├── resilience/      # Recovery, health
 │   ├── services/        # Business logic
-│   └── repositories/    # Data access
+│   ├── storage/         # Database layer
+│   └── workflows/       # Temporal workflows
 ├── vectordb_sdk/        # Python client
 └── web/                 # React UI
 
