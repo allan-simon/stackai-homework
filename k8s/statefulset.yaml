@@ -66,6 +66,11 @@ spec:
 
         # Additional environment variables for Raft cluster
         env:
+        - name: COHERE_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: vectordb-secrets
+              key: cohere-api-key
         - name: POD_NAME
           valueFrom:
             fieldRef:
