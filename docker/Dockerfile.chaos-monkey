@@ -1,7 +1,11 @@
 FROM python:3.11-slim
 
-# Install docker SDK
-RUN pip install --no-cache-dir docker==7.0.0
+# Upgrade pip and install docker SDK with compatible dependencies
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir \
+    requests>=2.32.0 \
+    urllib3>=2.0.0 \
+    docker==7.1.0
 
 # Copy chaos monkey script
 COPY docker/chaos-monkey.py /chaos-monkey.py
