@@ -76,13 +76,13 @@ class Settings(BaseSettings):
     raft_election_timeout_min_ms: int = Field(
         default=150,
         ge=50,
-        le=1000,
+        le=10000,
         description="Minimum election timeout in milliseconds",
     )
     raft_election_timeout_max_ms: int = Field(
         default=300,
         ge=100,
-        le=2000,
+        le=20000,
         description="Maximum election timeout in milliseconds",
     )
     raft_heartbeat_interval_ms: int = Field(
