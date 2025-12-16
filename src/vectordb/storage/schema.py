@@ -1,15 +1,12 @@
-"""Database schema definitions for SQLite.
+"""Database schema version helpers for SQLite.
 
-The current schema is defined by applying all migrations from version 0 to SCHEMA_VERSION.
+The current schema version is tracked as a timestamp (YYYY-MM-DD-HH-MM-SS).
 See migrations.py for the actual schema creation logic.
 """
 
-# Current schema version - increment when adding new migrations
-SCHEMA_VERSION = 2
-
 
 def get_schema_version_sql() -> str:
-    """Get SQL to retrieve the current schema version.
+    """Get SQL to retrieve the current schema timestamp.
 
     Returns:
         SQL query string
@@ -17,16 +14,16 @@ def get_schema_version_sql() -> str:
     return "SELECT value FROM _schema_metadata WHERE key = 'schema_version'"
 
 
-def set_schema_version_sql(version: int) -> tuple[str, tuple[str, str]]:
-    """Get SQL to set the schema version.
+def set_schema_version_sql(timestamp: str) -> tuple[str, tuple[str, str]]:
+    """Get SQL to set the schema version timestamp.
 
     Args:
-        version: Schema version to set
+        timestamp: Migration timestamp in format YYYY-MM-DD-HH-MM-SS
 
     Returns:
         Tuple of (SQL query string, parameters)
     """
     return (
         "INSERT OR REPLACE INTO _schema_metadata (key, value) VALUES (?, ?)",
-        ("schema_version", str(version)),
+        ("schema_version", timestamp),
     )

@@ -67,8 +67,8 @@ class TestSchemaMigrations:
             assert "document_count" in columns
             assert "chunk_count" in columns
 
-            # Apply migration v1 -> v2
-            await apply_migrations(conn, from_version=1, to_version=2)
+            # Apply migration from first timestamp (v1) onward
+            await apply_migrations(conn, from_timestamp="2025-01-15-10-00-00")
 
             # Verify v2 schema does NOT have count columns
             cursor = await conn.execute("PRAGMA table_info(libraries)")
@@ -107,10 +107,10 @@ class TestSchemaMigrations:
                 """
             )
 
-            # Set version to 1
+            # Set version to first migration timestamp (v1)
             await conn.execute(
                 "INSERT INTO _schema_metadata (key, value) VALUES (?, ?)",
-                ("schema_version", "1"),
+                ("schema_version", "2025-01-15-10-00-00"),
             )
 
             # Create v1 libraries table with count columns
@@ -139,12 +139,12 @@ class TestSchemaMigrations:
 
         # Verify migration was applied
         async with aiosqlite.connect(db_path) as conn:
-            # Check schema version is now 2
+            # Check schema version is now the latest timestamp
             cursor = await conn.execute(
                 "SELECT value FROM _schema_metadata WHERE key = 'schema_version'"
             )
             row = await cursor.fetchone()
-            assert row[0] == "2"
+            assert row[0] == "2025-01-20-14-00-00"  # Latest migration timestamp
 
             # Verify count columns are gone
             cursor = await conn.execute("PRAGMA table_info(libraries)")
@@ -160,14 +160,14 @@ class TestSchemaMigrations:
         db = Database(db_path)
         await db.initialize()
 
-        # Verify schema is at version 2 without count columns
+        # Verify schema is at latest version without count columns
         async with aiosqlite.connect(db_path) as conn:
-            # Check schema version
+            # Check schema version is latest timestamp
             cursor = await conn.execute(
                 "SELECT value FROM _schema_metadata WHERE key = 'schema_version'"
             )
             row = await cursor.fetchone()
-            assert row[0] == "2"
+            assert row[0] == "2025-01-20-14-00-00"  # Latest migration timestamp
 
             # Verify count columns don't exist (fresh v2 schema)
             cursor = await conn.execute("PRAGMA table_info(libraries)")

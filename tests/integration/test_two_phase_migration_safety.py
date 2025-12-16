@@ -27,12 +27,12 @@ class TestTwoPhaseMigrationSafety:
         - Old schema with columns can coexist with new code
         - After all nodes upgraded, apply migration to remove columns (Phase 2)
         """
-        from vectordb.storage.schema_versions import create_database_at_version
+        from vectordb.storage.schema_versions import create_database_at_timestamp
 
         db_path = tmp_path / "test_v1_schema.db"
 
-        # Create v1 schema by applying migration 0→1
-        await create_database_at_version(str(db_path), target_version=1)
+        # Create v1 schema by applying first migration
+        await create_database_at_timestamp(str(db_path), target_timestamp="2025-01-15-10-00-00")
 
         # Add test data
         async with aiosqlite.connect(db_path) as conn:
@@ -150,14 +150,14 @@ class TestTwoPhaseMigrationSafety:
 
     async def test_migration_validator_detects_unsafe_migrations(self):
         """Test that we can detect migrations that require two-phase deployment."""
-        from vectordb.storage.migrations import migrate_v1_to_v2
+        from vectordb.storage.migrations import migrate_2025_01_20_14_00_00_remove_count_columns
 
         # Get migration SQL by inspecting the function
         # (In production, we'd have structured migration metadata)
 
-        # Our v1->v2 migration removes columns - requires two-phase
-        migration_doc = migrate_v1_to_v2.__doc__
-        assert "Removes obsolete" in migration_doc
+        # Our remove count columns migration requires two-phase
+        migration_doc = migrate_2025_01_20_14_00_00_remove_count_columns.__doc__
+        assert "Removes obsolete" in migration_doc or "Remove count columns" in migration_doc
 
         # Validates that migration requires code deployment first
         # This is a simple heuristic - in production we'd have formal metadata
@@ -168,12 +168,12 @@ class TestTwoPhaseMigrationSafety:
         This verifies Phase 2: after migration is applied to all nodes,
         everything still works correctly.
         """
-        from vectordb.storage.schema_versions import create_database_at_version
+        from vectordb.storage.schema_versions import create_database_at_timestamp
 
         db_path = tmp_path / "test_v2_schema.db"
 
-        # Create v2 schema by applying migrations 0→1→2
-        await create_database_at_version(str(db_path), target_version=2)
+        # Create v2 schema by applying both migrations
+        await create_database_at_timestamp(str(db_path), target_timestamp="2025-01-20-14-00-00")
 
         # Use v2 code with v2 schema
         db = Database(db_path)
