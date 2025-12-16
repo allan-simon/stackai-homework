@@ -275,7 +275,7 @@ class TestAllIndexesComparison:
 
         for i, query in enumerate(queries):
             start_time = time.time()
-            results = index.search(query.tolist(), k=self.K, ef=self.HNSW_EF_SEARCH)
+            results = index.search(query.tolist(), k=self.K, ef_search=self.HNSW_EF_SEARCH)
             search_time = time.time() - start_time
 
             search_times.append(search_time)

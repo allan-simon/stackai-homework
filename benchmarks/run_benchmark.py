@@ -302,7 +302,9 @@ class BenchmarkRunner:
 
         for query in self.queries:
             start = time.time()
-            results = index.search(query.tolist(), k=self.config.k, ef=self.config.hnsw_ef_search)
+            results = index.search(
+                query.tolist(), k=self.config.k, ef_search=self.config.hnsw_ef_search
+            )
             search_times.append(time.time() - start)
             all_results.append(results)
 

@@ -7,9 +7,9 @@ Comprehensive benchmark suite for comparing vector database indexing algorithms.
 This directory contains benchmarks for evaluating different aspects of the vector database:
 
 1. **Index Comparison** (`compare_all_indexes.py`) - Compare Flat, IVF, and HNSW indexes
-2. **Concurrency Benchmarks** (coming soon) - Test concurrent read/write performance
-3. **Scalability Analysis** (coming soon) - Test performance across dataset sizes
-4. **Standalone Scripts** (coming soon) - User-friendly benchmark runners
+2. **Standalone Runner** (`run_benchmark.py`) - CLI tool for running benchmarks without pytest
+3. **Concurrency Benchmarks** (`test_concurrency.py`) - Test concurrent read/write performance
+4. **Scalability Analysis** (coming soon) - Test performance across dataset sizes
 
 ## Quick Start
 
@@ -173,10 +173,56 @@ After running the benchmarks:
 3. Tune parameters for your specific dataset
 4. Run your own tests with real data
 
+## Benchmark 2: Standalone Runner
+
+Run benchmarks without pytest, with export options:
+
+```bash
+# Quick test with 1k vectors
+python benchmarks/run_benchmark.py --quick
+
+# Full benchmark (100k vectors)
+python benchmarks/run_benchmark.py
+
+# Export results
+python benchmarks/run_benchmark.py --export-json results.json --export-csv results.csv
+
+# Custom configuration
+python benchmarks/run_benchmark.py --vectors 50000 --dimension 256
+```
+
+## Benchmark 3: Concurrency Tests
+
+Test multi-threaded performance and thread-safety:
+
+```bash
+# Run all concurrency tests
+pytest benchmarks/test_concurrency.py -v -s -m benchmark
+
+# Run only read concurrency tests
+pytest benchmarks/test_concurrency.py::TestConcurrentReads -v -s -m benchmark
+
+# Run only write concurrency tests
+pytest benchmarks/test_concurrency.py::TestConcurrentWrites -v -s -m benchmark
+```
+
+### What's Tested
+
+**Concurrent Reads:**
+- Tests 1, 2, 4, 8, 16 threads performing searches simultaneously
+- Measures throughput (QPS) and latency with different thread counts
+- Calculates speedup and efficiency metrics
+- Expected: Near-linear scaling for read-only workloads
+
+**Concurrent Writes:**
+- Tests 1, 2, 4, 8 threads inserting vectors simultaneously
+- Reveals thread-safety issues and lock contention
+- **Note**: HNSW uses locks for write safety (may limit scalability)
+
 ## Roadmap
 
-- [ ] Add concurrency benchmarks (multiple threads)
+- [x] Add standalone CLI benchmark runner
+- [x] Add concurrency benchmarks (multiple threads)
+- [x] Add export to JSON/CSV
 - [ ] Add scalability analysis (1k to 1M vectors)
-- [ ] Add standalone CLI benchmark runner
 - [ ] Add visualization (graphs, charts)
-- [ ] Add export to JSON/CSV
