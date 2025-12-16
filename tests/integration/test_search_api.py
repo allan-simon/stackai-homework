@@ -22,10 +22,14 @@ async def test_library(client):
 
 @pytest.fixture
 async def test_document(client, test_library):
-    """Create a test document."""
+    """Create a test document with content for offset-based chunks."""
+    # Content includes all strings needed by the tests
+    # Offsets: Target chunk=0-12, Perfect match=12-25, Close match=25-36, Medium match=36-48,
+    #          Poor match=48-58, Python chunk=58-70, Python old=70-80, JavaScript chunk=80-97, Test chunk=97-107
+    content = "Target chunkPerfect matchClose matchMedium matchPoor matchPython chunkPython oldJavaScript chunkTest chunk"
     document_data = {
         "title": "Test Document",
-        "content": "Document for search API testing",
+        "content": content,
         "metadata": {"source": "test"},
     }
     response = await client.post(
@@ -42,9 +46,10 @@ class TestSearchAPI:
     @pytest.mark.asyncio
     async def test_search_returns_similar_vectors(self, client, test_library, test_document):
         """Test that search returns vectors with high similarity."""
-        # Create a chunk with a specific vector
+        # Create a chunk with a specific vector (offset 0-12 for "Target chunk")
         chunk_data = {
-            "content": "Target chunk",
+            "start_offset": 0,
+            "end_offset": 12,
             "vector": [1.0, 0.0, 0.0],
             "metadata": {"type": "target"},
         }
@@ -77,11 +82,12 @@ class TestSearchAPI:
     async def test_search_returns_top_k_results(self, client, test_library, test_document):
         """Test that search returns k most similar results sorted by score."""
         # Create multiple chunks with varying similarity to [1, 0, 0]
+        # Offsets: "Perfect match"=12-25, "Close match"=25-36, "Medium match"=36-48, "Poor match"=48-58
         chunks = [
-            {"content": "Perfect match", "vector": [1.0, 0.0, 0.0], "metadata": {}},
-            {"content": "Close match", "vector": [0.9, 0.1, 0.0], "metadata": {}},
-            {"content": "Medium match", "vector": [0.5, 0.5, 0.0], "metadata": {}},
-            {"content": "Poor match", "vector": [0.0, 1.0, 0.0], "metadata": {}},
+            {"start_offset": 12, "end_offset": 25, "vector": [1.0, 0.0, 0.0], "metadata": {}},
+            {"start_offset": 25, "end_offset": 36, "vector": [0.9, 0.1, 0.0], "metadata": {}},
+            {"start_offset": 36, "end_offset": 48, "vector": [0.5, 0.5, 0.0], "metadata": {}},
+            {"start_offset": 48, "end_offset": 58, "vector": [0.0, 1.0, 0.0], "metadata": {}},
         ]
 
         for chunk_data in chunks:
@@ -119,19 +125,23 @@ class TestSearchAPI:
     async def test_search_with_metadata_filters(self, client, test_library, test_document):
         """Test that metadata filters are applied correctly."""
         # Create chunks with different metadata
+        # Offsets: Python chunk=58-70, Python old=70-80, JavaScript chunk=80-97
         chunks = [
             {
-                "content": "Python chunk",
+                "start_offset": 58,
+                "end_offset": 70,
                 "vector": [1.0, 0.0, 0.0],
                 "metadata": {"language": "python", "year": 2024},
             },
             {
-                "content": "Python old",
+                "start_offset": 70,
+                "end_offset": 80,
                 "vector": [0.9, 0.1, 0.0],
                 "metadata": {"language": "python", "year": 2020},
             },
             {
-                "content": "JavaScript chunk",
+                "start_offset": 80,
+                "end_offset": 97,
                 "vector": [0.8, 0.2, 0.0],
                 "metadata": {"language": "javascript", "year": 2024},
             },
@@ -166,9 +176,10 @@ class TestSearchAPI:
     @pytest.mark.asyncio
     async def test_search_exclude_vectors_in_response(self, client, test_library, test_document):
         """Test that vectors can be excluded from response for bandwidth savings."""
-        # Create a chunk
+        # Create a chunk (offset 97-107 for "Test chunk")
         chunk_data = {
-            "content": "Test chunk",
+            "start_offset": 97,
+            "end_offset": 107,
             "vector": [1.0, 0.0, 0.0],
             "metadata": {},
         }
