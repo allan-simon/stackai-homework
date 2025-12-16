@@ -102,8 +102,8 @@ class TestLibraryCounts:
         """Test that creating chunks increments chunk_count."""
         library_id = library["library_id"]
 
-        # Create a document first
-        doc = {"title": "Doc with chunks", "content": "Content"}
+        # Create a document first with content for offset-based chunks
+        doc = {"title": "Doc with chunks", "content": "First chunk contentSecond chunk content"}
         doc_response = await client.post(f"/api/v1/libraries/{library_id}/documents", json=doc)
         doc_id = doc_response.json()["document_id"]
 
@@ -111,9 +111,10 @@ class TestLibraryCounts:
         response = await client.get(f"/api/v1/libraries/{library_id}")
         assert response.json()["chunk_count"] == 0
 
-        # Create first chunk
+        # Create first chunk (offset 0-19 for "First chunk content")
         chunk1 = {
-            "content": "First chunk content",
+            "start_offset": 0,
+            "end_offset": 19,
             "vector": [0.1] * 768,
             "metadata": {"position": 0},
         }
@@ -124,9 +125,10 @@ class TestLibraryCounts:
         response = await client.get(f"/api/v1/libraries/{library_id}")
         assert response.json()["chunk_count"] == 1
 
-        # Create second chunk
+        # Create second chunk (offset 19-39 for "Second chunk content")
         chunk2 = {
-            "content": "Second chunk content",
+            "start_offset": 19,
+            "end_offset": 39,
             "vector": [0.2] * 768,
             "metadata": {"position": 1},
         }
@@ -141,14 +143,14 @@ class TestLibraryCounts:
         """Test that deleting chunks decrements chunk_count."""
         library_id = library["library_id"]
 
-        # Create a document
-        doc = {"title": "Doc with chunks", "content": "Content"}
+        # Create a document with content for offset-based chunks
+        doc = {"title": "Doc with chunks", "content": "Chunk 1Chunk 2"}
         doc_response = await client.post(f"/api/v1/libraries/{library_id}/documents", json=doc)
         doc_id = doc_response.json()["document_id"]
 
-        # Create two chunks
-        chunk1 = {"content": "Chunk 1", "vector": [0.1] * 768}
-        chunk2 = {"content": "Chunk 2", "vector": [0.2] * 768}
+        # Create two chunks using offsets
+        chunk1 = {"start_offset": 0, "end_offset": 7, "vector": [0.1] * 768}  # "Chunk 1"
+        chunk2 = {"start_offset": 7, "end_offset": 14, "vector": [0.2] * 768}  # "Chunk 2"
 
         chunk1_response = await client.post(f"/api/v1/documents/{doc_id}/chunks", json=chunk1)
         chunk1_id = chunk1_response.json()["chunk_id"]
@@ -185,13 +187,13 @@ class TestLibraryCounts:
         """
         library_id = library["library_id"]
 
-        # Create a document
-        doc = {"title": "Doc to delete", "content": "Content"}
+        # Create a document with content for offset-based chunk
+        doc = {"title": "Doc to delete", "content": "Chunk"}
         doc_response = await client.post(f"/api/v1/libraries/{library_id}/documents", json=doc)
         doc_id = doc_response.json()["document_id"]
 
-        # Create a chunk
-        chunk = {"content": "Chunk", "vector": [0.1] * 768}
+        # Create a chunk using offsets
+        chunk = {"start_offset": 0, "end_offset": 5, "vector": [0.1] * 768}
         await client.post(f"/api/v1/documents/{doc_id}/chunks", json=chunk)
 
         # Verify counts
@@ -215,16 +217,16 @@ class TestLibraryCounts:
         """Test counts with multiple documents each containing multiple chunks."""
         library_id = library["library_id"]
 
-        # Create two documents
+        # Create two documents with concatenated chunk content
         doc1_response = await client.post(
             f"/api/v1/libraries/{library_id}/documents",
-            json={"title": "Doc 1", "content": "Content 1"},
+            json={"title": "Doc 1", "content": "Doc1 Chunk1Doc1 Chunk2"},
         )
         doc1_id = doc1_response.json()["document_id"]
 
         doc2_response = await client.post(
             f"/api/v1/libraries/{library_id}/documents",
-            json={"title": "Doc 2", "content": "Content 2"},
+            json={"title": "Doc 2", "content": "Doc2 Chunk1Doc2 Chunk2Doc2 Chunk3"},
         )
         doc2_id = doc2_response.json()["document_id"]
 
@@ -232,28 +234,28 @@ class TestLibraryCounts:
         response = await client.get(f"/api/v1/libraries/{library_id}")
         assert response.json()["document_count"] == 2
 
-        # Create 2 chunks for doc1
+        # Create 2 chunks for doc1 using offsets
         await client.post(
             f"/api/v1/documents/{doc1_id}/chunks",
-            json={"content": "Doc1 Chunk1", "vector": [0.1] * 768},
+            json={"start_offset": 0, "end_offset": 11, "vector": [0.1] * 768},  # "Doc1 Chunk1"
         )
         await client.post(
             f"/api/v1/documents/{doc1_id}/chunks",
-            json={"content": "Doc1 Chunk2", "vector": [0.2] * 768},
+            json={"start_offset": 11, "end_offset": 22, "vector": [0.2] * 768},  # "Doc1 Chunk2"
         )
 
-        # Create 3 chunks for doc2
+        # Create 3 chunks for doc2 using offsets
         await client.post(
             f"/api/v1/documents/{doc2_id}/chunks",
-            json={"content": "Doc2 Chunk1", "vector": [0.3] * 768},
+            json={"start_offset": 0, "end_offset": 11, "vector": [0.3] * 768},  # "Doc2 Chunk1"
         )
         await client.post(
             f"/api/v1/documents/{doc2_id}/chunks",
-            json={"content": "Doc2 Chunk2", "vector": [0.4] * 768},
+            json={"start_offset": 11, "end_offset": 22, "vector": [0.4] * 768},  # "Doc2 Chunk2"
         )
         await client.post(
             f"/api/v1/documents/{doc2_id}/chunks",
-            json={"content": "Doc2 Chunk3", "vector": [0.5] * 768},
+            json={"start_offset": 22, "end_offset": 33, "vector": [0.5] * 768},  # "Doc2 Chunk3"
         )
 
         # Verify counts

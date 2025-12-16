@@ -129,6 +129,8 @@ class RaftStateMachine:
         chunk = Chunk(
             chunk_id=command["chunk_id"],
             document_id=command["document_id"],
+            start_offset=command.get("start_offset", 0),
+            end_offset=command.get("end_offset", 0),
             content=command["content"],
             vector=command["vector"],
             metadata=command.get("metadata", {}),

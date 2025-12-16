@@ -87,27 +87,30 @@ async def populated_library(library_repo, chunk_repo):
     )
     library = await library_repo.create(library)
 
-    # Create document
+    # Create document with concatenated chunk content
+    document_content = "chunk 1chunk 2chunk 3chunk 4"
     document = Document.create(
         library_id=library.library_id,
         title="Test Document",
-        content="Test content",
+        content=document_content,
     )
     document = await DocumentRepository(library_repo.db).create(document)
 
-    # Create chunks with known vectors
+    # Create chunks with known vectors using offsets
+    # Offsets: chunk 1=0-7, chunk 2=7-14, chunk 3=14-21, chunk 4=21-28
     test_vectors = [
-        ([1.0, 0.0, 0.0], "chunk 1"),
-        ([0.0, 1.0, 0.0], "chunk 2"),
-        ([0.0, 0.0, 1.0], "chunk 3"),
-        ([0.5, 0.5, 0.0], "chunk 4"),
+        ([1.0, 0.0, 0.0], 0, 7),  # "chunk 1"
+        ([0.0, 1.0, 0.0], 7, 14),  # "chunk 2"
+        ([0.0, 0.0, 1.0], 14, 21),  # "chunk 3"
+        ([0.5, 0.5, 0.0], 21, 28),  # "chunk 4"
     ]
 
     chunks = []
-    for vector, content in test_vectors:
+    for vector, start, end in test_vectors:
         chunk = Chunk.create(
             document_id=document.document_id,
-            content=content,
+            start_offset=start,
+            end_offset=end,
             vector=vector,
             metadata={"test": True},
         )
@@ -199,23 +202,31 @@ async def test_recovery_handles_multiple_libraries(db, library_repo, chunk_repo)
         )
         library = await library_repo.create(library)
 
-        # Create document
+        # Create document with concatenated chunk content
+        chunk_contents = [f"chunk {i}-{j}" for j in range(3)]
+        document_content = "".join(chunk_contents)
         document = Document.create(
             library_id=library.library_id,
             title=f"Doc {i}",
-            content=f"Content {i}",
+            content=document_content,
         )
         document = await DocumentRepository(library_repo.db).create(document)
 
-        # Create chunks
+        # Create chunks with offsets
+        current_offset = 0
         for j in range(3):
+            chunk_text = chunk_contents[j]
+            start = current_offset
+            end = current_offset + len(chunk_text)
             chunk = Chunk.create(
                 document_id=document.document_id,
-                content=f"chunk {i}-{j}",
+                start_offset=start,
+                end_offset=end,
                 vector=[float(j), 0.0, 0.0],
                 metadata={},
             )
             await chunk_repo.create(chunk)
+            current_offset = end
 
         libraries_data.append((library, document))
 

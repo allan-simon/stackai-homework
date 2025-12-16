@@ -10,37 +10,68 @@ Tests the complete ingestion pipeline including:
 
 import asyncio
 import io
+import os
 import zipfile
+from typing import Any, List
 
 import pytest
+from httpx import ASGITransport
 from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
 from temporalio import activity
 
 from src.ingestion.storage import get_storage
-from src.ingestion.workflows.activities import chunk_files, detect_content_types, unzip_file
+from src.ingestion.workflows.activities import (
+    ChunkOffset,
+    ChunkedFile,
+    ChunkingResult,
+    FileError,
+    detect_content_types,
+    unzip_file,
+)
 from src.ingestion.workflows.document_ingestion_workflow import (
     DocumentIngestionInput,
     DocumentIngestionWorkflow,
 )
+from vectordb.main import app
+from vectordb_sdk import VectorDBClient
 
 
 # Mock activities for testing (don't need real API calls)
 @activity.defn(name="generate_embeddings")
 async def mock_generate_embeddings(chunked_files):
-    """Mock embedding generation for tests"""
+    """Mock embedding generation for tests - works with offset-based structure"""
     embedded_chunks = []
     total = 0
     for file_dict in chunked_files:
-        for idx, chunk in enumerate(file_dict["chunks"]):
+        # Handle both dict (from Temporal serialization) and ChunkedFile objects
+        file_path = file_dict["file_path"] if isinstance(file_dict, dict) else file_dict.file_path
+        document_id = (
+            file_dict["document_id"] if isinstance(file_dict, dict) else file_dict.document_id
+        )
+        chunks = file_dict["chunks"] if isinstance(file_dict, dict) else file_dict.chunks
+
+        for idx, chunk in enumerate(chunks):
+            # chunk is a ChunkOffset object or dict with start_offset, end_offset, metadata
+            if isinstance(chunk, dict):
+                start_offset = chunk["start_offset"]
+                end_offset = chunk["end_offset"]
+                metadata = chunk.get("metadata", {})
+            else:
+                start_offset = chunk.start_offset
+                end_offset = chunk.end_offset
+                metadata = chunk.metadata
+
             embedded_chunks.append(
                 {
-                    "file_path": file_dict["file_path"],
+                    "file_path": file_path,
+                    "document_id": document_id,
                     "chunk_index": idx,
-                    "chunk_content": chunk,
+                    "start_offset": start_offset,
+                    "end_offset": end_offset,
                     "embedding": [0.1] * 384,  # Mock embedding vector
-                    "metadata": file_dict["chunk_metadata"][idx],
+                    "metadata": metadata,
                 }
             )
             total += 1
@@ -61,6 +92,218 @@ async def mock_index_chunks(embedded_chunks, library_id):
         "library_id": library_id,
         "document_ids": [f"doc_{i}" for i in range(len(embedded_chunks))],
     }
+
+
+@activity.defn(name="chunk_files")
+async def mock_chunk_files_for_test(
+    extract_dir: str,
+    detected_files: List[dict[str, Any]],
+    library_id: str,
+    batch_size: int = 20,
+) -> ChunkingResult:
+    """
+    Mock version of chunk_files that uses ASGI transport instead of HTTP.
+
+    This mirrors the production chunk_files activity but uses the in-memory
+    test database via ASGI transport instead of making real HTTP calls.
+    """
+    import gc
+    from src.ingestion.services.code_chunker import CodeChunker
+    from src.ingestion.services.text_chunker import TextChunk, TextChunker
+
+    activity.logger.info(f"[TEST] Chunking {len(detected_files)} files in library {library_id}")
+
+    code_chunker = CodeChunker()
+    text_chunker = TextChunker(overlap=0)
+
+    # Use ASGI transport for testing (no real HTTP server)
+    transport = ASGITransport(app=app)
+
+    chunked_files = []
+    failed_files = []
+    total_chunks = 0
+    files_processed = 0
+
+    for idx, detected_file in enumerate(detected_files, 1):
+        file_path = (
+            detected_file["file_path"]
+            if isinstance(detected_file, dict)
+            else detected_file.file_path
+        )
+        content_type = (
+            detected_file["content_type"]
+            if isinstance(detected_file, dict)
+            else detected_file.content_type
+        )
+
+        full_path = os.path.join(extract_dir, file_path)
+
+        try:
+            activity.heartbeat(
+                {
+                    "files_processed": idx,
+                    "total_files": len(detected_files),
+                    "chunks_created": total_chunks,
+                }
+            )
+
+            # Read file content
+            with open(full_path, "r", encoding="utf-8", errors="ignore") as f:
+                content = f.read()
+
+            # Create document using ASGI transport (test mode)
+            async with VectorDBClient(
+                base_url="http://test", transport=transport, timeout=30.0
+            ) as client:
+                doc = await client.create_document(
+                    library_id=library_id,
+                    title=file_path,
+                    content=content,
+                    metadata={"source_path": file_path, "content_type": content_type},
+                )
+                document_id = doc["document_id"]
+
+            activity.logger.info(f"[TEST] Created document {document_id} for {file_path}")
+
+            # Choose chunking strategy
+            chunk_offsets = []
+
+            if content_type == "code-python":
+                code_chunks = code_chunker.chunk_python(content, file_path)
+                for chunk in code_chunks:
+                    lines = content.split("\n")
+                    start_offset = sum(len(line) + 1 for line in lines[: chunk.line_start - 1])
+                    end_offset = start_offset + len(chunk.content)
+
+                    chunk_offsets.append(
+                        ChunkOffset(
+                            start_offset=start_offset,
+                            end_offset=end_offset,
+                            metadata={
+                                "type": chunk.chunk_type,
+                                "name": chunk.name,
+                                "line_start": chunk.line_start,
+                                "line_end": chunk.line_end,
+                            },
+                        )
+                    )
+                code_chunks.clear()
+                del code_chunks
+
+            else:
+                text_chunk: TextChunk
+                for text_chunk in text_chunker.chunk_text(content, file_path):
+                    chunk_offsets.append(
+                        ChunkOffset(
+                            start_offset=text_chunk.char_start,
+                            end_offset=text_chunk.char_end,
+                            metadata={
+                                "type": "text",
+                                "chunk_index": text_chunk.chunk_index,
+                            },
+                        )
+                    )
+
+            del content
+
+            chunked_files.append(
+                ChunkedFile(
+                    file_path=file_path,
+                    document_id=document_id,
+                    chunks=chunk_offsets,
+                )
+            )
+
+            total_chunks += len(chunk_offsets)
+            files_processed += 1
+
+            if idx % 10 == 0 or idx == len(detected_files):
+                activity.logger.info(
+                    f"[TEST] Progress: {idx}/{len(detected_files)} files, {total_chunks} chunks"
+                )
+
+            if idx % batch_size == 0:
+                gc.collect()
+
+        except Exception as e:
+            error_msg = str(e)
+            error_type = type(e).__name__
+            activity.logger.error(f"[TEST] Failed to chunk {file_path}: {error_msg}")
+
+            failed_files.append(
+                FileError(
+                    file_path=file_path,
+                    error_message=error_msg,
+                    error_type=error_type,
+                )
+            )
+
+    gc.collect()
+    gc.collect()
+
+    activity.logger.info(
+        f"[TEST] Chunking complete: {files_processed} succeeded, {len(failed_files)} failed, "
+        f"{total_chunks} total chunks"
+    )
+
+    return ChunkingResult(
+        chunked_files=chunked_files,
+        total_chunks=total_chunks,
+        failed_files=failed_files,
+        files_processed=files_processed,
+    )
+
+
+@pytest.fixture
+async def test_db(tmp_path):
+    """Create a temporary test database for ingestion tests."""
+    from vectordb.storage.database import initialize_database
+
+    db_path = tmp_path / "test_ingestion.db"
+    db = initialize_database(db_path)
+    await db.initialize()
+    yield db
+    await db.close()
+
+
+@pytest.fixture
+def override_dependencies(test_db):
+    """Override database and set up IndexManager for ingestion tests."""
+    from vectordb.api import dependencies
+    from vectordb.repositories.library import LibraryRepository
+    from vectordb.services.index_manager import IndexManager
+
+    # Override database
+    app.dependency_overrides[dependencies.get_db] = lambda: test_db
+
+    # Set up IndexManager in app.state
+    library_repo = LibraryRepository(test_db)
+    app.state.index_manager = IndexManager(library_repo)
+    app.state.index_manager.mark_ready()  # Mark as ready for tests
+
+    yield
+
+    # Cleanup
+    app.dependency_overrides.clear()
+    if hasattr(app.state, "index_manager"):
+        delattr(app.state, "index_manager")
+
+
+@pytest.fixture
+async def test_library(test_db, override_dependencies):
+    """Create a test library for ingestion tests."""
+    from vectordb.domain.models.library import Library
+    from vectordb.repositories.library import LibraryRepository
+
+    library_repo = LibraryRepository(test_db)
+    library = Library.create(
+        name="test-library",
+        description="Library for ingestion testing",
+        vector_dimension=384,
+        index_type="flat",
+    )
+    library = await library_repo.create(library)
+    return library
 
 
 @pytest.fixture
@@ -186,6 +429,7 @@ Some content in section 2.
 @pytest.mark.asyncio
 async def test_successful_ingestion_all_files(
     temporal_env: WorkflowEnvironment,
+    test_library,
     create_test_zip,
     sample_python_code,
     sample_javascript_code,
@@ -211,7 +455,7 @@ async def test_successful_ingestion_all_files(
             activities=[
                 unzip_file,
                 detect_content_types,
-                chunk_files,
+                mock_chunk_files_for_test,
                 mock_generate_embeddings,
                 mock_index_chunks,
             ],
@@ -221,7 +465,7 @@ async def test_successful_ingestion_all_files(
                 DocumentIngestionWorkflow.run,
                 DocumentIngestionInput(
                     file_key=zip_path,
-                    library_id="test-library",
+                    library_id=test_library.library_id,
                     user_id="test-user",
                 ),
                 id="test-ingestion-success",
@@ -258,6 +502,7 @@ async def test_successful_ingestion_all_files(
 @pytest.mark.asyncio
 async def test_partial_failure_continues_processing(
     temporal_env: WorkflowEnvironment,
+    test_library,
     create_test_zip,
     sample_python_code,
     sample_text,
@@ -282,7 +527,7 @@ async def test_partial_failure_continues_processing(
             activities=[
                 unzip_file,
                 detect_content_types,
-                chunk_files,
+                mock_chunk_files_for_test,
                 mock_generate_embeddings,
                 mock_index_chunks,
             ],
@@ -291,7 +536,7 @@ async def test_partial_failure_continues_processing(
                 DocumentIngestionWorkflow.run,
                 DocumentIngestionInput(
                     file_key=zip_path,
-                    library_id="test-library",
+                    library_id=test_library.library_id,
                     user_id="test-user",
                 ),
                 id="test-ingestion-partial",
@@ -325,6 +570,7 @@ async def test_partial_failure_continues_processing(
 @pytest.mark.asyncio
 async def test_progress_tracking_via_queries(
     temporal_env: WorkflowEnvironment,
+    test_library,
     create_test_zip,
     sample_python_code,
     sample_text,
@@ -344,7 +590,7 @@ async def test_progress_tracking_via_queries(
             activities=[
                 unzip_file,
                 detect_content_types,
-                chunk_files,
+                mock_chunk_files_for_test,
                 mock_generate_embeddings,
                 mock_index_chunks,
             ],
@@ -354,7 +600,7 @@ async def test_progress_tracking_via_queries(
                 DocumentIngestionWorkflow.run,
                 DocumentIngestionInput(
                     file_key=zip_path,
-                    library_id="test-library",
+                    library_id=test_library.library_id,
                     user_id="test-user",
                 ),
                 id="test-ingestion-progress",
@@ -393,6 +639,7 @@ async def test_progress_tracking_via_queries(
 @pytest.mark.asyncio
 async def test_error_tracking_details(
     temporal_env: WorkflowEnvironment,
+    test_library,
     create_test_zip,
     sample_python_code,
 ):
@@ -415,7 +662,7 @@ async def test_error_tracking_details(
             activities=[
                 unzip_file,
                 detect_content_types,
-                chunk_files,
+                mock_chunk_files_for_test,
                 mock_generate_embeddings,
                 mock_index_chunks,
             ],
@@ -424,7 +671,7 @@ async def test_error_tracking_details(
                 DocumentIngestionWorkflow.run,
                 DocumentIngestionInput(
                     file_key=zip_path,
-                    library_id="test-library",
+                    library_id=test_library.library_id,
                     user_id="test-user",
                 ),
                 id="test-ingestion-errors",
@@ -451,6 +698,7 @@ async def test_error_tracking_details(
 @pytest.mark.asyncio
 async def test_different_file_types_chunking(
     temporal_env: WorkflowEnvironment,
+    test_library,
     create_test_zip,
     sample_python_code,
     sample_javascript_code,
@@ -472,7 +720,7 @@ async def test_different_file_types_chunking(
             activities=[
                 unzip_file,
                 detect_content_types,
-                chunk_files,
+                mock_chunk_files_for_test,
                 mock_generate_embeddings,
                 mock_index_chunks,
             ],
@@ -481,7 +729,7 @@ async def test_different_file_types_chunking(
                 DocumentIngestionWorkflow.run,
                 DocumentIngestionInput(
                     file_key=zip_path,
-                    library_id="test-library",
+                    library_id=test_library.library_id,
                     user_id="test-user",
                 ),
                 id="test-ingestion-types",
@@ -511,6 +759,7 @@ async def test_different_file_types_chunking(
 @pytest.mark.asyncio
 async def test_empty_zip_handling(
     temporal_env: WorkflowEnvironment,
+    test_library,
     create_test_zip,
 ):
     """Test handling of empty ZIP files."""
@@ -524,7 +773,7 @@ async def test_empty_zip_handling(
             activities=[
                 unzip_file,
                 detect_content_types,
-                chunk_files,
+                mock_chunk_files_for_test,
                 mock_generate_embeddings,
                 mock_index_chunks,
             ],
@@ -533,7 +782,7 @@ async def test_empty_zip_handling(
                 DocumentIngestionWorkflow.run,
                 DocumentIngestionInput(
                     file_key=zip_path,
-                    library_id="test-library",
+                    library_id=test_library.library_id,
                     user_id="test-user",
                 ),
                 id="test-ingestion-empty",

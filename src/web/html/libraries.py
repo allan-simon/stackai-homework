@@ -85,7 +85,7 @@ async def list_libraries_html() -> str:
 async def create_library_html(
     name: str = Form(...),
     description: str = Form(""),
-    vector_dimension: int = Form(768),
+    vector_dimension: int = 1024,  # Default to match Cohere embed-english-v3.0
     index_type: str = Form("flat"),
 ) -> str:
     """

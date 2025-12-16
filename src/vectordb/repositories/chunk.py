@@ -32,14 +32,16 @@ class ChunkRepository(BaseRepository[Chunk]):
         """
         sql = """
             INSERT INTO chunks (
-                chunk_id, document_id, content,
-                vector, metadata, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?)
+                chunk_id, document_id, start_offset, end_offset,
+                content, vector, metadata, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """
         params = (
             chunk.chunk_id,
             chunk.document_id,
-            chunk.content,
+            chunk.start_offset,
+            chunk.end_offset,
+            chunk.content if chunk.content else None,  # Optional
             self._pack_vector(chunk.vector),
             json.dumps(chunk.metadata),
             chunk.created_at.isoformat(),
@@ -72,6 +74,40 @@ class ChunkRepository(BaseRepository[Chunk]):
 
             return self._row_to_chunk(row)
 
+    async def get_by_id_with_content(self, chunk_id: str) -> Chunk | None:
+        """Retrieve a chunk with content extracted via SQL SUBSTR.
+
+        Uses a JOIN with SQL's SUBSTR function to extract chunk content
+        directly in the query, avoiding separate document fetches and
+        Python string slicing.
+
+        Args:
+            chunk_id: ID of the chunk
+
+        Returns:
+            Chunk with extracted content, or None if not found
+        """
+        sql = """
+            SELECT
+                chunks.chunk_id, chunks.document_id, chunks.start_offset,
+                chunks.end_offset,
+                SUBSTR(documents.content, chunks.start_offset + 1, chunks.end_offset - chunks.start_offset) as content,
+                chunks.vector, chunks.metadata, chunks.created_at
+            FROM chunks
+            JOIN documents ON chunks.document_id = documents.document_id
+            WHERE chunks.chunk_id = ?
+        """
+
+        async with self.db.connection() as conn:
+            cursor = await conn.execute(sql, (chunk_id,))
+            row = await cursor.fetchone()
+
+            if row is None:
+                return None
+
+            # Row now has extracted_content in position 4 (where content normally is)
+            return self._row_to_chunk(row)
+
     async def get_by_ids(self, chunk_ids: list[str]) -> list[Chunk]:
         """Retrieve multiple chunks by their IDs.
 
@@ -87,6 +123,39 @@ class ChunkRepository(BaseRepository[Chunk]):
         # Build SQL with parameterized placeholders for each ID
         placeholders = ",".join("?" * len(chunk_ids))
         sql = f"SELECT * FROM chunks WHERE chunk_id IN ({placeholders})"
+
+        async with self.db.connection() as conn:
+            cursor = await conn.execute(sql, chunk_ids)
+            rows = await cursor.fetchall()
+            return [self._row_to_chunk(row) for row in rows]
+
+    async def get_by_ids_with_content(self, chunk_ids: list[str]) -> list[Chunk]:
+        """Retrieve multiple chunks with content extracted via SQL SUBSTR.
+
+        Uses a JOIN with SQL's SUBSTR function to extract chunk content
+        directly in the query, avoiding separate document fetches.
+
+        Args:
+            chunk_ids: List of chunk IDs to retrieve
+
+        Returns:
+            List of chunks with extracted content (may be fewer than requested if some don't exist)
+        """
+        if not chunk_ids:
+            return []
+
+        # Build SQL with parameterized placeholders for each ID
+        placeholders = ",".join("?" * len(chunk_ids))
+        sql = f"""
+            SELECT
+                chunks.chunk_id, chunks.document_id, chunks.start_offset,
+                chunks.end_offset,
+                SUBSTR(documents.content, chunks.start_offset + 1, chunks.end_offset - chunks.start_offset) as content,
+                chunks.vector, chunks.metadata, chunks.created_at
+            FROM chunks
+            JOIN documents ON chunks.document_id = documents.document_id
+            WHERE chunks.chunk_id IN ({placeholders})
+        """
 
         async with self.db.connection() as conn:
             cursor = await conn.execute(sql, chunk_ids)
@@ -282,8 +351,10 @@ class ChunkRepository(BaseRepository[Chunk]):
         return Chunk(
             chunk_id=ChunkId(row["chunk_id"]),
             document_id=DocumentId(row["document_id"]),
-            content=row["content"],
+            start_offset=row["start_offset"],
+            end_offset=row["end_offset"],
             vector=self._unpack_vector(row["vector"]),
             metadata=json.loads(row["metadata"]),
+            content=row["content"] if row["content"] else "",  # Optional field
             created_at=datetime.fromisoformat(row["created_at"]),
         )
