@@ -35,7 +35,11 @@ async def get_temporal_client() -> Client:
     For now, we connect on each request.
     """
     try:
-        client = await Client.connect(settings.temporal_host)
+        # Use the same custom data converter as the worker
+        from ...workflows.data_converter import create_data_converter
+
+        data_converter = create_data_converter()
+        client = await Client.connect(settings.temporal_host, data_converter=data_converter)
         return client
     except Exception as e:
         raise HTTPException(
@@ -63,8 +67,8 @@ async def get_temporal_client() -> Client:
     """,
 )
 async def upload_file(
-    library_id: str,
     file: UploadFile = File(..., description="ZIP file containing documents"),
+    library_id: str = "default",
     temporal_client: Client = Depends(get_temporal_client),
 ) -> UploadResponse:
     """
