@@ -34,9 +34,14 @@
                     <h2 class="text-3xl font-bold text-gray-900 mb-2" id="library-name-header">Library Documents</h2>
                     <p class="text-gray-600">Browse and search documents in this library</p>
                 </div>
-                <a href="/web/static/libraries.html" class="text-blue-600 hover:text-blue-800 font-medium">
-                    ← Back to Libraries
-                </a>
+                <div class="flex gap-4">
+                    <a href="#" id="search-page-link" class="bg-blue-600 hover:bg-blue-700 text-white font-medium px-4 py-2 rounded-md transition">
+                        🔍 Search Library
+                    </a>
+                    <a href="/web/static/libraries.html" class="text-blue-600 hover:text-blue-800 font-medium">
+                        ← Back to Libraries
+                    </a>
+                </div>
             </div>
         </x-page-header>
 
@@ -202,6 +207,9 @@
         document.getElementById('library-name-header').textContent = libraryName;
         document.getElementById('library-subtitle').textContent = libraryName;
 
+        // Set search page link
+        document.getElementById('search-page-link').href = `/web/static/search.html?library_id=${libraryId}&library_name=${encodeURIComponent(libraryName)}`;
+
         // Add library_id to HTMX request
         document.body.addEventListener('htmx:configRequest', (event) => {
             if (event.detail.path === '/web/html/documents') {
@@ -235,7 +243,7 @@
                         'Content-Type': 'application/json',
                     },
                     body: JSON.stringify({
-                        query: query,
+                        query_text: query,
                         k: k
                     })
                 });
