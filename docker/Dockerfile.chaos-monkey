@@ -1,0 +1,11 @@
+FROM python:3.11-slim
+
+# Install docker SDK
+RUN pip install --no-cache-dir docker==7.0.0
+
+# Copy chaos monkey script
+COPY docker/chaos-monkey.py /chaos-monkey.py
+RUN chmod +x /chaos-monkey.py
+
+# Run chaos monkey
+CMD ["python", "/chaos-monkey.py"]
