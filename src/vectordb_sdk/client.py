@@ -795,3 +795,56 @@ class VectorDBClient:
             self._handle_error(e.response)
         except httpx.RequestError as e:
             raise VectorDBConnectionError(f"Connection error: {e}")
+
+    async def search_text(
+        self,
+        library_id: str,
+        query_text: str,
+        k: int = 10,
+        filters: dict[str, Any] | None = None,
+        include_vectors: bool = False,
+    ) -> dict[str, Any]:
+        """Perform text-based similarity search.
+
+        Converts natural language query to embeddings and performs k-NN search.
+
+        Args:
+            library_id: Library ID to search
+            query_text: Natural language query text
+            k: Number of results to return (default: 10, max: 1000)
+            filters: Optional metadata filters
+            include_vectors: Whether to include vectors in response (default: False)
+
+        Returns:
+            Search response with results, total count, and query dimension
+
+        Example:
+            results = await client.search_text(
+                library_id="019383e4-a7f2-7000-8000-123456789abc",
+                query_text="machine learning algorithms",
+                k=10,
+                filters={"category": "AI"},
+                include_vectors=False
+            )
+
+            for result in results["results"]:
+                print(f"Score: {result['score']}, Content: {result['content']}")
+        """
+        payload = {
+            "query_text": query_text,
+            "k": k,
+            "filters": filters or {},
+            "include_vectors": include_vectors,
+        }
+
+        try:
+            response = await self.client.post(
+                f"/api/v1/libraries/{library_id}/search/text", json=payload
+            )
+            response.raise_for_status()
+            result: dict[str, Any] = response.json()
+            return result
+        except httpx.HTTPStatusError as e:
+            self._handle_error(e.response)
+        except httpx.RequestError as e:
+            raise VectorDBConnectionError(f"Connection error: {e}")

@@ -236,13 +236,14 @@
             contentContainer.innerHTML = '<x-loading class="block text-center py-8 text-gray-500">Searching documents...</x-loading>';
 
             try {
-                // Call search API
-                const response = await fetch(`/api/v1/libraries/${libraryId}/search/text`, {
+                // Call web backend search endpoint (which uses SDK)
+                const response = await fetch('/web/html/search', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
                     },
                     body: JSON.stringify({
+                        library_id: libraryId,
                         query_text: query,
                         k: k
                     })
