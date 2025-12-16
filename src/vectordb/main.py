@@ -333,24 +333,28 @@ def create_vectordb_app() -> FastAPI:
         # Get IndexManager from app state (may not be available in test scenarios)
         index_manager = getattr(request.app.state, "index_manager", None)
 
-        # Collect stats from all locks in IndexManager
-        # Note: IndexManager will need to expose lock statistics
-        # For now, return basic structure showing the pattern
-        lock_stats: dict[str, dict] = {}
-
         if index_manager is None:
             return {
-                "locks": lock_stats,
+                "locks": {},
                 "note": "IndexManager not initialized (app not fully started)",
             }
 
-        # TODO: Once IndexManager uses RWLockWithStats, collect stats like:
-        # for library_id, lock in index_manager.get_locks():
-        #     lock_stats[library_id] = lock.get_stats()
+        # Collect stats from all cached indexes
+        lock_stats: dict[str, dict] = {}
+        cached_library_ids = index_manager.get_cached_libraries()
+
+        for library_id in cached_library_ids:
+            index_info = index_manager.get_index_info(library_id)
+            if index_info:
+                lock_stats[library_id] = {
+                    "size": index_info["size"],
+                    "dimension": index_info["dimension"],
+                    "lock_status": index_info["lock_status"],
+                }
 
         return {
             "locks": lock_stats,
-            "note": "Lock statistics will be populated when IndexManager integrates RWLockWithStats",
+            "total_cached_libraries": len(cached_library_ids),
         }
 
     return _app

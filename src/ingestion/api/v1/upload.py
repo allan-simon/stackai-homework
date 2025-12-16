@@ -62,8 +62,8 @@ async def get_temporal_client() -> Client:
     """,
 )
 async def upload_file(
+    library_id: str,
     file: UploadFile = File(..., description="ZIP file containing documents"),
-    library_id: str = "default",  # TODO: Make this required in PR 4
     temporal_client: Client = Depends(get_temporal_client),
 ) -> UploadResponse:
     """

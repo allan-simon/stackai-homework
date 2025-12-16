@@ -3,6 +3,8 @@ Configuration management for Ingestion Service
 Uses Pydantic BaseSettings for validation and type safety
 """
 
+from typing import List
+
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -20,6 +22,12 @@ class IngestionSettings(BaseSettings):
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
+    )
+
+    # CORS
+    cors_origins: List[str] | str = Field(
+        default=["*"],
+        description="CORS allowed origins (comma-separated string or list)",
     )
 
     # Cohere API for embeddings
@@ -47,6 +55,16 @@ class IngestionSettings(BaseSettings):
         default="localhost:7233",
         description="Temporal server host:port",
     )
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def parse_cors_origins(cls, v: str | List[str]) -> List[str]:
+        """Parse CORS origins from comma-separated string or list."""
+        if isinstance(v, str):
+            if v == "*":
+                return ["*"]
+            return [origin.strip() for origin in v.split(",")]
+        return v
 
     @field_validator("aws_s3_prefix")
     @classmethod
