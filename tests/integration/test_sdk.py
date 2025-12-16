@@ -52,11 +52,12 @@ async def library(client):
 
 @pytest.fixture
 async def document(client, library):
-    """Create a test document."""
+    """Create a test document with content for offset-based chunks."""
+    # Document content includes the test chunk content
     doc = await client.create_document(
         library_id=library["library_id"],
         title="Test Document",
-        content="This is a test document.",
+        content="Test chunk contentThis is additional test document content.",
     )
     yield doc
 
