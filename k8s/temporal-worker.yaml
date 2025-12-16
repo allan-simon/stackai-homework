@@ -46,7 +46,8 @@ spec:
         imagePullPolicy: Always
 
         # Run the worker module with uv (required for package management)
-        command: ["uv", "run", "python", "-m", "vectordb.workflows.worker"]
+        # Use --no-project to skip venv creation since /app is read-only in container
+        command: ["uv", "run", "--no-project", "python", "-m", "vectordb.workflows.worker"]
 
         # Environment variables from ConfigMap
         envFrom:
@@ -67,6 +68,10 @@ spec:
               name: vectordb-secrets
               key: llm-api-key
               optional: true
+
+        # Set HOME to /tmp so uv cache goes to /tmp/.cache (writable)
+        - name: HOME
+          value: "/tmp"
 
         # Temporal connection (from ConfigMap)
         # TEMPORAL_HOST should be set in configmap to: temporal-server:7233
