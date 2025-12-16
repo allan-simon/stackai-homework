@@ -89,7 +89,7 @@ class EmbeddingService:
         if not text or not text.strip():
             raise ValueError("Text cannot be empty")
 
-        @self._circuit_breaker.protect
+        # BUG 2: Circuit breaker protection removed - will hammer API on failures
         async def _call_cohere_api() -> list[float]:
             logger.debug(f"Generating embedding for text (length: {len(text)} chars)")
 
@@ -149,7 +149,7 @@ class EmbeddingService:
         if not texts:
             raise ValueError("Texts list cannot be empty")
 
-        @self._circuit_breaker.protect
+        # BUG 2: Circuit breaker protection removed from batch endpoint too
         async def _call_cohere_api() -> list[list[float]]:
             logger.debug(f"Generating embeddings for {len(texts)} texts in batch")
 

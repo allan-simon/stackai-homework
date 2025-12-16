@@ -122,9 +122,8 @@ class RerankService:
             return await _call_cohere_rerank()
         except Exception as e:
             logger.error(f"Reranking failed: {e}")
-            # On failure, return original documents (graceful degradation)
-            logger.warning("Falling back to original document order")
-            return documents
+            # BUG 1: Removed graceful degradation - returns None instead of fallback
+            return None
 
     async def close(self) -> None:
         """Close the Cohere client connection."""
