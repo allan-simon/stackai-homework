@@ -207,15 +207,15 @@ def create_vectordb_app() -> FastAPI:
     )
 
     # Register exception handlers
-    _app.add_exception_handler(ResourceNotFoundError, handle_resource_not_found)
-    _app.add_exception_handler(ResourceAlreadyExistsError, handle_resource_already_exists)
-    _app.add_exception_handler(ValidationError, handle_validation_error)
-    _app.add_exception_handler(InvalidIndexTypeError, handle_invalid_index_type)
+    _app.add_exception_handler(ResourceNotFoundError, handle_resource_not_found)  # type: ignore[arg-type]
+    _app.add_exception_handler(ResourceAlreadyExistsError, handle_resource_already_exists)  # type: ignore[arg-type]
+    _app.add_exception_handler(ValidationError, handle_validation_error)  # type: ignore[arg-type]
+    _app.add_exception_handler(InvalidIndexTypeError, handle_invalid_index_type)  # type: ignore[arg-type]
 
     # Raft-specific exception handlers
     from .clustering.raft_write_coordinator import NotLeaderError
 
-    _app.add_exception_handler(NotLeaderError, handle_not_leader_error)
+    _app.add_exception_handler(NotLeaderError, handle_not_leader_error)  # type: ignore[arg-type]
 
     # Include API routers
     _app.include_router(libraries.router, prefix="/api/v1")
