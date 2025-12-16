@@ -224,17 +224,15 @@ async def test_no_split_brain_during_partition():
         await asyncio.sleep(0.5)
 
         # Count leaders before partition
-        leaders_before = sum(
-            1 for node in cluster.nodes if await node.get_state() == NodeState.LEADER
-        )
+        states_before = [await node.get_state() for node in cluster.nodes]
+        leaders_before = sum(1 for state in states_before if state == NodeState.LEADER)
         assert leaders_before == 1, "Should have exactly 1 leader"
 
         # After any network events, verify still only 1 leader
         await asyncio.sleep(1.0)
 
-        leaders_after = sum(
-            1 for node in cluster.nodes if await node.get_state() == NodeState.LEADER
-        )
+        states_after = [await node.get_state() for node in cluster.nodes]
+        leaders_after = sum(1 for state in states_after if state == NodeState.LEADER)
         assert leaders_after == 1, "Should still have exactly 1 leader"
 
 
