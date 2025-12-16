@@ -172,6 +172,10 @@ class RaftTestCluster:
             while await leader.is_leader():
                 await asyncio.sleep(0.02)  # Heartbeat interval
 
+                # Check if leader state is still valid (may be None if node stopped)
+                if leader.leader is None:
+                    break
+
                 for follower in self.nodes[1:]:
                     # Get leader state
                     leader_term = await leader.get_term()
