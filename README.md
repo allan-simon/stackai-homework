@@ -19,6 +19,10 @@ A Vector Database implementing distributed consensus, multiple indexing algorith
 - Python SDK (async, fully typed)
 - Temporal workflows (durable RAG pipelines)
 
+**Additional:**
+- React web UI for library management and search
+- Terraform infrastructure (AWS EKS, ECR, RDS for Temporal)
+
 ---
 
 ## Quick Start
@@ -163,17 +167,23 @@ SOLID principles, DDD architecture, type hints throughout.
 ## Structure
 
 ```
-src/vectordb/
-├── api/                 # Endpoints
-├── indexing/            # Flat, IVF, HNSW
-├── clustering/          # Raft
-├── services/            # Business logic
-└── repositories/        # Data access
+src/
+├── vectordb/            # Core database
+│   ├── api/             # FastAPI endpoints
+│   ├── indexing/        # Flat, IVF, HNSW
+│   ├── clustering/      # Raft consensus
+│   ├── services/        # Business logic
+│   └── repositories/    # Data access
+├── vectordb_sdk/        # Python client
+└── web/                 # React UI
 
 tests/
 ├── unit/
 ├── integration/
 └── chaos/
+
+terraform/               # AWS infrastructure (EKS, ECR, RDS)
+docker/                  # Docker configs
 ```
 
 ---
