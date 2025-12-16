@@ -15,11 +15,10 @@ Design:
 """
 
 import logging
+import os
 from typing import Any, List
 
 import cohere
-
-from vectordb.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +37,11 @@ class RerankService:
 
     def __init__(self):
         """Initialize reranking service with Cohere client."""
-        self.client = cohere.AsyncClient(settings.cohere_api_key)
+        api_key = os.getenv("COHERE_API_KEY")
+        if not api_key:
+            raise ValueError("COHERE_API_KEY environment variable is required")
+
+        self.client = cohere.AsyncClient(api_key)
         self.model = "rerank-english-v3.0"  # Latest Cohere rerank model
 
     async def rerank(

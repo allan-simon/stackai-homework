@@ -5,8 +5,9 @@ This module provides a configured SDK client instance for the web service
 to interact with the VectorDB API.
 """
 
+import os
+
 from vectordb_sdk import VectorDBClient
-from web.config import settings
 
 
 def get_vectordb_client() -> VectorDBClient:
@@ -20,4 +21,8 @@ def get_vectordb_client() -> VectorDBClient:
     Returns:
         VectorDBClient: Configured client instance
     """
-    return VectorDBClient(base_url=settings.vectordb_url)
+    # In monolith mode, VectorDB is at the root
+    # In microservices mode, use environment variable
+    base_url = os.getenv("VECTORDB_URL", "http://localhost:8000")
+
+    return VectorDBClient(base_url=base_url)

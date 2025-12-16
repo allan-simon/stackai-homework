@@ -38,8 +38,6 @@ services:
       - RAFT_ELECTION_TIMEOUT_MIN_MS=150
       - RAFT_ELECTION_TIMEOUT_MAX_MS=300
       - RAFT_HEARTBEAT_INTERVAL_MS=50
-      # Web Service Configuration (for SDK Raft cluster support)
-      - VECTORDB_URL=http://node-1:8000,http://node-2:8000,http://node-3:8000
     volumes:
       - node-1-data:/app/data
     networks:
@@ -75,8 +73,6 @@ services:
       - RAFT_ELECTION_TIMEOUT_MIN_MS=150
       - RAFT_ELECTION_TIMEOUT_MAX_MS=300
       - RAFT_HEARTBEAT_INTERVAL_MS=50
-      # Web Service Configuration (for SDK Raft cluster support)
-      - VECTORDB_URL=http://node-1:8000,http://node-2:8000,http://node-3:8000
     volumes:
       - node-2-data:/app/data
     networks:
@@ -112,8 +108,6 @@ services:
       - RAFT_ELECTION_TIMEOUT_MIN_MS=150
       - RAFT_ELECTION_TIMEOUT_MAX_MS=300
       - RAFT_HEARTBEAT_INTERVAL_MS=50
-      # Web Service Configuration (for SDK Raft cluster support)
-      - VECTORDB_URL=http://node-1:8000,http://node-2:8000,http://node-3:8000
     volumes:
       - node-3-data:/app/data
     networks:

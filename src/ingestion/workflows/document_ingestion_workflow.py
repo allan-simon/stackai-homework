@@ -146,7 +146,9 @@ class DocumentIngestionWorkflow:
             workflow.logger.info("Step 3-5: Processing files in batches...")
 
             # Batch size for processing (files per batch)
-            BATCH_SIZE = 30  # Process 30 files at a time
+            # With MessagePack + Gzip compression, payloads are ~48 bytes/chunk compressed
+            # Can handle much larger batches now. Starting conservative with 10 files.
+            BATCH_SIZE = 10  # Process 10 files at a time
             detected_files = detection_result_data["detected_files"]
             total_files = len(detected_files)
 
@@ -189,6 +191,7 @@ class DocumentIngestionWorkflow:
 
                 batch_chunks_created = chunking_result_data["total_chunks"]
                 self._chunks_created += batch_chunks_created
+
                 workflow.logger.info(
                     f"Batch {batch_num}: {chunking_result_data['files_processed']} files chunked, "
                     f"{batch_chunks_created} chunks created"
@@ -303,21 +306,7 @@ class DocumentIngestionWorkflow:
 
     @workflow.signal
     def cancel(self) -> None:
-        """Signal to cancel the workflow (called from API).
-
-        Marks the workflow as cancelled. Note that Temporal workflows cannot
-        forcibly stop running activities - they will complete naturally or timeout.
-        The workflow will check the cancelled status and exit gracefully.
-
-        Cleanup considerations:
-        - Running activities will complete or timeout (Temporal handles this)
-        - Temporary files in extract_dir are cleaned up by activity timeouts
-        - Storage layer (S3/local) cleanup should be handled by TTL policies
-        """
+        """Signal to cancel the workflow (called from API)"""
         workflow.logger.info("Workflow cancellation requested")
         self._status = "cancelled"
-        self._current_step = "cancelled"
-        # Note: Temporal does not support cancelling individual activities from within
-        # the workflow. Activities will complete naturally or hit their timeout.
-        # For future enhancement, could implement activity heartbeat checks for the
-        # cancelled status and gracefully exit long-running activities early.
+        # TODO: Implement cleanup logic if needed
