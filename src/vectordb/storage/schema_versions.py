@@ -1,4 +1,4 @@
-"""Helper to build schemas at specific versions from migrations.
+"""Helper to build schemas at specific timestamps from migrations.
 
 Schemas are built by applying migrations sequentially. This ensures
 tests use the same SQL as production and avoids duplication.
@@ -9,30 +9,33 @@ import aiosqlite
 from .migrations import MIGRATIONS
 
 
-async def create_database_at_version(db_path: str, target_version: int) -> None:
-    """Create a database at a specific schema version.
+async def create_database_at_timestamp(db_path: str, target_timestamp: str) -> None:
+    """Create a database at a specific migration timestamp.
 
     Args:
         db_path: Path to database file
-        target_version: Desired schema version (0, 1, 2, ...)
+        target_timestamp: Desired migration timestamp (e.g., "2025-01-15-10-00-00")
 
     Raises:
-        ValueError: If target version is invalid
+        ValueError: If target timestamp is invalid
     """
-    if target_version < 0:
-        raise ValueError(f"Invalid version {target_version}. Must be >= 0")
+    migration_timestamps = list(MIGRATIONS.keys())
 
-    if target_version > len(MIGRATIONS):
+    if target_timestamp not in migration_timestamps:
         raise ValueError(
-            f"Version {target_version} does not exist. " f"Available versions: 0-{len(MIGRATIONS)}"
+            f"Timestamp {target_timestamp} does not exist. "
+            f"Available: {', '.join(migration_timestamps)}"
         )
 
     async with aiosqlite.connect(db_path) as conn:
         await conn.execute("PRAGMA foreign_keys = ON")
 
-        # Apply migrations from 0 to target_version
-        for version in range(target_version):
-            migration_func = MIGRATIONS[version]
+        # Apply migrations up to and including target_timestamp
+        for timestamp in migration_timestamps:
+            migration_func = MIGRATIONS[timestamp]
             await migration_func(conn)
+
+            if timestamp == target_timestamp:
+                break
 
         await conn.commit()

@@ -2,6 +2,8 @@
 
 Each migration is an async function that takes a connection and applies
 changes to bring the schema from version N to N+1.
+
+Migrations are named with timestamps (YYYY-MM-DD-HH-MM-SS) and applied in order.
 """
 
 import logging
@@ -12,12 +14,12 @@ import aiosqlite
 logger = logging.getLogger(__name__)
 
 
-async def migrate_v0_to_v1(conn: aiosqlite.Connection) -> None:
-    """Migrate from version 0 to 1: Create initial schema.
+async def migrate_2025_01_15_10_00_00_initial_schema(conn: aiosqlite.Connection) -> None:
+    """Create initial schema with count columns.
 
-    Creates the base schema with count columns (later removed in v2).
+    Timestamp: 2025-01-15-10-00-00
     """
-    logger.info("Applying migration: v0 -> v1 (initial schema)")
+    logger.info("Applying migration: 2025-01-15-10-00-00 (initial schema)")
 
     await conn.executescript(
         """
@@ -80,16 +82,18 @@ CREATE INDEX IF NOT EXISTS idx_chunks_document_id ON chunks(document_id);
 """
     )
 
-    logger.info("Migration v0 -> v1 completed successfully")
+    logger.info("Migration 2025-01-15-10-00-00 completed successfully")
 
 
-async def migrate_v1_to_v2(conn: aiosqlite.Connection) -> None:
-    """Migrate from version 1 to 2: Remove count columns.
+async def migrate_2025_01_20_14_00_00_remove_count_columns(conn: aiosqlite.Connection) -> None:
+    """Remove count columns from libraries table.
+
+    Timestamp: 2025-01-20-14-00-00
 
     Removes obsolete document_count and chunk_count columns from libraries.
     Counts are now calculated dynamically via SQL subqueries.
     """
-    logger.info("Applying migration: v1 -> v2 (remove count columns)")
+    logger.info("Applying migration: 2025-01-20-14-00-00 (remove count columns)")
 
     await conn.execute(
         """
@@ -123,44 +127,61 @@ async def migrate_v1_to_v2(conn: aiosqlite.Connection) -> None:
     await conn.execute("ALTER TABLE libraries_new RENAME TO libraries")
     await conn.commit()
 
-    logger.info("Migration v1 -> v2 completed successfully")
+    logger.info("Migration 2025-01-20-14-00-00 completed successfully")
 
 
-# Migrations array: all async functions
-# Index 0 = migration from version 0 to 1
-# Index 1 = migration from version 1 to 2, etc.
-MIGRATIONS: list[Callable[[aiosqlite.Connection], Awaitable[None]]] = [
-    migrate_v0_to_v1,
-    migrate_v1_to_v2,
-]
+# Migrations registry: timestamp -> migration function (ordered dict)
+# Timestamps ensure unique IDs and avoid merge conflicts
+# Migrations are applied in chronological order
+MIGRATIONS: dict[str, Callable[[aiosqlite.Connection], Awaitable[None]]] = {
+    "2025-01-15-10-00-00": migrate_2025_01_15_10_00_00_initial_schema,
+    "2025-01-20-14-00-00": migrate_2025_01_20_14_00_00_remove_count_columns,
+}
 
 
-async def apply_migrations(conn: aiosqlite.Connection, from_version: int, to_version: int) -> None:
-    """Apply all migrations from one version to another.
+async def apply_migrations(conn: aiosqlite.Connection, from_timestamp: str | None) -> str:
+    """Apply all migrations after the given timestamp.
 
     Args:
         conn: Database connection
-        from_version: Current schema version
-        to_version: Target schema version
+        from_timestamp: Last applied migration timestamp (None for fresh database)
+
+    Returns:
+        The timestamp of the last applied migration
 
     Raises:
-        ValueError: If migration path is not available
+        ValueError: If migrations are not in chronological order
     """
-    if from_version == to_version:
-        return
+    migration_timestamps = list(MIGRATIONS.keys())
 
-    if from_version > to_version:
-        raise ValueError(f"Cannot downgrade from version {from_version} to {to_version}")
+    if not migration_timestamps:
+        raise ValueError("No migrations defined")
 
-    logger.info(f"Applying migrations from version {from_version} to {to_version}")
+    # Find migrations to apply
+    if from_timestamp is None:
+        # Fresh database - apply all migrations
+        migrations_to_apply = migration_timestamps
+        logger.info(f"Applying all {len(migrations_to_apply)} migrations to fresh database")
+    else:
+        # Find migrations after from_timestamp
+        try:
+            last_index = migration_timestamps.index(from_timestamp)
+            migrations_to_apply = migration_timestamps[last_index + 1 :]
+        except ValueError:
+            raise ValueError(f"Unknown migration timestamp: {from_timestamp}")
 
-    # Apply each migration in sequence
-    for version in range(from_version, to_version):
-        if version >= len(MIGRATIONS):
-            raise ValueError(f"No migration available from version {version} to {version + 1}")
+        if not migrations_to_apply:
+            logger.info(f"Schema already at latest version: {from_timestamp}")
+            return from_timestamp
 
-        logger.info(f"Applying migration: {version} -> {version + 1}")
-        migration_func = MIGRATIONS[version]
+        logger.info(f"Applying {len(migrations_to_apply)} migrations from {from_timestamp}")
+
+    # Apply each migration in chronological order
+    for timestamp in migrations_to_apply:
+        logger.info(f"Applying migration: {timestamp}")
+        migration_func = MIGRATIONS[timestamp]
         await migration_func(conn)
 
-    logger.info(f"All migrations applied successfully. Schema now at version {to_version}")
+    latest_timestamp = migration_timestamps[-1]
+    logger.info(f"All migrations applied successfully. Schema now at: {latest_timestamp}")
+    return latest_timestamp

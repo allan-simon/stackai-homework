@@ -8,7 +8,7 @@ from typing import AsyncGenerator
 import aiosqlite
 
 from .migrations import apply_migrations
-from .schema import SCHEMA_VERSION, get_schema_version_sql, set_schema_version_sql
+from .schema import get_schema_version_sql, set_schema_version_sql
 
 logger = logging.getLogger(__name__)
 
@@ -47,26 +47,22 @@ class Database:
             # Enable foreign key constraints
             await db.execute("PRAGMA foreign_keys = ON")
 
-            # Check current schema version
+            # Check current schema timestamp
             try:
                 cursor = await db.execute(get_schema_version_sql())
                 row = await cursor.fetchone()
-                current_version = int(row[0]) if row else 0
+                current_timestamp = row[0] if row else None
             except (aiosqlite.OperationalError, TypeError):
                 # Table doesn't exist or is empty - this is first initialization
-                current_version = 0
+                current_timestamp = None
 
-            # Apply migrations to reach target version
-            if current_version != SCHEMA_VERSION:
-                logger.info(
-                    f"Applying migrations from version {current_version} to {SCHEMA_VERSION}"
-                )
-                await apply_migrations(db, current_version, SCHEMA_VERSION)
+            # Apply migrations to reach latest version
+            latest_timestamp = await apply_migrations(db, current_timestamp)
 
-                # Update schema version
-                sql, params = set_schema_version_sql(SCHEMA_VERSION)
-                await db.execute(sql, params)
-                logger.info(f"Schema version updated to {SCHEMA_VERSION}")
+            # Update schema version to latest timestamp
+            sql, params = set_schema_version_sql(latest_timestamp)
+            await db.execute(sql, params)
+            logger.info(f"Schema updated to timestamp: {latest_timestamp}")
 
             await db.commit()
 
