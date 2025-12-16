@@ -151,7 +151,7 @@ Temporal orchestrates RAG (Retrieval-Augmented Generation) pipelines with automa
 
 **Use case:** Long-running document processing pipelines where individual steps might fail (API timeouts, rate limits, etc.) but the overall workflow must complete.
 
-Details: [`docs/temporal-setup.md`](docs/temporal-setup.md)
+Details: [`docs/TEMPORAL.md`](docs/TEMPORAL.md)
 
 ---
 
