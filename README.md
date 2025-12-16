@@ -1,24 +1,23 @@
 # Vector Database - REST API
 
-A Vector Database with REST API implementing distributed consensus, multiple indexing algorithms, and durable execution.
+A Vector Database implementing distributed consensus, multiple indexing algorithms, and durable execution.
 
 ---
 
-## What's Here
+## What's Implemented
 
 **Core:**
 - CRUD operations for libraries, documents, and chunks
-- Three vector indexing algorithms (Flat, IVF, HNSW) - implemented from scratch, no FAISS/Pinecone
+- Three vector indexing algorithms (Flat, IVF, HNSW) - **from scratch, no FAISS/Pinecone**
 - k-NN search with metadata filtering
 - Thread-safe concurrent operations (reader-writer locks)
-- FastAPI + Pydantic for type-safe endpoints
-- Docker containerization
+- REST API with FastAPI + Pydantic
 
-**Extra:**
-- Full Raft consensus implementation (3-node cluster with leader election, log replication)
-- Persistence (SQLite with rebuild-on-startup strategy)
-- Python SDK client (async, fully typed)
-- Temporal workflows for durable RAG pipelines
+**Extra Credit (all done):**
+- Full Raft consensus (3-node cluster, leader election, log replication)
+- Persistence (SQLite + rebuild-on-startup)
+- Python SDK (async, fully typed)
+- Temporal workflows (durable RAG pipelines)
 
 ---
 
@@ -27,22 +26,11 @@ A Vector Database with REST API implementing distributed consensus, multiple ind
 ```bash
 # Single node
 docker-compose up --build
-# API at http://localhost:8000/docs
+# → http://localhost:8000/docs
 
-# Full cluster (3 nodes + frontend + Temporal)
+# Full cluster (3 nodes + frontend)
 docker-compose -f docker/docker-compose.full-demo.yml up --build
-# Frontend: http://localhost:3000
-# Temporal UI: http://localhost:8080
-```
-
-Example usage:
-```bash
-curl -X POST http://localhost:8000/libraries \
-  -H "Content-Type: application/json" \
-  -d '{"name": "docs", "vector_dimension": 768, "index_type": "hnsw"}'
-
-curl -X POST http://localhost:8000/libraries/{id}/search \
-  -d '{"query_vector": [...], "k": 10, "filters": {"source": {"eq": "docs"}}}'
+# → http://localhost:3000
 ```
 
 ---
@@ -51,11 +39,6 @@ curl -X POST http://localhost:8000/libraries/{id}/search \
 
 ```mermaid
 graph TB
-    subgraph "Client Layer"
-        UI[Frontend :3000]
-        SDK[Python SDK]
-    end
-
     subgraph "Raft Cluster"
         N1[Node 1 LEADER :8001]
         N2[Node 2 FOLLOWER :8002]
@@ -64,96 +47,68 @@ graph TB
         N1 -->|Replication| N3
     end
 
-    subgraph "Storage"
-        DB1[(SQLite Node 1)]
-        DB2[(SQLite Node 2)]
-        DB3[(SQLite Node 3)]
-    end
-
-    UI --> N1
-    SDK --> N1
-    N1 --> DB1
-    N2 --> DB2
-    N3 --> DB3
+    N1 --> DB1[(SQLite)]
+    N2 --> DB2[(SQLite)]
+    N3 --> DB3[(SQLite)]
 
     style N1 fill:#90EE90
     style N2 fill:#87CEEB
     style N3 fill:#87CEEB
 ```
 
-**Stack:** Python 3.14, FastAPI, SQLite, asyncio throughout
+**Stack:** Python 3.14, FastAPI, SQLite, asyncio
 
 ---
 
-## Technical Decisions
+## Key Technical Decisions
 
-### Indexing Algorithms
+### 1. Indexing Algorithms
 
-Three algorithms built from scratch:
+Three algorithms from scratch:
 
-| Algorithm | Complexity | Best For | Recall |
-|-----------|-----------|----------|--------|
-| Flat | O(n·d) | <10k vectors | 100% |
-| IVF | O(d·k + m·d) | 10k-1M vectors | ~94% |
-| HNSW | O(log n·ef·d) | >100k vectors | ~97% |
+| Algorithm | Complexity | Recall | Use Case |
+|-----------|-----------|--------|----------|
+| Flat | O(n·d) | 100% | <10k vectors |
+| IVF | O(d·k + m·d) | ~94% | 10k-1M vectors |
+| HNSW | O(log n·ef·d) | ~97% | >100k vectors |
 
-**Flat** is brute-force baseline. **IVF** uses k-means clustering to partition space. **HNSW** builds a multi-layer graph for approximate search.
+- **Flat**: Brute-force baseline
+- **IVF**: k-means clustering for space partitioning
+- **HNSW**: Multi-layer graph for approximate search
 
-<details>
-<summary>Implementation details</summary>
+All use cosine similarity. Implementations: `src/vectordb/indexing/`
 
-- **Flat** (`src/vectordb/indexing/flat_index.py`): Vectorized numpy operations, perfect recall
-- **IVF** (`src/vectordb/indexing/ivf_index.py`): k-means training, inverted lists per cluster
-- **HNSW** (`src/vectordb/indexing/hnsw_index.py`): Skip-list inspired layers, greedy beam search
-
-All use cosine similarity with normalized vectors.
-
-Benchmarks: [`benchmarks/README.md`](benchmarks/README.md)
-
-</details>
-
-### Distributed Consensus
-
-Full Raft implementation for strong consistency:
+### 2. Distributed Consensus (Raft)
 
 ```mermaid
 sequenceDiagram
-    Client->>Leader: Write request
-    Leader->>Leader: Append to log
-    Leader->>Follower1: AppendEntries
-    Leader->>Follower2: AppendEntries
-    Follower1-->>Leader: ACK
-    Follower2-->>Leader: ACK
-    Note over Leader: Majority (2/3) ACK
-    Leader->>Leader: Commit, apply to SQLite
+    Client->>Leader: Write
+    Leader->>Followers: AppendEntries
+    Followers-->>Leader: ACK (2/3)
+    Leader->>SQLite: Commit
     Leader-->>Client: Success
 ```
 
-**Implemented:**
-- Leader election (randomized timeouts prevent split votes)
+Full Raft with:
+- Leader election (randomized timeouts)
 - Log replication (majority quorum)
 - Strong consistency (linearizable writes)
 - Automatic failover (<1 second)
 
-**Not implemented:**
-- Linearizable reads (adds latency)
-- Log compaction (not needed at current scale)
-- Dynamic membership
+Intentionally skipped: linearizable reads, log compaction, dynamic membership (not needed at current scale).
 
-Write coordinator abstracts Raft from application code. Details: [`LEADER_FOLLOWER.md`](LEADER_FOLLOWER.md)
+Details: [`LEADER_FOLLOWER.md`](LEADER_FOLLOWER.md) - includes design decisions, what's missing, why custom Raft is educational but not production-ready.
 
-### Persistence
+### 3. Persistence
 
-Rebuild-on-startup strategy:
-- Vectors stored in SQLite (source of truth)
-- Indexes rebuilt from database on startup
+Rebuild-on-startup (like Redis):
+- Vectors in SQLite (source of truth)
+- Indexes rebuilt from DB on startup
 - `/ready` endpoint blocks traffic during recovery
 
-Trade-off: Zero write overhead vs proportional startup time (~0.3ms/vector). For 100k vectors, recovery takes ~30 seconds.
+**Trade-off:** Zero write overhead vs startup time (~0.3ms/vector → 30s for 100k vectors).
 
-Details: [`docs/INDEX_PERSISTENCE.md`](docs/INDEX_PERSISTENCE.md)
-
-### Concurrency
+### 4. Concurrency
 
 Reader-writer locks with asyncio:
 ```python
@@ -164,62 +119,44 @@ async with index.write():   # Exclusive writer
     await index.insert(vector)
 ```
 
-Async chosen over threading for simpler reasoning, no GIL issues, natural fit with FastAPI.
+Async over threading: simpler reasoning, no GIL, fits FastAPI.
 
 ---
 
 ## Testing
 
 ```bash
-pytest tests/ -v                    # All tests
-pytest --cov=vectordb tests/        # With coverage (87%)
+pytest tests/ -v                    # 230+ tests
+pytest --cov=vectordb tests/        # 87% coverage
 ```
 
-- **Unit tests** (~150): Index algorithms, domain models, services
-- **Integration tests** (~50): API flows, Raft replication, Temporal workflows
-- **Chaos tests** (33): Leader crashes, network partitions, concurrent writes
+- **Unit** (~150): Algorithms, models, services
+- **Integration** (~50): API flows, Raft, Temporal
+- **Chaos** (33): Leader crashes, partitions, concurrent writes
 
-Testing approach: behavior over mocks. Use in-memory repositories, test invariants (no data loss, no split brain).
-
-Chaos methodology: [`CHAOS_TESTS_EFFECTIVENESS.md`](CHAOS_TESTS_EFFECTIVENESS.md)
+Approach: behavior over mocks, test invariants not implementation.
 
 ---
 
 ## Design
 
-Domain-Driven Design with layered architecture:
 ```
 API (FastAPI) → Services → Repositories → Domain Models
 ```
 
-SOLID principles: single responsibility per service, interfaces for indexes/repositories, dependency inversion throughout.
+SOLID principles, DDD architecture, type hints throughout.
 
 ---
 
-## Documentation
-
-| File | Content |
-|------|---------|
-| [`README.md`](README.md) | This file |
-| [`LEADER_FOLLOWER.md`](LEADER_FOLLOWER.md) | Raft implementation deep-dive |
-| [`docs/INDEX_PERSISTENCE.md`](docs/INDEX_PERSISTENCE.md) | Persistence strategy |
-| [`docker/DEMO-GUIDE.md`](docker/DEMO-GUIDE.md) | Demo walkthrough |
-| [`src/vectordb_sdk/README.md`](src/vectordb_sdk/README.md) | SDK documentation |
-
----
-
-## Project Structure
+## Structure
 
 ```
 src/vectordb/
-├── api/                 # FastAPI endpoints
-├── domain/              # Domain models
-├── services/            # Business logic
-├── repositories/        # Data access
+├── api/                 # Endpoints
 ├── indexing/            # Flat, IVF, HNSW
-├── clustering/          # Raft implementation
-├── concurrency/         # RW locks
-└── temporal_workflows/  # Durable workflows
+├── clustering/          # Raft
+├── services/            # Business logic
+└── repositories/        # Data access
 
 tests/
 ├── unit/
@@ -229,35 +166,33 @@ tests/
 
 ---
 
-## Production Notes
+## Documentation
 
-What would change:
-- Replace custom Raft with etcd/Consul (custom consensus is risky)
-- Add async periodic snapshots for faster recovery at scale
-- Prometheus metrics + Grafana dashboards
-- Authentication (JWT) + TLS for Raft RPC
-- For >10M vectors, consider Milvus/Weaviate (GPU acceleration)
+- [`LEADER_FOLLOWER.md`](LEADER_FOLLOWER.md) - Raft deep-dive (23KB)
+- [`docs/INDEX_PERSISTENCE.md`](docs/INDEX_PERSISTENCE.md) - Persistence details
+- [`docker/DEMO-GUIDE.md`](docker/DEMO-GUIDE.md) - Demo script
+- [`src/vectordb_sdk/README.md`](src/vectordb_sdk/README.md) - SDK docs
 
 ---
 
-## Dependencies
+## What Would Change for Production
 
-Core: FastAPI, Pydantic, numpy, sqlite3
-Distributed: httpx, temporalio
-Dev: pytest, mypy, ruff
-
-See [`pyproject.toml`](pyproject.toml) for full list.
+- Replace custom Raft with etcd/Consul (consensus is hard, use battle-tested)
+- Add periodic snapshots (faster recovery at scale)
+- Prometheus + Grafana (observability)
+- Auth (JWT) + TLS for Raft RPC
+- Consider Milvus/Weaviate for >10M vectors (GPU acceleration)
 
 ---
 
 ## Summary
 
-- All core requirements + all 5 extra credit features
-- 87% test coverage, 230+ tests including chaos engineering
-- Custom Raft implementation (educational - demonstrates distributed systems understanding)
-- Three indexing algorithms from scratch
-- Clean architecture (DDD, SOLID principles, type hints throughout)
+- All requirements + all 5 extra credit features
+- 87% coverage, 230+ tests including chaos
+- Custom Raft (educational - demonstrates understanding)
+- Three algorithms from scratch
+- Clean architecture, type hints
 
 Time: ~4 days
 
-Papers referenced: Raft (Ongaro 2014), HNSW (Malkov 2018), IVF (Jégou 2011)
+Papers: Raft (Ongaro 2014), HNSW (Malkov 2018), IVF (Jégou 2011)
