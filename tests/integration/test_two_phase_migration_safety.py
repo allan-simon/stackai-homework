@@ -27,60 +27,16 @@ class TestTwoPhaseMigrationSafety:
         - Old schema with columns can coexist with new code
         - After all nodes upgraded, apply migration to remove columns (Phase 2)
         """
+        from vectordb.storage.schema_versions import create_database_at_version
+
         db_path = tmp_path / "test_v1_schema.db"
 
-        # Create v1 schema WITH count columns (old schema)
+        # Create v1 schema by applying migration 0→1
+        await create_database_at_version(str(db_path), target_version=1)
+
+        # Add test data
         async with aiosqlite.connect(db_path) as conn:
             await conn.execute("PRAGMA foreign_keys = ON")
-
-            # Create v1 libraries table with count columns
-            await conn.execute(
-                """
-                CREATE TABLE libraries (
-                    library_id TEXT PRIMARY KEY,
-                    name TEXT NOT NULL,
-                    description TEXT NOT NULL,
-                    vector_dimension INTEGER NOT NULL,
-                    index_type TEXT NOT NULL CHECK(index_type IN ('flat', 'ivf', 'hnsw')),
-                    index_config TEXT NOT NULL,
-                    metadata TEXT NOT NULL,
-                    document_count INTEGER NOT NULL DEFAULT 0,
-                    chunk_count INTEGER NOT NULL DEFAULT 0,
-                    created_at TEXT NOT NULL
-                )
-                """
-            )
-
-            # Create documents table (for count subquery)
-            await conn.execute(
-                """
-                CREATE TABLE documents (
-                    document_id TEXT PRIMARY KEY,
-                    library_id TEXT NOT NULL,
-                    title TEXT NOT NULL,
-                    content TEXT NOT NULL,
-                    metadata TEXT NOT NULL,
-                    chunk_ids TEXT NOT NULL,
-                    created_at TEXT NOT NULL,
-                    FOREIGN KEY (library_id) REFERENCES libraries(library_id) ON DELETE CASCADE
-                )
-                """
-            )
-
-            # Create chunks table (for count subquery)
-            await conn.execute(
-                """
-                CREATE TABLE chunks (
-                    chunk_id TEXT PRIMARY KEY,
-                    document_id TEXT NOT NULL,
-                    content TEXT NOT NULL,
-                    vector BLOB NOT NULL,
-                    metadata TEXT NOT NULL,
-                    created_at TEXT NOT NULL,
-                    FOREIGN KEY (document_id) REFERENCES documents(document_id) ON DELETE CASCADE
-                )
-                """
-            )
 
             # Insert test library with WRONG count values (to prove they're ignored)
             await conn.execute(
@@ -212,59 +168,12 @@ class TestTwoPhaseMigrationSafety:
         This verifies Phase 2: after migration is applied to all nodes,
         everything still works correctly.
         """
+        from vectordb.storage.schema_versions import create_database_at_version
+
         db_path = tmp_path / "test_v2_schema.db"
 
-        # Create v2 schema WITHOUT count columns (new schema)
-        async with aiosqlite.connect(db_path) as conn:
-            await conn.execute("PRAGMA foreign_keys = ON")
-
-            # Create v2 libraries table WITHOUT count columns
-            await conn.execute(
-                """
-                CREATE TABLE libraries (
-                    library_id TEXT PRIMARY KEY,
-                    name TEXT NOT NULL,
-                    description TEXT NOT NULL,
-                    vector_dimension INTEGER NOT NULL,
-                    index_type TEXT NOT NULL CHECK(index_type IN ('flat', 'ivf', 'hnsw')),
-                    index_config TEXT NOT NULL,
-                    metadata TEXT NOT NULL,
-                    created_at TEXT NOT NULL
-                )
-                """
-            )
-
-            # Create supporting tables
-            await conn.execute(
-                """
-                CREATE TABLE documents (
-                    document_id TEXT PRIMARY KEY,
-                    library_id TEXT NOT NULL,
-                    title TEXT NOT NULL,
-                    content TEXT NOT NULL,
-                    metadata TEXT NOT NULL,
-                    chunk_ids TEXT NOT NULL,
-                    created_at TEXT NOT NULL,
-                    FOREIGN KEY (library_id) REFERENCES libraries(library_id) ON DELETE CASCADE
-                )
-                """
-            )
-
-            await conn.execute(
-                """
-                CREATE TABLE chunks (
-                    chunk_id TEXT PRIMARY KEY,
-                    document_id TEXT NOT NULL,
-                    content TEXT NOT NULL,
-                    vector BLOB NOT NULL,
-                    metadata TEXT NOT NULL,
-                    created_at TEXT NOT NULL,
-                    FOREIGN KEY (document_id) REFERENCES documents(document_id) ON DELETE CASCADE
-                )
-                """
-            )
-
-            await conn.commit()
+        # Create v2 schema by applying migrations 0→1→2
+        await create_database_at_version(str(db_path), target_version=2)
 
         # Use v2 code with v2 schema
         db = Database(db_path)
