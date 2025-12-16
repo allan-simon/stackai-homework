@@ -21,7 +21,7 @@ services:
       dockerfile: docker/Dockerfile
     container_name: vectordb-node-1
     ports:
-      - "8001:8000"
+      - "${NODE1_PORT:-8001}:8000"
     environment:
       - ENVIRONMENT=development
       - DEBUG=true
@@ -58,7 +58,7 @@ services:
       dockerfile: docker/Dockerfile
     container_name: vectordb-node-2
     ports:
-      - "8002:8000"
+      - "${NODE2_PORT:-8002}:8000"
     environment:
       - ENVIRONMENT=development
       - DEBUG=true
@@ -95,7 +95,7 @@ services:
       dockerfile: docker/Dockerfile
     container_name: vectordb-node-3
     ports:
-      - "8003:8000"
+      - "${NODE3_PORT:-8003}:8000"
     environment:
       - ENVIRONMENT=development
       - DEBUG=true
