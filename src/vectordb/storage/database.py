@@ -8,7 +8,7 @@ from typing import AsyncGenerator
 import aiosqlite
 
 from .migrations import apply_migrations
-from .schema import SCHEMA_SQL, SCHEMA_VERSION, get_schema_version_sql, set_schema_version_sql
+from .schema import SCHEMA_VERSION, get_schema_version_sql, set_schema_version_sql
 
 logger = logging.getLogger(__name__)
 
@@ -47,9 +47,6 @@ class Database:
             # Enable foreign key constraints
             await db.execute("PRAGMA foreign_keys = ON")
 
-            # Execute schema creation
-            await db.executescript(SCHEMA_SQL)
-
             # Check current schema version
             try:
                 cursor = await db.execute(get_schema_version_sql())
@@ -59,19 +56,17 @@ class Database:
                 # Table doesn't exist or is empty - this is first initialization
                 current_version = 0
 
-            # Apply migrations if needed
+            # Apply migrations to reach target version
             if current_version != SCHEMA_VERSION:
-                if current_version > 0:
-                    # Apply migrations from current to target version
-                    logger.info(
-                        f"Migrating schema from version {current_version} to {SCHEMA_VERSION}"
-                    )
-                    await apply_migrations(db, current_version, SCHEMA_VERSION)
+                logger.info(
+                    f"Applying migrations from version {current_version} to {SCHEMA_VERSION}"
+                )
+                await apply_migrations(db, current_version, SCHEMA_VERSION)
 
                 # Update schema version
                 sql, params = set_schema_version_sql(SCHEMA_VERSION)
                 await db.execute(sql, params)
-                logger.info(f"Schema version updated from {current_version} to {SCHEMA_VERSION}")
+                logger.info(f"Schema version updated to {SCHEMA_VERSION}")
 
             await db.commit()
 
