@@ -134,15 +134,15 @@ jobs:
         run: |
           kubectl apply -f k8s/configmap.yaml
 
-      - name: Check if deployment exists
+      - name: Check if StatefulSet exists
         id: check-deployment
         run: |
-          if kubectl get deployment vectordb -n default &> /dev/null; then
+          if kubectl get statefulset vectordb-raft -n default &> /dev/null; then
             echo "exists=true" >> $GITHUB_OUTPUT
-            echo "✅ Deployment exists, will update image"
+            echo "✅ StatefulSet exists, will update image"
           else
             echo "exists=false" >> $GITHUB_OUTPUT
-            echo "⚠️ Deployment does not exist, will perform initial deployment"
+            echo "⚠️ StatefulSet does not exist, will perform initial deployment"
           fi
 
       - name: Initial deployment (if needed)
@@ -183,18 +183,17 @@ jobs:
             echo "⚠️ Temporal admintools not found, skipping namespace creation"
           fi
 
-          # Deploy main application
-          kubectl apply -f k8s/service.yaml
-          kubectl apply -f k8s/deployment.yaml
+          # Deploy Raft cluster StatefulSet (includes headless and load-balanced services)
+          kubectl apply -f k8s/statefulset.yaml
           kubectl apply -f k8s/ingress.yaml
 
-          echo "✅ Initial deployment manifests applied"
+          echo "✅ Initial StatefulSet deployment manifests applied"
 
-      - name: Update deployment with new image
+      - name: Update StatefulSet with new image
         if: steps.check-deployment.outputs.exists == 'true'
         run: |
-          # Update the main deployment image
-          kubectl set image deployment/vectordb \
+          # Update the Raft cluster StatefulSet image
+          kubectl set image statefulset/vectordb-raft \
             vectordb=${{ needs.build-and-push.outputs.image_tag }} \
             -n default
 
@@ -236,8 +235,8 @@ jobs:
             echo "⚠️ Temporal admintools not found, skipping namespace creation"
           fi
 
-          # Annotate deployments with build info
-          kubectl annotate deployment/vectordb \
+          # Annotate StatefulSet with build info
+          kubectl annotate statefulset/vectordb-raft \
             "deployment.kubernetes.io/revision=$(date +%s)" \
             "github.com/sha=${{ github.sha }}" \
             "github.com/actor=${{ github.actor }}" \
@@ -257,7 +256,7 @@ jobs:
         if: steps.check-deployment.outputs.exists == 'false'
         run: |
           # For initial deployment, update to the specific build image
-          kubectl set image deployment/vectordb \
+          kubectl set image statefulset/vectordb-raft \
             vectordb=${{ needs.build-and-push.outputs.image_tag }} \
             -n default
 
@@ -271,8 +270,8 @@ jobs:
             echo "⚠️ Temporal worker deployment not found, skipping update"
           fi
 
-          # Annotate deployments with build info
-          kubectl annotate deployment/vectordb \
+          # Annotate StatefulSet with build info
+          kubectl annotate statefulset/vectordb-raft \
             "deployment.kubernetes.io/revision=$(date +%s)" \
             "github.com/sha=${{ github.sha }}" \
             "github.com/actor=${{ github.actor }}" \
@@ -290,8 +289,8 @@ jobs:
 
       - name: Wait for rollout to complete
         run: |
-          echo "Waiting for vectordb deployment rollout..."
-          kubectl rollout status deployment/vectordb -n default --timeout=5m
+          echo "Waiting for vectordb-raft StatefulSet rollout..."
+          kubectl rollout status statefulset/vectordb-raft -n default --timeout=10m
 
           # Wait for Temporal worker rollout if it exists
           if kubectl get deployment temporal-worker -n default &> /dev/null; then
@@ -301,26 +300,26 @@ jobs:
 
       - name: Verify deployment
         run: |
-          echo "=== VectorDB Deployment ==="
+          echo "=== VectorDB Raft Cluster StatefulSet ==="
           # Check pods are running
-          kubectl get pods -n default -l app=vectordb
+          kubectl get pods -n default -l app=vectordb,component=raft-cluster
 
-          # Check deployment status
-          kubectl get deployment vectordb -n default
+          # Check StatefulSet status
+          kubectl get statefulset vectordb-raft -n default
 
           # Check if all replicas are ready
-          DESIRED=$(kubectl get deployment vectordb -n default -o jsonpath='{.spec.replicas}')
-          READY=$(kubectl get deployment vectordb -n default -o jsonpath='{.status.readyReplicas}')
+          DESIRED=$(kubectl get statefulset vectordb-raft -n default -o jsonpath='{.spec.replicas}')
+          READY=$(kubectl get statefulset vectordb-raft -n default -o jsonpath='{.status.readyReplicas}')
 
           echo "Desired replicas: $DESIRED"
           echo "Ready replicas: $READY"
 
           if [ "$DESIRED" != "$READY" ]; then
-            echo "❌ VectorDB deployment failed: Not all replicas are ready"
+            echo "❌ VectorDB Raft cluster failed: Not all replicas are ready"
             exit 1
           fi
 
-          echo "✅ VectorDB: All replicas are ready"
+          echo "✅ VectorDB Raft Cluster: All $READY/$DESIRED replicas are ready"
 
           # Check Temporal components if they exist
           if kubectl get deployment temporal-worker -n default &> /dev/null; then
@@ -393,11 +392,11 @@ jobs:
             echo "Testing ingress endpoint: $SERVICE_URL"
           else
             # Fallback to service endpoint
-            SERVICE_IP=$(kubectl get svc vectordb -n default -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+            SERVICE_IP=$(kubectl get svc vectordb-raft -n default -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
 
             if [ -z "$SERVICE_IP" ]; then
               echo "⚠️ Neither ingress nor service endpoint available, using port-forward"
-              kubectl port-forward svc/vectordb 8000:80 -n default &
+              kubectl port-forward svc/vectordb-raft 8000:80 -n default &
               PF_PID=$!
               sleep 5
               SERVICE_URL="http://localhost:8000"
@@ -421,11 +420,14 @@ jobs:
       - name: Get deployment info
         if: always()
         run: |
-          echo "=== VectorDB Deployment Information ==="
-          kubectl describe deployment vectordb -n default
+          echo "=== VectorDB Raft StatefulSet Information ==="
+          kubectl describe statefulset vectordb-raft -n default
           echo ""
-          echo "=== VectorDB Pod Status ==="
-          kubectl get pods -n default -l app=vectordb
+          echo "=== VectorDB Raft Cluster Pod Status ==="
+          kubectl get pods -n default -l app=vectordb,component=raft-cluster
+          echo ""
+          echo "=== VectorDB Services ==="
+          kubectl get svc -n default -l app=vectordb
           echo ""
 
           # Show Temporal information if it exists
