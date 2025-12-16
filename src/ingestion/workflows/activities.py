@@ -466,6 +466,12 @@ async def chunk_files(
             with open(full_path, "r", encoding="utf-8", errors="ignore") as f:
                 content = f.read()
 
+            # Skip empty files - they can't be chunked or indexed
+            if not content.strip():
+                activity.logger.info(f"Skipping empty file: {file_path}")
+                files_processed += 1
+                continue
+
             # Create document FIRST - content is stored in DB
             async with VectorDBClient(vectordb_url, timeout=30.0) as client:
                 # Use full path as title to ensure uniqueness within library
