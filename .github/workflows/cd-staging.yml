@@ -260,6 +260,9 @@ jobs:
             vectordb=${{ needs.build-and-push.outputs.image_tag }} \
             -n default
 
+          # Delete any pods stuck in ImagePullBackOff to force recreation with new image
+          kubectl delete pods -n default -l app=vectordb,component=raft-cluster --field-selector=status.phase=Pending || true
+
           # Update Temporal worker image as well
           if kubectl get deployment temporal-worker -n default &> /dev/null; then
             echo "Updating Temporal worker image..."
