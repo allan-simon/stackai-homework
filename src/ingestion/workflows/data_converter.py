@@ -48,8 +48,17 @@ class MessagePackPayloadConverter(EncodingPayloadConverter):
         )
 
     def from_payload(self, payload: Payload, type_hint=None):
-        """Deserialize MessagePack to value."""
-        return msgpack.unpackb(payload.data, raw=False)
+        """Deserialize MessagePack to value.
+
+        If type_hint is a dataclass, reconstructs it from the dict.
+        """
+        data = msgpack.unpackb(payload.data, raw=False)
+
+        # If type_hint is a dataclass, reconstruct it
+        if type_hint is not None and dataclasses.is_dataclass(type_hint):
+            return type_hint(**data)
+
+        return data
 
 
 class GzipPayloadCodec(PayloadCodec):
