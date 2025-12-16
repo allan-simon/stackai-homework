@@ -119,6 +119,34 @@ class GzipPayloadCodec(PayloadCodec):
         return decompressed_payloads
 
 
+class CustomPayloadConverter(CompositePayloadConverter):
+    """
+    Custom payload converter that uses MessagePack + default converters.
+
+    This class exists to provide a TYPE (class) that can be passed to
+    DataConverter.payload_converter_class, which expects a class not an instance.
+    """
+
+    def __init__(self):
+        from temporalio.converter import (
+            BinaryNullPayloadConverter,
+            BinaryPlainPayloadConverter,
+            BinaryProtoPayloadConverter,
+            JSONPlainPayloadConverter,
+            JSONProtoPayloadConverter,
+        )
+
+        # Initialize with MessagePack first, then all default converters
+        super().__init__(
+            MessagePackPayloadConverter(),
+            BinaryNullPayloadConverter(),
+            BinaryPlainPayloadConverter(),
+            JSONProtoPayloadConverter(),
+            BinaryProtoPayloadConverter(),
+            JSONPlainPayloadConverter(),
+        )
+
+
 def create_data_converter() -> DataConverter:
     """
     Create a custom data converter with MessagePack + Gzip.
@@ -136,28 +164,7 @@ def create_data_converter() -> DataConverter:
     - JSON: 3.0 MB ❌
     - MessagePack + Gzip: ~0.3-0.6 MB ✅
     """
-    # Create composite converter with MessagePack + all default converters
-    # MessagePack first (highest priority), then fall back to defaults
-    from temporalio.converter import (
-        BinaryNullPayloadConverter,
-        BinaryPlainPayloadConverter,
-        BinaryProtoPayloadConverter,
-        JSONPlainPayloadConverter,
-        JSONProtoPayloadConverter,
+    return DataConverter(
+        payload_converter_class=CustomPayloadConverter,
+        payload_codec=GzipPayloadCodec(),
     )
-
-    payload_converter = CompositePayloadConverter(
-        MessagePackPayloadConverter(),
-        BinaryNullPayloadConverter(),
-        BinaryPlainPayloadConverter(),
-        JSONProtoPayloadConverter(),
-        BinaryProtoPayloadConverter(),
-        JSONPlainPayloadConverter(),
-    )
-
-    # Create data converter with custom payload converter and Gzip codec
-    # We use object.__setattr__ to bypass the frozen dataclass
-    data_converter = DataConverter(payload_codec=GzipPayloadCodec())
-    object.__setattr__(data_converter, "payload_converter", payload_converter)
-
-    return data_converter
