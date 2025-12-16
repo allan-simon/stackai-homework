@@ -9,6 +9,7 @@ Design considerations for future extraction:
 - Async interface for scalability
 - Clear error handling and retry logic
 - Can be deployed as a separate service with minimal changes
+- Circuit breaker protection against Cohere API failures
 """
 
 import logging
@@ -18,6 +19,7 @@ from cohere import AsyncClient
 from cohere.types.embed_response import EmbeddingsFloatsEmbedResponse
 
 from ..config import settings
+from ..resilience.circuit_breaker_custom import CircuitBreaker
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +47,15 @@ class EmbeddingService:
         self._api_key = api_key or settings.cohere_api_key
         self._client = AsyncClient(api_key=self._api_key)
 
-        logger.info("EmbeddingService initialized with Cohere API")
+        # Initialize circuit breaker for Cohere API protection
+        self._circuit_breaker = CircuitBreaker(
+            name="cohere_embedding",
+            failure_threshold=5,  # Open circuit after 5 consecutive failures
+            reset_timeout=30,  # Wait 30s before trying half_open
+            success_threshold=2,  # Need 2 successes in half_open to close
+        )
+
+        logger.info("EmbeddingService initialized with Cohere API and circuit breaker")
 
     async def generate_embedding(
         self, text: str, model: str = "embed-english-v3.0", input_type: str = "search_query"
@@ -54,6 +64,8 @@ class EmbeddingService:
 
         This method calls the Cohere API to convert text into a dense vector
         representation suitable for semantic search.
+
+        Protected by circuit breaker to prevent cascading failures when Cohere API is down.
 
         Args:
             text: Text to generate embedding for
@@ -66,6 +78,7 @@ class EmbeddingService:
         Raises:
             ValueError: If text is empty or API key is invalid
             Exception: If Cohere API call fails
+            CircuitBreakerError: If circuit breaker is open
 
         Example:
             >>> service = EmbeddingService()
@@ -76,7 +89,8 @@ class EmbeddingService:
         if not text or not text.strip():
             raise ValueError("Text cannot be empty")
 
-        try:
+        @self._circuit_breaker.protect
+        async def _call_cohere_api():
             logger.debug(f"Generating embedding for text (length: {len(text)} chars)")
 
             response = await self._client.embed(texts=[text], model=model, input_type=input_type)
@@ -93,6 +107,8 @@ class EmbeddingService:
 
             return embedding
 
+        try:
+            return await _call_cohere_api()
         except Exception as e:
             logger.error(f"Cohere API error: {e}")
             raise Exception(f"Failed to generate embedding via Cohere API: {e}") from e
@@ -108,6 +124,8 @@ class EmbeddingService:
         More efficient than calling generate_embedding() multiple times.
         Useful for indexing documents.
 
+        Protected by circuit breaker to prevent cascading failures when Cohere API is down.
+
         Args:
             texts: List of texts to generate embeddings for
             model: Cohere embedding model to use
@@ -119,6 +137,7 @@ class EmbeddingService:
         Raises:
             ValueError: If texts list is empty
             Exception: If Cohere API call fails
+            CircuitBreakerError: If circuit breaker is open
 
         Example:
             >>> service = EmbeddingService()
@@ -130,7 +149,8 @@ class EmbeddingService:
         if not texts:
             raise ValueError("Texts list cannot be empty")
 
-        try:
+        @self._circuit_breaker.protect
+        async def _call_cohere_api():
             logger.debug(f"Generating embeddings for {len(texts)} texts in batch")
 
             response = await self._client.embed(texts=texts, model=model, input_type=input_type)
@@ -147,6 +167,8 @@ class EmbeddingService:
 
             return embeddings
 
+        try:
+            return await _call_cohere_api()
         except Exception as e:
             logger.error(f"Cohere API error: {e}")
             raise Exception(f"Failed to generate embeddings via Cohere API: {e}") from e
