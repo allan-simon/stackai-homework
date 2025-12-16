@@ -67,13 +67,12 @@ class LibraryRepository(BaseRepository[Library]):
         sql = """
             SELECT
                 l.*,
-                COUNT(DISTINCT d.document_id) as actual_document_count,
-                COUNT(DISTINCT c.chunk_id) as actual_chunk_count
+                (SELECT COUNT(*) FROM documents WHERE library_id = l.library_id) as actual_document_count,
+                (SELECT COUNT(*) FROM chunks c
+                 JOIN documents d ON c.document_id = d.document_id
+                 WHERE d.library_id = l.library_id) as actual_chunk_count
             FROM libraries l
-            LEFT JOIN documents d ON l.library_id = d.library_id
-            LEFT JOIN chunks c ON d.document_id = c.document_id
             WHERE l.library_id = ?
-            GROUP BY l.library_id
         """
 
         async with self.db.connection() as conn:
@@ -162,12 +161,11 @@ class LibraryRepository(BaseRepository[Library]):
         sql = """
             SELECT
                 l.*,
-                COUNT(DISTINCT d.document_id) as actual_document_count,
-                COUNT(DISTINCT c.chunk_id) as actual_chunk_count
+                (SELECT COUNT(*) FROM documents WHERE library_id = l.library_id) as actual_document_count,
+                (SELECT COUNT(*) FROM chunks c
+                 JOIN documents d ON c.document_id = d.document_id
+                 WHERE d.library_id = l.library_id) as actual_chunk_count
             FROM libraries l
-            LEFT JOIN documents d ON l.library_id = d.library_id
-            LEFT JOIN chunks c ON d.document_id = c.document_id
-            GROUP BY l.library_id
             ORDER BY l.created_at DESC
         """
 
@@ -204,13 +202,12 @@ class LibraryRepository(BaseRepository[Library]):
         sql = """
             SELECT
                 l.*,
-                COUNT(DISTINCT d.document_id) as actual_document_count,
-                COUNT(DISTINCT c.chunk_id) as actual_chunk_count
+                (SELECT COUNT(*) FROM documents WHERE library_id = l.library_id) as actual_document_count,
+                (SELECT COUNT(*) FROM chunks c
+                 JOIN documents d ON c.document_id = d.document_id
+                 WHERE d.library_id = l.library_id) as actual_chunk_count
             FROM libraries l
-            LEFT JOIN documents d ON l.library_id = d.library_id
-            LEFT JOIN chunks c ON d.document_id = c.document_id
             WHERE l.name = ?
-            GROUP BY l.library_id
         """
 
         async with self.db.connection() as conn:
