@@ -28,8 +28,6 @@ pytest
 pytest --cov=vectordb tests/
 ```
 
-**Coverage target:** 85%+
-
 ---
 
 ## Mock Patching Guidelines
