@@ -45,9 +45,10 @@ line-length = 100
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
-testpaths = ["tests"]
+testpaths = ["tests", "benchmarks"]
 markers = [
     "stress: marks tests as stress tests (not run by default, use -m stress)",
+    "benchmark: marks tests as benchmarks (not run by default, use -m benchmark)",
 ]
 
 [tool.mypy]
