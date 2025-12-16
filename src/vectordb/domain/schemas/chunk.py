@@ -18,9 +18,6 @@ class ChunkBase(BaseModel):
     end_offset: int = Field(..., gt=0, description="End character position in document")
     vector: list[float] = Field(..., min_length=1, description="Embedding vector for the chunk")
     metadata: dict[str, Any] = Field(default_factory=dict, description="Additional metadata")
-    content: str | None = Field(
-        None, description="Optional text content (for backward compatibility)"
-    )
 
     @field_validator("vector")
     @classmethod
@@ -34,7 +31,6 @@ class ChunkBase(BaseModel):
     @classmethod
     def validate_offsets(cls, v: int, info: ValidationInfo) -> int:
         """Validate that end_offset > start_offset."""
-        # In Pydantic v2, use info.data to access other fields
         start_offset = info.data.get("start_offset")
         if start_offset is not None and v <= start_offset:
             raise ValueError("end_offset must be greater than start_offset")
