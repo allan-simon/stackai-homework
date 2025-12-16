@@ -7,7 +7,7 @@ Tests focus on edge cases that previously caused infinite loops:
 - Various file sizes that trigger different chunking paths
 """
 
-from src.ingestion.services.text_chunker import TextChunker
+from ingestion.services.text_chunker import TextChunker
 
 
 class TestTextChunker:
@@ -170,3 +170,15 @@ class TestTextChunker:
 
         for i, chunk in enumerate(chunks):
             assert chunk.chunk_index == i, f"Chunk at position {i} has index {chunk.chunk_index}"
+
+    def test_empty_text_returns_no_chunks(self):
+        """Empty text should return no chunks (not a chunk with 0 length)"""
+        chunker = TextChunker(chunk_size=512, overlap=50)
+
+        # Test truly empty
+        chunks = list(chunker.chunk_text("", "__init__.py"))
+        assert len(chunks) == 0, "Empty text should return 0 chunks"
+
+        # Test whitespace only
+        chunks = list(chunker.chunk_text("   \n\t  ", "whitespace.txt"))
+        assert len(chunks) == 0, "Whitespace-only text should return 0 chunks"
