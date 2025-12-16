@@ -56,7 +56,7 @@ class LibraryRepository(BaseRepository[Library]):
 
     @override
     async def get_by_id(self, library_id: str) -> Library | None:
-        """Retrieve a library by its ID.
+        """Retrieve a library by its ID with calculated counts.
 
         Args:
             library_id: ID of the library
@@ -64,7 +64,16 @@ class LibraryRepository(BaseRepository[Library]):
         Returns:
             Library if found, None otherwise
         """
-        sql = "SELECT * FROM libraries WHERE library_id = ?"
+        sql = """
+            SELECT
+                l.*,
+                (SELECT COUNT(*) FROM documents WHERE library_id = l.library_id) as actual_document_count,
+                (SELECT COUNT(*) FROM chunks c
+                 JOIN documents d ON c.document_id = d.document_id
+                 WHERE d.library_id = l.library_id) as actual_chunk_count
+            FROM libraries l
+            WHERE l.library_id = ?
+        """
 
         async with self.db.connection() as conn:
             cursor = await conn.execute(sql, (library_id,))
@@ -140,7 +149,7 @@ class LibraryRepository(BaseRepository[Library]):
 
     @override
     async def list_all(self, limit: int | None = None, offset: int = 0) -> list[Library]:
-        """Retrieve all libraries with optional pagination.
+        """Retrieve all libraries with calculated counts and optional pagination.
 
         Args:
             limit: Maximum number of libraries to return (None for all)
@@ -149,7 +158,16 @@ class LibraryRepository(BaseRepository[Library]):
         Returns:
             List of libraries
         """
-        sql = "SELECT * FROM libraries ORDER BY created_at DESC"
+        sql = """
+            SELECT
+                l.*,
+                (SELECT COUNT(*) FROM documents WHERE library_id = l.library_id) as actual_document_count,
+                (SELECT COUNT(*) FROM chunks c
+                 JOIN documents d ON c.document_id = d.document_id
+                 WHERE d.library_id = l.library_id) as actual_chunk_count
+            FROM libraries l
+            ORDER BY l.created_at DESC
+        """
 
         if limit is not None:
             sql += f" LIMIT {limit} OFFSET {offset}"
@@ -173,7 +191,7 @@ class LibraryRepository(BaseRepository[Library]):
             return row["count"] if row else 0
 
     async def get_by_name(self, name: str) -> Library | None:
-        """Retrieve a library by its name.
+        """Retrieve a library by its name with calculated counts.
 
         Args:
             name: Name of the library
@@ -181,7 +199,16 @@ class LibraryRepository(BaseRepository[Library]):
         Returns:
             Library if found, None otherwise
         """
-        sql = "SELECT * FROM libraries WHERE name = ?"
+        sql = """
+            SELECT
+                l.*,
+                (SELECT COUNT(*) FROM documents WHERE library_id = l.library_id) as actual_document_count,
+                (SELECT COUNT(*) FROM chunks c
+                 JOIN documents d ON c.document_id = d.document_id
+                 WHERE d.library_id = l.library_id) as actual_chunk_count
+            FROM libraries l
+            WHERE l.name = ?
+        """
 
         async with self.db.connection() as conn:
             cursor = await conn.execute(sql, (name,))
@@ -248,11 +275,23 @@ class LibraryRepository(BaseRepository[Library]):
         """Convert a database row to a Library domain model.
 
         Args:
-            row: Database row
+            row: Database row (from query with calculated counts)
 
         Returns:
             Library domain model
         """
+        # Use calculated counts from SQL if available, fallback to stored counts
+        row_keys = row.keys()
+        if "actual_document_count" in row_keys:
+            document_count = row["actual_document_count"]
+        else:
+            document_count = row["document_count"]
+
+        if "actual_chunk_count" in row_keys:
+            chunk_count = row["actual_chunk_count"]
+        else:
+            chunk_count = row["chunk_count"]
+
         return Library(
             library_id=LibraryId(row["library_id"]),
             name=row["name"],
@@ -261,7 +300,7 @@ class LibraryRepository(BaseRepository[Library]):
             index_type=row["index_type"],
             index_config=json.loads(row["index_config"]),
             metadata=json.loads(row["metadata"]),
-            document_count=row["document_count"],
-            chunk_count=row["chunk_count"],
+            document_count=document_count,
+            chunk_count=chunk_count,
             created_at=datetime.fromisoformat(row["created_at"]),
         )
