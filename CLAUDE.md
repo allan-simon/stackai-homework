@@ -15,6 +15,29 @@ General development practices and testing guidelines.
 
 ---
 
+## Problem Solving
+
+When stuck or unsure:
+
+1. **Search first** - Most problems are already solved
+   - "python asyncio best practices"
+   - "raft consensus edge cases"
+   - "pytest async fixtures"
+
+2. **Check if it's a known issue**
+   - GitHub issues for libraries you're using
+   - Stack Overflow for error messages
+   - Blog posts from people who solved similar problems
+
+3. **Look for best practices**
+   - Official docs (FastAPI, pytest, asyncio)
+   - Blog posts from experienced developers
+   - Production code (etcd, FAISS) for reference
+
+Don't reinvent wheels. Use web search liberally.
+
+---
+
 ## Testing
 
 ```bash
