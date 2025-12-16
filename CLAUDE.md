@@ -34,6 +34,12 @@ When stuck or unsure:
    - Blog posts from experienced developers
    - Production code (etcd, FAISS) for reference
 
+4. **Debugging cache issues**
+   - If you suspect caching, prove it with evidence
+   - Change a marker in logs/output to verify cache invalidation
+   - Example: add timestamp, change response text, bump version number
+   - Don't guess - demonstrate the cache is stale
+
 Don't reinvent wheels. Use web search liberally.
 
 ---
