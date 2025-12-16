@@ -307,7 +307,7 @@ docker/                  # Docker configs
 ## Summary
 
 - 87% coverage, 96 tests including 33 chaos tests
-- Custom Raft (educational - demonstrates understanding)
+- Custom Raft implementation
 - Three algorithms from scratch
 
 Time: ~4 days
