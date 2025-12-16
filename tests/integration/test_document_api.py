@@ -86,8 +86,11 @@ class TestDocumentAPI:
 
         assert response.status_code == 200
         data = response.json()
-        assert isinstance(data, list)
-        assert len(data) == 0
+        assert "data" in data
+        assert "pagination" in data
+        assert isinstance(data["data"], list)
+        assert len(data["data"]) == 0
+        assert data["pagination"]["total_items"] == 0
 
     async def test_list_documents_with_data(self, client, library):
         """Test listing documents with data."""
@@ -107,9 +110,12 @@ class TestDocumentAPI:
 
         assert response.status_code == 200
         data = response.json()
-        assert len(data) == 2
-        titles = {doc["title"] for doc in data}
+        assert "data" in data
+        assert "pagination" in data
+        assert len(data["data"]) == 2
+        titles = {doc["title"] for doc in data["data"]}
         assert titles == {"Document 1", "Document 2"}
+        assert data["pagination"]["total_items"] == 2
 
     async def test_get_document_success(self, client, library):
         """Test getting a document by ID."""

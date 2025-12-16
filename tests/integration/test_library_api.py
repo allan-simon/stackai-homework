@@ -86,8 +86,14 @@ class TestLibraryAPI:
         # Assert
         assert response.status_code == 200
         data = response.json()
-        assert isinstance(data, list)
-        assert len(data) == 0
+        assert "data" in data
+        assert "pagination" in data
+        assert isinstance(data["data"], list)
+        assert len(data["data"]) == 0
+        assert data["pagination"]["total_items"] == 0
+        assert data["pagination"]["total_pages"] == 0
+        assert data["pagination"]["page"] == 1
+        assert data["pagination"]["page_size"] == 100
 
     async def test_list_libraries_with_data(self, client):
         """Test listing libraries with data."""
@@ -113,10 +119,16 @@ class TestLibraryAPI:
         # Assert
         assert response.status_code == 200
         data = response.json()
-        assert len(data) == 2
+        assert "data" in data
+        assert "pagination" in data
+        assert len(data["data"]) == 2
         # Libraries should be ordered by created_at DESC (newest first)
-        assert data[0]["name"] == "library-2"
-        assert data[1]["name"] == "library-1"
+        assert data["data"][0]["name"] == "library-2"
+        assert data["data"][1]["name"] == "library-1"
+        assert data["pagination"]["total_items"] == 2
+        assert data["pagination"]["total_pages"] == 1
+        assert data["pagination"]["has_next"] is False
+        assert data["pagination"]["has_previous"] is False
 
     async def test_get_library_success(self, client):
         """Test getting a library by ID."""
@@ -287,3 +299,33 @@ class TestLibraryAPI:
         # Verify deletion
         final_get = await client.get(f"/api/v1/libraries/{library_id}")
         assert final_get.status_code == 404
+
+    async def test_list_libraries_pagination(self, client):
+        """Test pagination for list libraries endpoint."""
+        # Arrange - create 5 libraries (more than would fit on one page if page_size was smaller)
+        for i in range(5):
+            library_data = {
+                "name": f"library-{i}",
+                "description": f"Library {i}",
+                "vector_dimension": 768,
+            }
+            await client.post("/api/v1/libraries", json=library_data)
+
+        # Act & Assert - Test page 1
+        response_page1 = await client.get("/api/v1/libraries?page=1")
+        assert response_page1.status_code == 200
+        data_page1 = response_page1.json()
+        assert data_page1["pagination"]["page"] == 1
+        assert data_page1["pagination"]["page_size"] == 100
+        assert data_page1["pagination"]["total_items"] == 5
+        assert data_page1["pagination"]["total_pages"] == 1
+        assert data_page1["pagination"]["has_next"] is False
+        assert data_page1["pagination"]["has_previous"] is False
+        assert len(data_page1["data"]) == 5
+
+        # Test that page parameter works
+        response_page2 = await client.get("/api/v1/libraries?page=2")
+        assert response_page2.status_code == 200
+        data_page2 = response_page2.json()
+        assert data_page2["pagination"]["page"] == 2
+        assert len(data_page2["data"]) == 0  # No data on page 2 since we only have 5 items
