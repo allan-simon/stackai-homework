@@ -429,16 +429,8 @@ class IVFIndex(VectorIndex):
             "inverted_lists": {
                 str(cluster_id): {
                     "chunk_ids": [str(cid) for cid in data["chunk_ids"]],
-                    "vectors": (
-                        # Handle both list and numpy array formats
-                        data["vectors"].tolist()
-                        if isinstance(data["vectors"], np.ndarray)
-                        else (
-                            [v.tolist() for v in data["vectors"]]
-                            if isinstance(data["vectors"], list)
-                            else []
-                        )
-                    ),
+                    # Vectors are always stored as list of numpy arrays
+                    "vectors": [v.tolist() for v in data["vectors"]],
                 }
                 for cluster_id, data in self._inverted_lists.items()
             },
