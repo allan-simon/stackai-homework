@@ -210,8 +210,9 @@ class IVFIndex(VectorIndex):
         self._centroids = self._train_kmeans(vectors_array)
         self._is_trained = True
 
-        # Initialize inverted lists - store as numpy arrays per cluster for fast access
-        # Structure: {cluster_id: {'chunk_ids': [...], 'vectors': np.array(...)}}
+        # Initialize inverted lists - store as lists for O(1) insertion
+        # Structure: {cluster_id: {'chunk_ids': [...], 'vectors': [...]}}
+        # Vectors are kept as lists and converted to numpy arrays only during search
         self._inverted_lists = {
             i: {"chunk_ids": [], "vectors": []} for i in range(len(self._centroids))
         }
@@ -221,19 +222,12 @@ class IVFIndex(VectorIndex):
         similarities = np.dot(vectors_array, self._centroids.T)  # (n_vectors, n_clusters)
         assignments = np.argmax(similarities, axis=1)  # (n_vectors,)
 
-        # Distribute vectors to inverted lists (collect first, then convert to numpy)
+        # Distribute vectors to inverted lists (keep as lists for O(1) append)
         for idx, (chunk_id, _) in enumerate(training_vectors):
             cluster_id = int(assignments[idx])
             self._inverted_lists[cluster_id]["chunk_ids"].append(chunk_id)
             self._inverted_lists[cluster_id]["vectors"].append(vectors_array[idx])
             self._chunk_to_cluster[chunk_id] = cluster_id
-
-        # Convert vector lists to numpy arrays for fast search
-        for cluster_id in range(len(self._centroids)):
-            if self._inverted_lists[cluster_id]["vectors"]:
-                self._inverted_lists[cluster_id]["vectors"] = np.vstack(
-                    self._inverted_lists[cluster_id]["vectors"]
-                )
 
     def insert(self, chunk_id: ChunkId, vector: list[float] | np.ndarray) -> None:
         """Insert a vector into the index.
@@ -272,19 +266,9 @@ class IVFIndex(VectorIndex):
         # Assign to nearest cluster
         cluster_id = self._assign_to_cluster(vec_array)
 
-        # Add to inverted list (need to rebuild numpy array)
+        # Add to inverted list (O(1) append to list, no memory-intensive vstack)
         self._inverted_lists[cluster_id]["chunk_ids"].append(chunk_id)
-
-        # Append to vectors array
-        current_vectors = self._inverted_lists[cluster_id]["vectors"]
-        if isinstance(current_vectors, np.ndarray) and len(current_vectors) > 0:
-            # Vstack with existing array
-            self._inverted_lists[cluster_id]["vectors"] = np.vstack(
-                [current_vectors, vec_array.reshape(1, -1)]
-            )
-        else:
-            # First vector in cluster
-            self._inverted_lists[cluster_id]["vectors"] = vec_array.reshape(1, -1)
+        self._inverted_lists[cluster_id]["vectors"].append(vec_array)
 
         self._chunk_to_cluster[chunk_id] = cluster_id
 
@@ -355,15 +339,15 @@ class IVFIndex(VectorIndex):
         all_chunk_ids: list[ChunkId] = []
         cluster_vectors: list[np.ndarray] = []
 
-        # Collect vectors from selected clusters (now stored as numpy arrays!)
+        # Collect vectors from selected clusters (convert lists to numpy on-the-fly)
         for cluster_id in nearest_clusters:
             cluster_data = self._inverted_lists[cluster_id]
             chunk_ids = cluster_data["chunk_ids"]
             vectors = cluster_data["vectors"]
 
-            if isinstance(vectors, np.ndarray) and len(vectors) > 0:
+            if len(vectors) > 0:
                 all_chunk_ids.extend(chunk_ids)
-                cluster_vectors.append(vectors)
+                cluster_vectors.append(np.vstack(vectors))
 
         if not cluster_vectors:
             return []
@@ -417,11 +401,10 @@ class IVFIndex(VectorIndex):
         # Remove chunk_id
         chunk_ids.pop(idx)
 
-        # Remove corresponding vector row
+        # Remove corresponding vector from list (O(n) but delete is infrequent)
         vectors = cluster_data["vectors"]
-        if isinstance(vectors, np.ndarray) and len(vectors) > 0:
-            # Delete row at index
-            cluster_data["vectors"] = np.delete(vectors, idx, axis=0)
+        if len(vectors) > 0:
+            vectors.pop(idx)
 
         # Remove from mapping
         del self._chunk_to_cluster[chunk_id]
@@ -444,9 +427,7 @@ class IVFIndex(VectorIndex):
             "inverted_lists": {
                 str(cluster_id): {
                     "chunk_ids": [str(cid) for cid in data["chunk_ids"]],
-                    "vectors": (
-                        data["vectors"].tolist() if isinstance(data["vectors"], np.ndarray) else []
-                    ),
+                    "vectors": [v.tolist() for v in data["vectors"]],
                 }
                 for cluster_id, data in self._inverted_lists.items()
             },
@@ -481,13 +462,15 @@ class IVFIndex(VectorIndex):
             if state["centroids"] is not None:
                 index._centroids = np.array(state["centroids"], dtype=np.float32)
 
-            # Restore inverted lists (new dictionary structure)
+            # Restore inverted lists (keep as lists for O(1) insertion)
             index._inverted_lists = {}
             for cluster_id_str, data in state["inverted_lists"].items():
                 cluster_id = int(cluster_id_str)
                 chunk_ids = [ChunkId(cid_str) for cid_str in data["chunk_ids"]]
                 vectors = (
-                    np.array(data["vectors"], dtype=np.float32) if data["vectors"] else np.array([])
+                    [np.array(vec, dtype=np.float32) for vec in data["vectors"]]
+                    if data["vectors"]
+                    else []
                 )
 
                 index._inverted_lists[cluster_id] = {"chunk_ids": chunk_ids, "vectors": vectors}
