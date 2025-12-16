@@ -346,3 +346,266 @@ class TestLibraryAPI:
         page1_names = {lib["name"] for lib in data_page1["data"]}
         page2_names = {lib["name"] for lib in data_page2["data"]}
         assert len(page1_names & page2_names) == 0  # No overlap
+
+    async def test_document_creation_updates_count(self, client):
+        """Test that creating documents updates document_count."""
+        # Create library
+        library_data = {
+            "name": "test-library-counts",
+            "description": "Test library for count tracking",
+            "vector_dimension": 768,
+            "index_type": "flat",
+        }
+        response = await client.post("/api/v1/libraries", json=library_data)
+        library_id = response.json()["library_id"]
+
+        # Verify initial count is 0
+        response = await client.get(f"/api/v1/libraries/{library_id}")
+        assert response.json()["document_count"] == 0
+
+        # Create first document
+        doc1 = {"title": "Document 1", "content": "Content 1"}
+        response = await client.post(f"/api/v1/libraries/{library_id}/documents", json=doc1)
+        assert response.status_code == 201
+
+        # Verify count is 1
+        response = await client.get(f"/api/v1/libraries/{library_id}")
+        assert response.json()["document_count"] == 1
+
+        # Create second document
+        doc2 = {"title": "Document 2", "content": "Content 2"}
+        response = await client.post(f"/api/v1/libraries/{library_id}/documents", json=doc2)
+        assert response.status_code == 201
+
+        # Verify count is 2
+        response = await client.get(f"/api/v1/libraries/{library_id}")
+        assert response.json()["document_count"] == 2
+
+    async def test_document_deletion_updates_count(self, client):
+        """Test that deleting documents updates document_count."""
+        # Create library
+        library_data = {
+            "name": "test-delete-counts",
+            "description": "Test library",
+            "vector_dimension": 768,
+        }
+        response = await client.post("/api/v1/libraries", json=library_data)
+        library_id = response.json()["library_id"]
+
+        # Create two documents
+        doc1 = {"title": "Doc 1", "content": "Content 1"}
+        doc2 = {"title": "Doc 2", "content": "Content 2"}
+
+        response1 = await client.post(f"/api/v1/libraries/{library_id}/documents", json=doc1)
+        doc1_id = response1.json()["document_id"]
+
+        response2 = await client.post(f"/api/v1/libraries/{library_id}/documents", json=doc2)
+        doc2_id = response2.json()["document_id"]
+
+        # Verify count is 2
+        response = await client.get(f"/api/v1/libraries/{library_id}")
+        assert response.json()["document_count"] == 2
+
+        # Delete first document
+        response = await client.delete(f"/api/v1/documents/{doc1_id}")
+        assert response.status_code == 204
+
+        # Verify count is 1
+        response = await client.get(f"/api/v1/libraries/{library_id}")
+        assert response.json()["document_count"] == 1
+
+        # Delete second document
+        response = await client.delete(f"/api/v1/documents/{doc2_id}")
+        assert response.status_code == 204
+
+        # Verify count is 0
+        response = await client.get(f"/api/v1/libraries/{library_id}")
+        assert response.json()["document_count"] == 0
+
+    async def test_chunk_creation_updates_count(self, client):
+        """Test that creating chunks updates chunk_count."""
+        # Create library
+        library_data = {
+            "name": "test-chunk-counts",
+            "description": "Test library",
+            "vector_dimension": 768,
+        }
+        response = await client.post("/api/v1/libraries", json=library_data)
+        library_id = response.json()["library_id"]
+
+        # Create a document
+        doc = {"title": "Doc with chunks", "content": "Content"}
+        doc_response = await client.post(f"/api/v1/libraries/{library_id}/documents", json=doc)
+        doc_id = doc_response.json()["document_id"]
+
+        # Verify initial chunk count is 0
+        response = await client.get(f"/api/v1/libraries/{library_id}")
+        assert response.json()["chunk_count"] == 0
+
+        # Create first chunk
+        chunk1 = {
+            "start_offset": 0,
+            "end_offset": 7,
+            "vector": [0.1] * 768,
+            "metadata": {"position": 0},
+        }
+        response = await client.post(f"/api/v1/documents/{doc_id}/chunks", json=chunk1)
+        assert response.status_code == 201
+
+        # Verify count is 1
+        response = await client.get(f"/api/v1/libraries/{library_id}")
+        assert response.json()["chunk_count"] == 1
+
+        # Create second chunk
+        chunk2 = {
+            "start_offset": 0,
+            "end_offset": 7,
+            "vector": [0.2] * 768,
+            "metadata": {"position": 1},
+        }
+        response = await client.post(f"/api/v1/documents/{doc_id}/chunks", json=chunk2)
+        assert response.status_code == 201
+
+        # Verify count is 2
+        response = await client.get(f"/api/v1/libraries/{library_id}")
+        assert response.json()["chunk_count"] == 2
+
+    async def test_chunk_deletion_updates_count(self, client):
+        """Test that deleting chunks updates chunk_count."""
+        # Create library
+        library_data = {
+            "name": "test-chunk-delete",
+            "description": "Test library",
+            "vector_dimension": 768,
+        }
+        response = await client.post("/api/v1/libraries", json=library_data)
+        library_id = response.json()["library_id"]
+
+        # Create a document
+        doc = {"title": "Doc with chunks", "content": "Content"}
+        doc_response = await client.post(f"/api/v1/libraries/{library_id}/documents", json=doc)
+        doc_id = doc_response.json()["document_id"]
+
+        # Create two chunks
+        chunk1 = {"start_offset": 0, "end_offset": 7, "vector": [0.1] * 768}
+        chunk2 = {"start_offset": 0, "end_offset": 7, "vector": [0.2] * 768}
+
+        chunk1_response = await client.post(f"/api/v1/documents/{doc_id}/chunks", json=chunk1)
+        chunk1_id = chunk1_response.json()["chunk_id"]
+
+        chunk2_response = await client.post(f"/api/v1/documents/{doc_id}/chunks", json=chunk2)
+        chunk2_id = chunk2_response.json()["chunk_id"]
+
+        # Verify count is 2
+        response = await client.get(f"/api/v1/libraries/{library_id}")
+        assert response.json()["chunk_count"] == 2
+
+        # Delete first chunk
+        response = await client.delete(f"/api/v1/chunks/{chunk1_id}")
+        assert response.status_code == 204
+
+        # Verify count is 1
+        response = await client.get(f"/api/v1/libraries/{library_id}")
+        assert response.json()["chunk_count"] == 1
+
+        # Delete second chunk
+        response = await client.delete(f"/api/v1/chunks/{chunk2_id}")
+        assert response.status_code == 204
+
+        # Verify count is 0
+        response = await client.get(f"/api/v1/libraries/{library_id}")
+        assert response.json()["chunk_count"] == 0
+
+    async def test_cascade_deletion_updates_counts(self, client):
+        """Test that cascading deletions correctly update counts with SQL COUNT."""
+        # Create library
+        library_data = {
+            "name": "test-cascade",
+            "description": "Test cascade deletion",
+            "vector_dimension": 768,
+        }
+        response = await client.post("/api/v1/libraries", json=library_data)
+        library_id = response.json()["library_id"]
+
+        # Create a document
+        doc = {"title": "Doc to delete", "content": "Content"}
+        doc_response = await client.post(f"/api/v1/libraries/{library_id}/documents", json=doc)
+        doc_id = doc_response.json()["document_id"]
+
+        # Create a chunk
+        chunk = {"start_offset": 0, "end_offset": 7, "vector": [0.1] * 768}
+        await client.post(f"/api/v1/documents/{doc_id}/chunks", json=chunk)
+
+        # Verify counts before deletion
+        response = await client.get(f"/api/v1/libraries/{library_id}")
+        data = response.json()
+        assert data["document_count"] == 1
+        assert data["chunk_count"] == 1
+
+        # Delete document (chunks cascade via DB FK)
+        response = await client.delete(f"/api/v1/documents/{doc_id}")
+        assert response.status_code == 204
+
+        # Verify both counts are 0 (SQL COUNT handles cascade correctly)
+        response = await client.get(f"/api/v1/libraries/{library_id}")
+        data = response.json()
+        assert data["document_count"] == 0
+        assert data["chunk_count"] == 0  # ✅ Works correctly with SQL COUNT
+
+    async def test_multiple_documents_and_chunks_count(self, client):
+        """Test counts with multiple documents each containing multiple chunks."""
+        # Create library
+        library_data = {
+            "name": "test-multiple",
+            "description": "Test multiple docs and chunks",
+            "vector_dimension": 768,
+        }
+        response = await client.post("/api/v1/libraries", json=library_data)
+        library_id = response.json()["library_id"]
+
+        # Create two documents
+        doc1_response = await client.post(
+            f"/api/v1/libraries/{library_id}/documents",
+            json={"title": "Doc 1", "content": "Content 1"},
+        )
+        doc1_id = doc1_response.json()["document_id"]
+
+        doc2_response = await client.post(
+            f"/api/v1/libraries/{library_id}/documents",
+            json={"title": "Doc 2", "content": "Content 2"},
+        )
+        doc2_id = doc2_response.json()["document_id"]
+
+        # Verify document count is 2
+        response = await client.get(f"/api/v1/libraries/{library_id}")
+        assert response.json()["document_count"] == 2
+
+        # Create 2 chunks for doc1
+        await client.post(
+            f"/api/v1/documents/{doc1_id}/chunks",
+            json={"start_offset": 0, "end_offset": 7, "vector": [0.1] * 768},
+        )
+        await client.post(
+            f"/api/v1/documents/{doc1_id}/chunks",
+            json={"start_offset": 0, "end_offset": 7, "vector": [0.2] * 768},
+        )
+
+        # Create 3 chunks for doc2
+        await client.post(
+            f"/api/v1/documents/{doc2_id}/chunks",
+            json={"start_offset": 0, "end_offset": 7, "vector": [0.3] * 768},
+        )
+        await client.post(
+            f"/api/v1/documents/{doc2_id}/chunks",
+            json={"start_offset": 0, "end_offset": 7, "vector": [0.4] * 768},
+        )
+        await client.post(
+            f"/api/v1/documents/{doc2_id}/chunks",
+            json={"start_offset": 0, "end_offset": 7, "vector": [0.5] * 768},
+        )
+
+        # Verify final counts
+        response = await client.get(f"/api/v1/libraries/{library_id}")
+        data = response.json()
+        assert data["document_count"] == 2
+        assert data["chunk_count"] == 5
