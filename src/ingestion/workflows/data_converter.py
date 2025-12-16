@@ -32,12 +32,20 @@ class MessagePackPayloadConverter(EncodingPayloadConverter):
         return "binary/msgpack"
 
     def to_payload(self, value) -> Payload:
-        """Serialize value to MessagePack."""
-        data = msgpack.packb(value, use_bin_type=True)
-        return Payload(
-            metadata={"encoding": self.encoding.encode()},
-            data=data,
-        )
+        """Serialize value to MessagePack.
+
+        Falls back to next converter if value cannot be serialized.
+        """
+        try:
+            data = msgpack.packb(value, use_bin_type=True)
+            return Payload(
+                metadata={"encoding": self.encoding.encode()},
+                data=data,
+            )
+        except (TypeError, AttributeError) as e:
+            # Cannot serialize this type (e.g., dataclasses, custom objects)
+            # Let the next converter (JSONPlainPayloadConverter) handle it
+            raise TypeError(f"MessagePack cannot serialize {type(value).__name__}") from e
 
     def from_payload(self, payload: Payload, type_hint=None):
         """Deserialize MessagePack to value."""
