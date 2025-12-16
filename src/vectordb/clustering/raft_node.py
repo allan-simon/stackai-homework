@@ -304,9 +304,10 @@ class RaftNode:
             logger.debug(f"Node {self.node_id}: _become_candidate() completed, releasing lock...")
 
         # Start election outside the lock to avoid re-entrancy issues
-        logger.debug(f"Node {self.node_id}: Lock released, about to call _start_election()")
-        await self._start_election()
-        logger.debug(f"Node {self.node_id}: _start_election() completed")
+        # Run as separate task so it won't be cancelled if election timer is reset
+        logger.debug(f"Node {self.node_id}: Lock released, creating _start_election() task")
+        asyncio.create_task(self._start_election())
+        logger.debug(f"Node {self.node_id}: _start_election() task created")
 
     def _reset_heartbeat_timer(self) -> None:
         """Reset the heartbeat timer (leaders only).

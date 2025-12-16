@@ -53,9 +53,9 @@ services:
       # Raft Configuration
       - RAFT_NODE_ID=node-1
       - RAFT_NODES=node-1@node-1:8000,node-2@node-2:8000,node-3@node-3:8000
-      - RAFT_ELECTION_TIMEOUT_MIN_MS=150
-      - RAFT_ELECTION_TIMEOUT_MAX_MS=300
-      - RAFT_HEARTBEAT_INTERVAL_MS=50
+      - RAFT_ELECTION_TIMEOUT_MIN_MS=3000
+      - RAFT_ELECTION_TIMEOUT_MAX_MS=5000
+      - RAFT_HEARTBEAT_INTERVAL_MS=500
       # Temporal Configuration
       - TEMPORAL_HOST=temporal:7233
       - TEMPORAL_NAMESPACE=default
@@ -101,9 +101,9 @@ services:
       # Raft Configuration
       - RAFT_NODE_ID=node-2
       - RAFT_NODES=node-1@node-1:8000,node-2@node-2:8000,node-3@node-3:8000
-      - RAFT_ELECTION_TIMEOUT_MIN_MS=150
-      - RAFT_ELECTION_TIMEOUT_MAX_MS=300
-      - RAFT_HEARTBEAT_INTERVAL_MS=50
+      - RAFT_ELECTION_TIMEOUT_MIN_MS=3000
+      - RAFT_ELECTION_TIMEOUT_MAX_MS=5000
+      - RAFT_HEARTBEAT_INTERVAL_MS=500
       # Temporal Configuration
       - TEMPORAL_HOST=temporal:7233
       - TEMPORAL_NAMESPACE=default
@@ -149,9 +149,9 @@ services:
       # Raft Configuration
       - RAFT_NODE_ID=node-3
       - RAFT_NODES=node-1@node-1:8000,node-2@node-2:8000,node-3@node-3:8000
-      - RAFT_ELECTION_TIMEOUT_MIN_MS=150
-      - RAFT_ELECTION_TIMEOUT_MAX_MS=300
-      - RAFT_HEARTBEAT_INTERVAL_MS=50
+      - RAFT_ELECTION_TIMEOUT_MIN_MS=3000
+      - RAFT_ELECTION_TIMEOUT_MAX_MS=5000
+      - RAFT_HEARTBEAT_INTERVAL_MS=500
       # Temporal Configuration
       - TEMPORAL_HOST=temporal:7233
       - TEMPORAL_NAMESPACE=default
