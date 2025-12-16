@@ -85,6 +85,11 @@ class DocumentService:
             f"Created document: {created.document_id} ({created.title}) in library {created.library_id}"
         )
 
+        # Increment library's document count
+        library.increment_document_count()
+        await self.library_repo.update(library)
+        logger.debug(f"Incremented document count for library {library_id}")
+
         return self._to_response(created)
 
     async def get_document(self, document_id: str) -> DocumentResponse:
@@ -190,10 +195,23 @@ class DocumentService:
         if document is None:
             raise ResourceNotFoundError("Document", document_id)
 
+        # Get library to decrement count
+        library = await self.library_repo.get_by_id(document.library_id)
+        if library is None:
+            logger.warning(
+                f"Library {document.library_id} not found when deleting document {document_id}"
+            )
+
         # Delete the document (chunks cascade via DB FK constraint)
         deleted = await self.document_repo.delete(document_id)
         if not deleted:
             raise ResourceNotFoundError("Document", document_id)
+
+        # Decrement library's document count
+        if library:
+            library.decrement_document_count()
+            await self.library_repo.update(library)
+            logger.debug(f"Decremented document count for library {document.library_id}")
 
         logger.info(f"Deleted document: {document_id}")
 
