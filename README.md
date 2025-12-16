@@ -137,6 +137,22 @@ async with index.write():   # Exclusive writer
 
 Async over threading: simpler reasoning, no GIL, fits FastAPI.
 
+### 5. Durable Execution (Temporal)
+
+Temporal orchestrates RAG (Retrieval-Augmented Generation) pipelines with automatic recovery:
+
+**Workflow implemented:** Query preprocessing → Vector search → Reranking → Answer generation
+
+**Why Temporal:**
+- Durable execution: survives crashes without manual checkpointing
+- Automatic retries with exponential backoff
+- Observable: workflow history visible in Temporal UI
+- Testable: deterministic replay for debugging
+
+**Use case:** Long-running document processing pipelines where individual steps might fail (API timeouts, rate limits, etc.) but the overall workflow must complete.
+
+Details: [`docs/temporal-setup.md`](docs/temporal-setup.md)
+
 ---
 
 ## Testing
