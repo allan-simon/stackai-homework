@@ -30,6 +30,6 @@ spec:
         pathType: Prefix
         backend:
           service:
-            name: vectordb
+            name: vectordb-raft
             port:
               number: 80
