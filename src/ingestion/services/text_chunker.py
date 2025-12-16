@@ -48,6 +48,11 @@ class TextChunker:
         """
         logger.info(f"Starting text chunking for {filename}: {len(text)} chars")
 
+        # Skip empty text - can't create valid chunks with 0 length
+        if not text.strip():
+            logger.info(f"Skipping empty text for {filename}")
+            return
+
         if len(text) <= self.chunk_size:
             # Text is small enough to be a single chunk
             yield TextChunk(
