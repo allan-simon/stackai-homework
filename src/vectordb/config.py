@@ -95,8 +95,8 @@ class Settings(BaseSettings):
     # Cohere API (for text-to-embedding conversion)
     # Required for text search endpoint
     cohere_api_key: str = Field(
-        ...,
-        description="Cohere API key for embedding generation (required)",
+        default="test-cohere-api-key",
+        description="Cohere API key for embedding generation (use 'test-cohere-api-key' for testing)",
     )
 
     # LLM API (for RAG answer generation)
@@ -110,8 +110,8 @@ class Settings(BaseSettings):
         description="LLM API endpoint URL",
     )
     llm_api_key: str = Field(
-        default="",
-        description="LLM API key (optional for some providers)",
+        default="test-llm-api-key",
+        description="LLM API key (use 'test-llm-api-key' for testing)",
     )
     llm_model: str = Field(
         default="claude-3-haiku-20240307",
