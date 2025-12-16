@@ -2,7 +2,8 @@
 
 import pytest
 from pathlib import Path
-from vectordb.storage import Database, SCHEMA_VERSION
+from vectordb.storage import Database
+from vectordb.storage.migrations import MIGRATIONS
 
 
 @pytest.fixture
@@ -56,12 +57,14 @@ async def test_schema_tables_created(temp_db: Database):
 
 
 async def test_schema_version_stored(temp_db: Database):
-    """Test that schema version is correctly stored."""
+    """Test that schema version timestamp is correctly stored."""
     async with temp_db.connection() as conn:
         cursor = await conn.execute("SELECT value FROM _schema_metadata WHERE key='schema_version'")
         row = await cursor.fetchone()
         assert row is not None
-        assert int(row[0]) == SCHEMA_VERSION
+        # Should be the latest migration timestamp
+        latest_timestamp = list(MIGRATIONS.keys())[-1]
+        assert row[0] == latest_timestamp
 
 
 async def test_foreign_keys_enabled(temp_db: Database):
@@ -105,11 +108,12 @@ async def test_database_reset(temp_db: Database):
         cursor = await conn.execute("SELECT value FROM _schema_metadata WHERE key='test_key'")
         assert await cursor.fetchone() is None
 
-        # But schema version should be set
+        # But schema version timestamp should be set
         cursor = await conn.execute("SELECT value FROM _schema_metadata WHERE key='schema_version'")
         row = await cursor.fetchone()
         assert row is not None
-        assert int(row[0]) == SCHEMA_VERSION
+        latest_timestamp = list(MIGRATIONS.keys())[-1]
+        assert row[0] == latest_timestamp
 
 
 async def test_multiple_connections(temp_db: Database):
