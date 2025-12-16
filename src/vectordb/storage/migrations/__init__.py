@@ -23,6 +23,11 @@ migrate_2025_01_20_14_00_00_remove_count_columns = (
     _mod2.migrate_2025_01_20_14_00_00_remove_count_columns
 )
 
+_mod3 = importlib.import_module(".2025_12_17_02_00_00_add_idempotency_keys", package=__package__)
+migrate_2025_12_17_02_00_00_add_idempotency_keys = (
+    _mod3.migrate_2025_12_17_02_00_00_add_idempotency_keys
+)
+
 
 def _discover_migrations() -> dict[str, Callable[[aiosqlite.Connection], Awaitable[None]]]:
     """Auto-discover migration files and register them by timestamp.
