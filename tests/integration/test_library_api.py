@@ -301,31 +301,48 @@ class TestLibraryAPI:
         assert final_get.status_code == 404
 
     async def test_list_libraries_pagination(self, client):
-        """Test pagination for list libraries endpoint."""
-        # Arrange - create 5 libraries (more than would fit on one page if page_size was smaller)
-        for i in range(5):
+        """Test pagination for list libraries endpoint with multiple pages."""
+        # Arrange - create 150 libraries to span multiple pages (page_size = 100)
+        for i in range(150):
             library_data = {
-                "name": f"library-{i}",
+                "name": f"library-{i:03d}",  # Zero-padded for consistent sorting
                 "description": f"Library {i}",
                 "vector_dimension": 768,
             }
             await client.post("/api/v1/libraries", json=library_data)
 
-        # Act & Assert - Test page 1
+        # Act & Assert - Test page 1 (should have 100 items)
         response_page1 = await client.get("/api/v1/libraries?page=1")
         assert response_page1.status_code == 200
         data_page1 = response_page1.json()
         assert data_page1["pagination"]["page"] == 1
         assert data_page1["pagination"]["page_size"] == 100
-        assert data_page1["pagination"]["total_items"] == 5
-        assert data_page1["pagination"]["total_pages"] == 1
-        assert data_page1["pagination"]["has_next"] is False
+        assert data_page1["pagination"]["total_items"] == 150
+        assert data_page1["pagination"]["total_pages"] == 2
+        assert data_page1["pagination"]["has_next"] is True
         assert data_page1["pagination"]["has_previous"] is False
-        assert len(data_page1["data"]) == 5
+        assert len(data_page1["data"]) == 100
 
-        # Test that page parameter works
+        # Test page 2 (should have 50 items)
         response_page2 = await client.get("/api/v1/libraries?page=2")
         assert response_page2.status_code == 200
         data_page2 = response_page2.json()
         assert data_page2["pagination"]["page"] == 2
-        assert len(data_page2["data"]) == 0  # No data on page 2 since we only have 5 items
+        assert data_page2["pagination"]["page_size"] == 100
+        assert data_page2["pagination"]["total_items"] == 150
+        assert data_page2["pagination"]["total_pages"] == 2
+        assert data_page2["pagination"]["has_next"] is False
+        assert data_page2["pagination"]["has_previous"] is True
+        assert len(data_page2["data"]) == 50
+
+        # Test page 3 (should be empty)
+        response_page3 = await client.get("/api/v1/libraries?page=3")
+        assert response_page3.status_code == 200
+        data_page3 = response_page3.json()
+        assert data_page3["pagination"]["page"] == 3
+        assert len(data_page3["data"]) == 0
+
+        # Verify no duplicate items across pages
+        page1_names = {lib["name"] for lib in data_page1["data"]}
+        page2_names = {lib["name"] for lib in data_page2["data"]}
+        assert len(page1_names & page2_names) == 0  # No overlap
