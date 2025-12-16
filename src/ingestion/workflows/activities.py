@@ -463,20 +463,19 @@ async def chunk_files(
 
             else:
                 # Text chunking for everything else (including other code types for now)
-                text_chunks = text_chunker.chunk_text(content, file_path)
-                chunks = [chunk.content for chunk in text_chunks]
-                metadata = [
-                    {
-                        "type": "text",
-                        "char_start": chunk.char_start,
-                        "char_end": chunk.char_end,
-                        "chunk_index": chunk.chunk_index,
-                    }
-                    for chunk in text_chunks
-                ]
-                # Clean up intermediate objects immediately
-                text_chunks.clear()
-                del text_chunks
+                # Iterate once through the generator to build both lists
+                chunks = []
+                metadata = []
+                for chunk in text_chunker.chunk_text(content, file_path):
+                    chunks.append(chunk.content)
+                    metadata.append(
+                        {
+                            "type": "text",
+                            "char_start": chunk.char_start,
+                            "char_end": chunk.char_end,
+                            "chunk_index": chunk.chunk_index,
+                        }
+                    )
 
             # Clean up file content immediately after processing
             del content

@@ -32,16 +32,48 @@ services:
       retries: 3
       start_period: 5s
 
+  # ==========================================
+  # Temporal - Durable Execution Platform
+  # ==========================================
+
+  postgresql:
+    image: postgres:15-alpine
+    container_name: temporal-postgresql
+    environment:
+      - POSTGRES_PASSWORD=temporal
+      - POSTGRES_USER=temporal
+      - POSTGRES_DB=temporal
+    ports:
+      - "5432:5432"
+    volumes:
+      - temporal-postgres-data:/var/lib/postgresql/data
+    networks:
+      - demo-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U temporal"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   temporal:
-    image: temporalio/auto-setup:latest
+    image: temporalio/auto-setup:1.22.4
     container_name: temporal-server
     ports:
-      - "7233:7233"  # gRPC endpoint
-      - "8233:8233"  # Web UI
+      - "7233:7233"
     environment:
-      - DB=sqlite
-      - DB_FILENAME=/tmp/temporal.db
-      - DYNAMIC_CONFIG_FILE_PATH=config/dynamicconfig/development-sql.yaml
+      - DB=postgresql
+      - DB_PORT=5432
+      - POSTGRES_USER=temporal
+      - POSTGRES_PWD=temporal
+      - POSTGRES_SEEDS=postgresql
+      - NUM_HISTORY_SHARDS=1
+      - SKIP_SCHEMA_SETUP=false
+    networks:
+      - demo-network
+    depends_on:
+      postgresql:
+        condition: service_healthy
     restart: unless-stopped
 
   temporal-worker:
@@ -68,3 +100,9 @@ services:
 volumes:
   vectordb-data:
     driver: local
+  temporal-postgres-data:
+    driver: local
+
+networks:
+  demo-network:
+    driver: bridge
