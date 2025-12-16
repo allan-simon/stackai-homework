@@ -160,16 +160,23 @@ class ChunkRepository(BaseRepository[Chunk]):
             rows = await cursor.fetchall()
             return [self._row_to_chunk(row) for row in rows]
 
-    async def list_by_document(self, document_id: DocumentId) -> list[Chunk]:
-        """Retrieve all chunks for a specific document.
+    async def list_by_document(
+        self, document_id: DocumentId, limit: int | None = None, offset: int = 0
+    ) -> list[Chunk]:
+        """Retrieve all chunks for a specific document with optional pagination.
 
         Args:
             document_id: ID of the document
+            limit: Maximum number of chunks to return (None for all)
+            offset: Number of chunks to skip
 
         Returns:
             List of chunks in the document
         """
         sql = "SELECT * FROM chunks WHERE document_id = ? ORDER BY created_at ASC"
+
+        if limit is not None:
+            sql += f" LIMIT {limit} OFFSET {offset}"
 
         async with self.db.connection() as conn:
             cursor = await conn.execute(sql, (document_id,))
