@@ -4,10 +4,17 @@
 # - 3-node Raft cluster (distributed consensus)
 # - Frontend (UI for interacting with the API)
 # - Temporal durable execution (RAG workflow)
+# - Chaos Monkey (randomly disrupts nodes to show resilience)
 # - Full observability (Temporal UI, Raft status endpoints)
 #
 # Usage:
 #   docker-compose -f docker/docker-compose.full-demo.yml up
+#
+#   # Disable chaos monkey:
+#   CHAOS_ENABLED=false docker-compose -f docker/docker-compose.full-demo.yml up
+#
+#   # Watch chaos monkey logs:
+#   docker logs -f chaos-monkey
 #
 # Access:
 #   Frontend:      http://localhost:3000
@@ -16,6 +23,10 @@
 #   Node 3 API:    http://localhost:8003
 #   Temporal UI:   http://localhost:8080
 #   Raft Status:   http://localhost:8001/raft/status
+#
+# Chaos Monkey:
+#   Randomly stops vectordb nodes every 30-120s for 15s to demonstrate
+#   Raft cluster resilience. Watch the logs to see it in action!
 
 services:
   # ==========================================
@@ -289,6 +300,36 @@ services:
       - demo-network
     depends_on:
       - temporal
+      - node-1
+      - node-2
+      - node-3
+    restart: unless-stopped
+
+  # ==========================================
+  # Chaos Monkey - Resilience Demonstration
+  # ==========================================
+
+  chaos-monkey:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.chaos-monkey
+    container_name: chaos-monkey
+    environment:
+      # Which containers to randomly disrupt
+      - CHAOS_TARGETS=vectordb-node-1,vectordb-node-2,vectordb-node-3
+      # How often to cause chaos (seconds)
+      - CHAOS_MIN_INTERVAL=30
+      - CHAOS_MAX_INTERVAL=120
+      # How long to keep node down (seconds)
+      - CHAOS_DISRUPTION_DURATION=15
+      # Enable/disable chaos (set to 'false' to disable)
+      - CHAOS_ENABLED=${CHAOS_ENABLED:-true}
+    volumes:
+      # Access to Docker socket to control containers
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - demo-network
+    depends_on:
       - node-1
       - node-2
       - node-3
