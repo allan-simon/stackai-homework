@@ -12,6 +12,7 @@ Design:
 - Uses Cohere Rerank API (state-of-the-art reranker)
 - Falls back gracefully if API unavailable
 - Configurable top_n for cost control
+- Circuit breaker protection against Cohere API failures
 """
 
 import logging
@@ -20,6 +21,7 @@ from typing import Any, List
 import cohere
 
 from vectordb.config import settings
+from vectordb.resilience.circuit_breaker_custom import CircuitBreaker
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +43,16 @@ class RerankService:
         self.client = cohere.AsyncClient(settings.cohere_api_key)
         self.model = "rerank-english-v3.0"  # Latest Cohere rerank model
 
+        # Initialize circuit breaker for Cohere Rerank API protection
+        self._circuit_breaker = CircuitBreaker(
+            name="cohere_rerank",
+            failure_threshold=5,  # Open circuit after 5 consecutive failures
+            reset_timeout=30,  # Wait 30s before trying half_open
+            success_threshold=2,  # Need 2 successes in half_open to close
+        )
+
+        logger.info("RerankService initialized with Cohere API and circuit breaker")
+
     async def rerank(
         self,
         query: str,
@@ -48,6 +60,9 @@ class RerankService:
         top_n: int | None = None,
     ) -> List[dict[str, Any]]:
         """Rerank documents by relevance to query.
+
+        Protected by circuit breaker to prevent cascading failures when Cohere API is down.
+        Falls back gracefully to original document order if reranking fails.
 
         Args:
             query: User's query text
@@ -58,7 +73,7 @@ class RerankService:
             Reranked list of documents with updated scores
 
         Raises:
-            Exception: If Cohere API fails
+            Exception: If Cohere API fails (falls back to original order)
 
         The returned documents include:
         - Original fields (content, chunk_id, document_id, metadata)
@@ -71,7 +86,8 @@ class RerankService:
 
         logger.info(f"Reranking {len(documents)} documents with query: '{query[:50]}...'")
 
-        try:
+        @self._circuit_breaker.protect
+        async def _call_cohere_rerank() -> List[dict[str, Any]]:
             # Extract text content for reranking
             texts = [doc["content"] for doc in documents]
 
@@ -100,9 +116,10 @@ class RerankService:
                 reranked_docs.append(original_doc)
 
             logger.info(f"Reranking complete: returned {len(reranked_docs)} documents")
-
             return reranked_docs
 
+        try:
+            return await _call_cohere_rerank()
         except Exception as e:
             logger.error(f"Reranking failed: {e}")
             # On failure, return original documents (graceful degradation)
