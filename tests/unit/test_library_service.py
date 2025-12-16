@@ -23,8 +23,8 @@ def mock_repository():
 
 @pytest.fixture
 def library_service(mock_repository):
-    """Create a LibraryService with mock repository."""
-    return LibraryService(mock_repository)
+    """Create a LibraryService with mock repository (single-node mode, no Raft)."""
+    return LibraryService(mock_repository, write_coordinator=None)
 
 
 @pytest.fixture

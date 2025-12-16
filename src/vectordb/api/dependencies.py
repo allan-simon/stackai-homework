@@ -48,16 +48,22 @@ def get_index_manager(request: Request) -> IndexManager:
 
 def get_library_service(
     repository: Annotated[LibraryRepository, Depends(get_library_repository)],
+    request: Request,
 ) -> LibraryService:
-    return LibraryService(repository)
+    # Get write coordinator if Raft is enabled
+    write_coordinator = getattr(request.app.state, "write_coordinator", None)
+    return LibraryService(repository, write_coordinator)
 
 
 def get_document_service(
     document_repo: Annotated[DocumentRepository, Depends(get_document_repository)],
     library_repo: Annotated[LibraryRepository, Depends(get_library_repository)],
     chunk_repo: Annotated[ChunkRepository, Depends(get_chunk_repository)],
+    request: Request,
 ) -> DocumentService:
-    return DocumentService(document_repo, library_repo, chunk_repo)
+    # Get write coordinator if Raft is enabled
+    write_coordinator = getattr(request.app.state, "write_coordinator", None)
+    return DocumentService(document_repo, library_repo, chunk_repo, write_coordinator)
 
 
 def get_chunk_service(
