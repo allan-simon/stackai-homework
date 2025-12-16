@@ -1,112 +1,183 @@
-# Claude Development Notes
+# Development Notes
 
-## Core Rules
+General development practices and testing guidelines.
 
-1. ❌ **DON'T touch `/vagrant` directory** - that's a different workspace
-2. ✅ **DO use your own workspace:** `/home/vagrant/workspace/homework-stackai-*`
-3. ✅ **DO set up your environment** from your workspace
-4. ✅ **DO test locally** before creating a PR
-
-## Workspace Setup
-
-You'll be working in a workspace directory like:
-```
-/home/vagrant/workspace/homework-stackai-XXXXXXXX
-```
-
-**First thing to do:** Fix the Python environment to use YOUR workspace, not `/vagrant`
-
-### Check Current Setup
-
-```bash
-$ python -c "import vectordb; print(vectordb.__file__)"
-/vagrant/src/vectordb/...  # ❌ Wrong! Using /vagrant
-```
-
-### Fix It
-
-Reinstall the package from YOUR workspace using `uv`:
-```bash
-uv pip install -e /home/vagrant/workspace/homework-stackai-XXXXXXXX
-# Or simply (from your workspace directory):
-uv pip install -e .
-```
-
-### Verify It Worked
-
-```bash
-$ python -c "import vectordb; print(vectordb.__file__)"
-/home/vagrant/workspace/homework-stackai-XXXXXXXX/src/vectordb/...  # ✅ Correct!
-```
+---
 
 ## Development Workflow
 
-1. **First time:** Fix Python environment (see above)
-2. Make your code changes
-3. **Run tests locally** - they should pass!
-   ```bash
-   pytest tests/integration/test_raft_election_lock_bug.py -v
-   ```
-4. Commit your changes
-5. Push to GitHub
-6. Create PR
-7. CI runs full test suite as final validation
+1. Make code changes
+2. Run tests locally - they should pass before pushing
+3. Commit and push
+4. CI validates everything
 
-## Why This Matters
+**Key principle:** Test locally first, use CI for final validation.
 
-- `/vagrant` is a separate workspace on a different branch
-- If Python imports from `/vagrant`, you're testing old code
-- You need to test YOUR changes before pushing
-- CI is for final validation, not primary testing
+---
 
 ## Testing
 
-Run tests locally to verify your changes:
-
 ```bash
-# Run specific test file
+# Run specific test
 pytest tests/integration/test_raft_election_lock_bug.py -v
 
 # Run all tests
 pytest
 
-# Run with coverage
+# With coverage
 pytest --cov=vectordb tests/
 ```
 
-If imports are still coming from `/vagrant`, you forgot step 1 (reinstall package).
+**Coverage target:** 85%+
 
-## Mock Patching with Module-Level Imports
+---
 
-When writing tests that mock imports:
+## Mock Patching Guidelines
+
+When writing tests with mocks:
 
 **Golden Rule: Patch where the name is USED, not where it's DEFINED**
 
 ```python
 # In production code (raft_node.py):
-from vectordb.clustering.raft_rpc import RaftRPCClient  # Module-level import
+from vectordb.clustering.raft_rpc import RaftRPCClient
 
 # In test - patch where it's USED:
 patch("vectordb.clustering.raft_node.RaftRPCClient")  # ✅ Correct
-patch("vectordb.clustering.raft_rpc.RaftRPCClient")   # ❌ Won't work
+patch("vectordb.clustering.raft_rpc.RaftRPCClient")   # ❌ Wrong
 ```
 
 **Why?**
-- With module-level imports, the name is bound when the module loads
-- Patching the source won't affect already-imported names
+- Module-level imports bind the name when the module loads
+- Patching the source doesn't affect already-imported names
 - Must patch in the namespace where it's used
 
-**With local imports (inside functions):**
-```python
-# In production code:
-def foo():
-    from some_module import SomeClass  # Local import at runtime
-
-# In test:
-patch("some_module.SomeClass")  # ✅ Works (import happens at call time)
-```
-
-**However:** Prefer module-level imports for:
+**Prefer module-level imports:**
 - Better performance (import once, not per call)
 - Clearer dependencies (all imports at top)
 - Standard Python convention
+
+---
+
+## Code Style
+
+- Type hints throughout (validated with mypy)
+- Async/await for I/O operations
+- Early returns for clarity
+- Docstrings for public APIs
+- SOLID principles
+
+**Formatters:**
+- Black for code formatting
+- Ruff for linting
+- Pre-commit hooks enforce these
+
+---
+
+## Project Structure
+
+```
+src/vectordb/
+├── api/           # FastAPI endpoints
+├── domain/        # Models, exceptions
+├── services/      # Business logic
+├── repositories/  # Data access
+├── indexing/      # Vector algorithms
+└── clustering/    # Raft consensus
+```
+
+Follow DDD principles:
+- API → Services → Repositories → Domain
+- Services contain business logic, not endpoints
+- Repositories abstract persistence
+
+---
+
+## Common Patterns
+
+### Service Layer
+```python
+class DocumentService:
+    def __init__(self, doc_repo: DocumentRepository):
+        self.doc_repo = doc_repo
+
+    async def create_document(self, library_id: str, doc: DocumentCreate):
+        # Business logic here
+        return await self.doc_repo.create(...)
+```
+
+### Repository Pattern
+```python
+class DocumentRepository(ABC):
+    @abstractmethod
+    async def create(self, doc: Document) -> Document:
+        pass
+```
+
+### Dependency Injection
+```python
+def get_service(repo: Annotated[Repo, Depends(get_repo)]) -> Service:
+    return Service(repo)
+
+@router.post("/")
+async def endpoint(service: Annotated[Service, Depends(get_service)]):
+    return await service.do_something()
+```
+
+---
+
+## Testing Best Practices
+
+**Prefer behavior over mocks:**
+```python
+# Not: mock_repo.create.assert_called_once()
+# Instead: doc = await repo.get(doc_id); assert doc.name == expected
+```
+
+**Use in-memory repositories for tests:**
+- Clearer failure messages
+- Tests survive refactoring
+- Actually test behavior
+
+**Event-based synchronization:**
+```python
+# Not: await asyncio.sleep(0.1)
+# Instead: await node.wait_for_commit(index)
+```
+
+---
+
+## Async Guidelines
+
+- All I/O should be async (database, network, file)
+- CPU-bound work can be sync (numpy operations)
+- Use `asyncio.gather()` for concurrent operations
+- Avoid blocking calls in async functions
+
+```python
+# Good
+async def fetch_data():
+    async with session.get(url) as resp:
+        return await resp.json()
+
+# Bad - blocking in async
+async def bad():
+    time.sleep(1)  # Blocks event loop!
+```
+
+---
+
+## Git Workflow
+
+- Small, focused commits
+- Descriptive commit messages
+- Run tests before pushing
+- Use pre-commit hooks
+
+**Commit message format:**
+```
+Brief description (50 chars)
+
+- More detailed explanation if needed
+- What changed and why
+```
