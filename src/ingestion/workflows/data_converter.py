@@ -69,11 +69,16 @@ class GzipPayloadCodec(PayloadCodec):
             # Compress the payload data
             compressed_data = gzip.compress(payload.data, compresslevel=6)
 
+            # Store original encoding before adding gzip
+            # We'll restore it when decompressing
+            original_encoding = payload.metadata.get("encoding", b"")
+
             # Create new payload with compressed data
             compressed_payload = Payload(
                 metadata={
                     **payload.metadata,
                     "encoding": self.encoding.encode(),
+                    "original-encoding": original_encoding,
                 },
                 data=compressed_data,
             )
@@ -94,9 +99,17 @@ class GzipPayloadCodec(PayloadCodec):
             # Decompress the data
             decompressed_data = gzip.decompress(payload.data)
 
-            # Create new payload with decompressed data
-            # Remove the gzip encoding metadata
-            metadata = {k: v for k, v in payload.metadata.items() if k != "encoding"}
+            # Restore original encoding from before compression
+            original_encoding = payload.metadata.get("original-encoding", b"")
+
+            # Create new payload with decompressed data and original encoding
+            metadata = {
+                k: v
+                for k, v in payload.metadata.items()
+                if k not in ("encoding", "original-encoding")
+            }
+            metadata["encoding"] = original_encoding
+
             decompressed_payload = Payload(
                 metadata=metadata,
                 data=decompressed_data,
