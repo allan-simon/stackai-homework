@@ -3,9 +3,12 @@
 import asyncio
 
 import pytest
-import pybreaker
 
-from vectordb.resilience.circuit_breaker import CircuitBreaker, CircuitBreakerState
+from vectordb.resilience.circuit_breaker_custom import (
+    CircuitBreaker,
+    CircuitBreakerError,
+    CircuitState,
+)
 
 
 class TestCircuitBreaker:
@@ -17,7 +20,7 @@ class TestCircuitBreaker:
         return CircuitBreaker(
             name="test_service",
             failure_threshold=3,  # Open after 3 failures
-            timeout_duration=1,  # Wait 1s before half_open
+            reset_timeout=1,  # Wait 1s before half_open
             success_threshold=2,  # Need 2 successes to close
         )
 
@@ -35,7 +38,7 @@ class TestCircuitBreaker:
             assert result == "success"
 
         # Circuit should remain closed
-        assert breaker.current_state == "closed"
+        assert breaker.state == "closed"
 
     @pytest.mark.asyncio
     async def test_failures_open_circuit(self, breaker):
@@ -51,10 +54,10 @@ class TestCircuitBreaker:
                 await failing_call()
 
         # Circuit should now be open
-        assert breaker.current_state == "open"
+        assert breaker.state == "open"
 
         # Next call should be blocked immediately (CircuitBreakerError)
-        with pytest.raises(pybreaker.CircuitBreakerError):
+        with pytest.raises(CircuitBreakerError):
             await failing_call()
 
     @pytest.mark.asyncio
@@ -70,7 +73,7 @@ class TestCircuitBreaker:
             with pytest.raises(ValueError):
                 await failing_call()
 
-        assert breaker.current_state == "open"
+        assert breaker.state == "open"
 
         # Wait for timeout (1 second)
         await asyncio.sleep(1.1)
@@ -85,7 +88,7 @@ class TestCircuitBreaker:
 
         # The circuit should now allow a call (half-open state)
         # This call will fail and circuit goes back to open
-        assert breaker.current_state in ["open", "half-open"]
+        assert breaker.state in ["open", "half-open"]
 
     @pytest.mark.asyncio
     async def test_half_open_to_closed_after_successes(self, breaker):
@@ -105,7 +108,7 @@ class TestCircuitBreaker:
             with pytest.raises(ValueError):
                 await conditional_call()
 
-        assert breaker.current_state == "open"
+        assert breaker.state == "open"
 
         # Wait for timeout to allow half_open
         await asyncio.sleep(1.1)
@@ -119,7 +122,7 @@ class TestCircuitBreaker:
         assert result2 == "success"
 
         # Circuit should now be closed
-        assert breaker.current_state == "closed"
+        assert breaker.state == "closed"
 
     @pytest.mark.asyncio
     async def test_get_stats(self, breaker):
@@ -137,9 +140,9 @@ class TestCircuitBreaker:
         stats = breaker.get_stats()
         assert stats["name"] == "test_service"
         assert stats["state"] == "closed"
-        assert stats["fail_count"] == 0
-        assert stats["fail_max"] == 3
-        assert stats["timeout_duration"] == 1
+        assert stats["failure_count"] == 0
+        assert stats["failure_threshold"] == 3
+        assert stats["reset_timeout"] == 1
 
     @pytest.mark.asyncio
     async def test_mixed_success_and_failure(self, breaker):
@@ -167,12 +170,12 @@ class TestCircuitBreaker:
         assert result == "success"
 
         # Circuit should still be closed (only 2 consecutive failures, need 3)
-        assert breaker.current_state == "closed"
+        assert breaker.state == "closed"
 
     @pytest.mark.asyncio
     async def test_prometheus_metrics_updated(self, breaker):
         """Test that Prometheus metrics are updated on calls."""
-        from vectordb.resilience.circuit_breaker import (
+        from vectordb.resilience.circuit_breaker_custom import (
             circuit_breaker_state,
             circuit_breaker_successes_total,
         )
@@ -197,4 +200,4 @@ class TestCircuitBreaker:
 
         # State should still be CLOSED
         new_state = circuit_breaker_state.labels(service_name="test_service")._value.get()
-        assert new_state == CircuitBreakerState.CLOSED
+        assert new_state == CircuitState.CLOSED

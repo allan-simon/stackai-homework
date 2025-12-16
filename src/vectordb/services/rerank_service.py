@@ -87,7 +87,7 @@ class RerankService:
         logger.info(f"Reranking {len(documents)} documents with query: '{query[:50]}...'")
 
         @self._circuit_breaker.protect
-        async def _call_cohere_rerank():
+        async def _call_cohere_rerank() -> List[dict[str, Any]]:
             # Extract text content for reranking
             texts = [doc["content"] for doc in documents]
 

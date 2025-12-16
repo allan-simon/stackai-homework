@@ -90,7 +90,7 @@ class EmbeddingService:
             raise ValueError("Text cannot be empty")
 
         @self._circuit_breaker.protect
-        async def _call_cohere_api():
+        async def _call_cohere_api() -> list[float]:
             logger.debug(f"Generating embedding for text (length: {len(text)} chars)")
 
             response = await self._client.embed(texts=[text], model=model, input_type=input_type)
@@ -150,7 +150,7 @@ class EmbeddingService:
             raise ValueError("Texts list cannot be empty")
 
         @self._circuit_breaker.protect
-        async def _call_cohere_api():
+        async def _call_cohere_api() -> list[list[float]]:
             logger.debug(f"Generating embeddings for {len(texts)} texts in batch")
 
             response = await self._client.embed(texts=texts, model=model, input_type=input_type)

@@ -121,7 +121,7 @@ class LLMService:
             raise ValueError("Chunks list cannot be empty")
 
         @self._circuit_breaker.protect
-        async def _call_llm_api():
+        async def _call_llm_api() -> str:
             # Format the RAG prompt with retrieved chunks
             prompt = self._format_rag_prompt(query, chunks)
 
