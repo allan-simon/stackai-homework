@@ -31,9 +31,8 @@ class LibraryRepository(BaseRepository[Library]):
         sql = """
             INSERT INTO libraries (
                 library_id, name, description, vector_dimension,
-                index_type, index_config, metadata,
-                document_count, chunk_count, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                index_type, index_config, metadata, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """
         params = (
             library.library_id,
@@ -43,8 +42,6 @@ class LibraryRepository(BaseRepository[Library]):
             library.index_type,
             json.dumps(library.index_config),
             json.dumps(library.metadata),
-            library.document_count,
-            library.chunk_count,
             library.created_at.isoformat(),
         )
 
