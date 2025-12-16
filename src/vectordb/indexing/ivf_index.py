@@ -345,10 +345,8 @@ class IVFIndex(VectorIndex):
             chunk_ids = cluster_data["chunk_ids"]
             vectors = cluster_data["vectors"]
 
-            # Convert list to numpy array (lazy evaluation)
             if len(vectors) > 0:
                 all_chunk_ids.extend(chunk_ids)
-                # Vectors are always stored as lists after the O(n²) fix
                 cluster_vectors.append(np.vstack(vectors))
 
         if not cluster_vectors:
@@ -429,7 +427,6 @@ class IVFIndex(VectorIndex):
             "inverted_lists": {
                 str(cluster_id): {
                     "chunk_ids": [str(cid) for cid in data["chunk_ids"]],
-                    # Vectors are always stored as list of numpy arrays
                     "vectors": [v.tolist() for v in data["vectors"]],
                 }
                 for cluster_id, data in self._inverted_lists.items()
