@@ -88,6 +88,8 @@ Three algorithms from scratch:
 
 All use cosine similarity. Implementations: `src/vectordb/indexing/`
 
+**Performance:** See [`benchmarks/README.md`](benchmarks/README.md) for detailed benchmarks and [`VECTORIZATION_RESULTS.md`](VECTORIZATION_RESULTS.md) for optimization results.
+
 ### 2. Distributed Consensus (Raft)
 
 ```mermaid
