@@ -69,8 +69,8 @@ services:
     networks:
       - demo-network
     depends_on:
-      temporal:
-        condition: service_started
+      temporal-init:
+        condition: service_completed_successfully
       postgresql:
         condition: service_started
     restart: unless-stopped
@@ -117,8 +117,8 @@ services:
     networks:
       - demo-network
     depends_on:
-      temporal:
-        condition: service_started
+      temporal-init:
+        condition: service_completed_successfully
       postgresql:
         condition: service_started
     restart: unless-stopped
@@ -165,8 +165,8 @@ services:
     networks:
       - demo-network
     depends_on:
-      temporal:
-        condition: service_started
+      temporal-init:
+        condition: service_completed_successfully
       postgresql:
         condition: service_started
     restart: unless-stopped
@@ -241,6 +241,34 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  temporal-init:
+    image: temporalio/admin-tools:1.22.4
+    container_name: temporal-init
+    environment:
+      - TEMPORAL_CLI_ADDRESS=temporal:7233
+    networks:
+      - demo-network
+    depends_on:
+      - temporal
+    command: >
+      sh -c "
+      echo 'Waiting for Temporal server and creating namespace...';
+      for i in \$$(seq 1 30); do
+        if tctl --namespace default namespace register --retention 7 2>/dev/null; then
+          echo 'Namespace created successfully';
+          exit 0;
+        fi;
+        if tctl --namespace default namespace describe 2>/dev/null; then
+          echo 'Namespace already exists';
+          exit 0;
+        fi;
+        echo 'Waiting for Temporal... attempt '\$$i'/30';
+        sleep 2;
+      done;
+      echo 'Timeout waiting for Temporal' && exit 1;
+      "
+    restart: "no"
+
   temporal-ui:
     image: temporalio/ui:2.21.3
     container_name: temporal-ui
@@ -271,10 +299,14 @@ services:
     networks:
       - demo-network
     depends_on:
-      - temporal
-      - node-1
-      - node-2
-      - node-3
+      temporal-init:
+        condition: service_completed_successfully
+      node-1:
+        condition: service_started
+      node-2:
+        condition: service_started
+      node-3:
+        condition: service_started
     restart: unless-stopped
 
   ingestion-worker:
@@ -299,10 +331,14 @@ services:
     networks:
       - demo-network
     depends_on:
-      - temporal
-      - node-1
-      - node-2
-      - node-3
+      temporal-init:
+        condition: service_completed_successfully
+      node-1:
+        condition: service_started
+      node-2:
+        condition: service_started
+      node-3:
+        condition: service_started
     restart: unless-stopped
 
   # ==========================================
