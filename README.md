@@ -113,7 +113,7 @@ Full Raft with:
 
 Intentionally skipped: linearizable reads, log compaction, dynamic membership (not needed at current scale).
 
-Details: [`LEADER_FOLLOWER.md`](LEADER_FOLLOWER.md) - includes design decisions, what's missing, why custom Raft is educational but not production-ready.
+Details: [`docs/LEADER_FOLLOWER.md`](docs/LEADER_FOLLOWER.md) - includes design decisions, what's missing, why custom Raft is educational but not production-ready.
 
 ### 3. Persistence
 
@@ -287,7 +287,7 @@ docker/                  # Docker configs
 
 ## Documentation
 
-- [`LEADER_FOLLOWER.md`](LEADER_FOLLOWER.md) - Raft deep-dive (23KB)
+- [`docs/LEADER_FOLLOWER.md`](docs/LEADER_FOLLOWER.md) - Raft deep-dive (23KB)
 - [`docs/INDEX_PERSISTENCE.md`](docs/INDEX_PERSISTENCE.md) - Persistence details
 - [`docker/DEMO-GUIDE.md`](docker/DEMO-GUIDE.md) - Demo script
 - [`src/vectordb_sdk/README.md`](src/vectordb_sdk/README.md) - SDK docs
