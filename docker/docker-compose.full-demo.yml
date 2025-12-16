@@ -244,6 +244,8 @@ services:
   temporal-init:
     image: temporalio/admin-tools:1.22.4
     container_name: temporal-init
+    environment:
+      - TEMPORAL_CLI_ADDRESS=temporal:7233
     networks:
       - demo-network
     depends_on:
