@@ -54,8 +54,6 @@ services:
 
   temporal:
     image: temporalio/auto-setup:1.22.4
-    ports:
-      - "${TEMPORAL_PORT:-7233}:7233"
     environment:
       - DB=postgresql
       - DB_PORT=5432
