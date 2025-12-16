@@ -43,6 +43,7 @@ class VectorDBClient:
         api_key: Optional API key for authentication (if enabled)
         timeout: Request timeout in seconds (default: 30)
         raft_aware: Enable Raft leader discovery (default: True if multiple nodes provided)
+        transport: Optional custom HTTPX transport (e.g., ASGITransport for testing)
 
     Examples:
         # Single node
@@ -68,6 +69,7 @@ class VectorDBClient:
         api_key: str | None = None,
         timeout: float = 30.0,
         raft_aware: bool | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
     ):
         # Handle both single URL, comma-separated URLs, and list of nodes
         if isinstance(base_url, list):
@@ -87,6 +89,7 @@ class VectorDBClient:
 
         self.api_key = api_key
         self.timeout = timeout
+        self.transport = transport  # Optional custom transport (e.g., ASGITransport for testing)
         self._client: httpx.AsyncClient | None = None
         self._leader_url: str | None = None  # Discovered leader URL
 
@@ -132,8 +135,8 @@ class VectorDBClient:
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
 
-        # Discover leader if in Raft mode
-        if self.raft_aware:
+        # Discover leader if in Raft mode (skip if using custom transport for testing)
+        if self.raft_aware and not self.transport:
             leader = await self._discover_leader()
             if leader:
                 self._leader_url = leader
@@ -141,11 +144,20 @@ class VectorDBClient:
             else:
                 logger.warning("Leader not found, using first node")
 
-        self._client = httpx.AsyncClient(
-            base_url=self.base_url,
-            headers=headers,
-            timeout=self.timeout,
-        )
+        # Use custom transport if provided (e.g., ASGITransport for testing)
+        if self.transport:
+            self._client = httpx.AsyncClient(
+                base_url=self.base_url,
+                headers=headers,
+                timeout=self.timeout,
+                transport=self.transport,
+            )
+        else:
+            self._client = httpx.AsyncClient(
+                base_url=self.base_url,
+                headers=headers,
+                timeout=self.timeout,
+            )
         return self
 
     async def __aexit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
