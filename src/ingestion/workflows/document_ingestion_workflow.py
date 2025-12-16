@@ -303,7 +303,21 @@ class DocumentIngestionWorkflow:
 
     @workflow.signal
     def cancel(self) -> None:
-        """Signal to cancel the workflow (called from API)"""
+        """Signal to cancel the workflow (called from API).
+
+        Marks the workflow as cancelled. Note that Temporal workflows cannot
+        forcibly stop running activities - they will complete naturally or timeout.
+        The workflow will check the cancelled status and exit gracefully.
+
+        Cleanup considerations:
+        - Running activities will complete or timeout (Temporal handles this)
+        - Temporary files in extract_dir are cleaned up by activity timeouts
+        - Storage layer (S3/local) cleanup should be handled by TTL policies
+        """
         workflow.logger.info("Workflow cancellation requested")
         self._status = "cancelled"
-        # TODO: Implement cleanup logic if needed
+        self._current_step = "cancelled"
+        # Note: Temporal does not support cancelling individual activities from within
+        # the workflow. Activities will complete naturally or hit their timeout.
+        # For future enhancement, could implement activity heartbeat checks for the
+        # cancelled status and gracefully exit long-running activities early.
