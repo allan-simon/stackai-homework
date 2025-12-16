@@ -81,11 +81,34 @@ async def test_library(library_repo):
 
 @pytest.fixture
 async def test_document(document_repo, test_library):
-    """Create a test document."""
+    """Create a test document with content for offset-based chunks."""
+    # Content that tests will extract from using offsets
+    # Each test will use specific offsets to extract their needed content
+    content_pieces = [
+        "Target chunk",  # 0-12
+        "Perfect match",  # 12-25
+        "Close match",  # 25-36
+        "Medium match",  # 36-48
+        "Poor match",  # 48-58
+        "Very poor match",  # 58-73
+        "Test",  # 73-77
+        "Python chunk",  # 77-89
+        "Python old",  # 89-99
+        "JavaScript chunk",  # 99-115
+        "John's chunk",  # 115-127
+        "Jane's chunk",  # 127-139
+        "Chunk 0",  # 139-146
+        "Chunk 1",  # 146-153
+        "Chunk 2",  # 153-160
+        "Chunk 3",  # 160-167
+        "Chunk 4",  # 167-174
+    ]
+    document_content = "".join(content_pieces)
+
     document = Document.create(
         library_id=test_library.library_id,
         title="Test Document",
-        content="Document for search testing",
+        content=document_content,
         metadata={"source": "test"},
     )
     return await document_repo.create(document)
@@ -102,7 +125,10 @@ class TestSearchService:
         # Create a chunk with a specific vector
         target_vector = [1.0, 0.0, 0.0]
         chunk_data = ChunkCreate(
-            content="Target chunk", vector=target_vector, metadata={"type": "target"}
+            start_offset=0,
+            end_offset=12,
+            vector=target_vector,
+            metadata={"type": "target"},
         )
         await chunk_service.create_chunk(test_document.document_id, chunk_data)
 
@@ -122,16 +148,17 @@ class TestSearchService:
     ):
         """Test that search returns k most similar results."""
         # Create multiple chunks with varying similarity to [1, 0, 0]
-        vectors_and_content = [
-            ([1.0, 0.0, 0.0], "Perfect match"),
-            ([0.9, 0.1, 0.0], "Close match"),
-            ([0.5, 0.5, 0.0], "Medium match"),
-            ([0.0, 1.0, 0.0], "Poor match"),
-            ([0.0, 0.0, 1.0], "Very poor match"),
+        # Offsets from document: "Target chunkPerfect matchClose matchMedium matchPoor matchVery poor matchTest"
+        vectors_and_offsets = [
+            ([1.0, 0.0, 0.0], 12, 25),  # "Perfect match"
+            ([0.9, 0.1, 0.0], 25, 36),  # "Close match"
+            ([0.5, 0.5, 0.0], 36, 48),  # "Medium match"
+            ([0.0, 1.0, 0.0], 48, 58),  # "Poor match"
+            ([0.0, 0.0, 1.0], 58, 73),  # "Very poor match"
         ]
 
-        for vector, content in vectors_and_content:
-            chunk_data = ChunkCreate(content=content, vector=vector, metadata={})
+        for vector, start, end in vectors_and_offsets:
+            chunk_data = ChunkCreate(start_offset=start, end_offset=end, vector=vector, metadata={})
             await chunk_service.create_chunk(test_document.document_id, chunk_data)
 
         # Search for top 3 results
@@ -157,13 +184,20 @@ class TestSearchService:
         """Test that metadata filters are applied correctly."""
         # Create chunks with different metadata
         chunks_data = [
-            ([1.0, 0.0, 0.0], "Python chunk", {"language": "python", "year": 2024}),
-            ([0.9, 0.1, 0.0], "Python old", {"language": "python", "year": 2020}),
-            ([0.8, 0.2, 0.0], "JavaScript chunk", {"language": "javascript", "year": 2024}),
+            ([1.0, 0.0, 0.0], 77, 89, {"language": "python", "year": 2024}),  # "Python chunk"
+            ([0.9, 0.1, 0.0], 89, 99, {"language": "python", "year": 2020}),  # "Python old"
+            (
+                [0.8, 0.2, 0.0],
+                99,
+                115,
+                {"language": "javascript", "year": 2024},
+            ),  # "JavaScript chunk"
         ]
 
-        for vector, content, metadata in chunks_data:
-            chunk_data = ChunkCreate(content=content, vector=vector, metadata=metadata)
+        for vector, start, end, metadata in chunks_data:
+            chunk_data = ChunkCreate(
+                start_offset=start, end_offset=end, vector=vector, metadata=metadata
+            )
             await chunk_service.create_chunk(test_document.document_id, chunk_data)
 
         # Search with filter for Python chunks from 2024
@@ -185,12 +219,14 @@ class TestSearchService:
         """Test that nested metadata filters work with dot notation."""
         # Create chunks with nested metadata
         chunks_data = [
-            ([1.0, 0.0, 0.0], "John's chunk", {"author": {"name": "John", "age": 30}}),
-            ([0.9, 0.1, 0.0], "Jane's chunk", {"author": {"name": "Jane", "age": 25}}),
+            ([1.0, 0.0, 0.0], 115, 127, {"author": {"name": "John", "age": 30}}),  # "John's chunk"
+            ([0.9, 0.1, 0.0], 127, 139, {"author": {"name": "Jane", "age": 25}}),  # "Jane's chunk"
         ]
 
-        for vector, content, metadata in chunks_data:
-            chunk_data = ChunkCreate(content=content, vector=vector, metadata=metadata)
+        for vector, start, end, metadata in chunks_data:
+            chunk_data = ChunkCreate(
+                start_offset=start, end_offset=end, vector=vector, metadata=metadata
+            )
             await chunk_service.create_chunk(test_document.document_id, chunk_data)
 
         # Search with nested filter
@@ -206,8 +242,10 @@ class TestSearchService:
         self, search_service, chunk_service, test_library, test_document
     ):
         """Test that vectors can be excluded from response for bandwidth savings."""
-        # Create a chunk
-        chunk_data = ChunkCreate(content="Test", vector=[1.0, 0.0, 0.0], metadata={})
+        # Create a chunk (offset 73-77 for "Test")
+        chunk_data = ChunkCreate(
+            start_offset=73, end_offset=77, vector=[1.0, 0.0, 0.0], metadata={}
+        )
         await chunk_service.create_chunk(test_document.document_id, chunk_data)
 
         # Search with include_vectors=False (default)
@@ -261,7 +299,9 @@ class TestSearchService:
         self, search_service, chunk_service, test_library, test_document
     ):
         """Test that response includes the query vector dimension."""
-        chunk_data = ChunkCreate(content="Test", vector=[1.0, 0.0, 0.0], metadata={})
+        chunk_data = ChunkCreate(
+            start_offset=73, end_offset=77, vector=[1.0, 0.0, 0.0], metadata={}
+        )
         await chunk_service.create_chunk(test_document.document_id, chunk_data)
 
         request = SearchRequest(query_vector=[1.0, 0.0, 0.0], k=1)
@@ -274,10 +314,13 @@ class TestSearchService:
         self, search_service, chunk_service, test_library, test_document
     ):
         """Test that search without filters returns all matching results."""
-        # Create multiple chunks
+        # Create multiple chunks (offsets: 139-146, 146-153, 153-160, 160-167, 167-174)
         for i in range(5):
+            start = 139 + i * 7
+            end = start + 7
             chunk_data = ChunkCreate(
-                content=f"Chunk {i}",
+                start_offset=start,
+                end_offset=end,
                 vector=[1.0 - i * 0.1, i * 0.1, 0.0],
                 metadata={"index": i},
             )
@@ -296,11 +339,14 @@ class TestSearchService:
         self, search_service, chunk_service, test_library, test_document
     ):
         """Test that filters reduce the number of results."""
-        # Create chunks with different tags
+        # Create chunks with different tags (offsets: 139-146, 146-153, 153-160, 160-167, 167-174)
         for i in range(5):
             tag = "important" if i < 2 else "normal"
+            start = 139 + i * 7
+            end = start + 7
             chunk_data = ChunkCreate(
-                content=f"Chunk {i}",
+                start_offset=start,
+                end_offset=end,
                 vector=[1.0 - i * 0.1, i * 0.1, 0.0],
                 metadata={"tag": tag},
             )

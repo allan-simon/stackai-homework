@@ -115,10 +115,10 @@ class SearchService:
                 query_dimension=len(search_request.query_vector),
             )
 
-        # Fetch full chunk details from database
+        # Fetch full chunk details from database with content extracted via SQL
         chunk_ids = [chunk_id for chunk_id, _ in search_results]
         chunk_ids_str = [str(cid) for cid in chunk_ids]
-        chunks = await self.chunk_repo.get_by_ids(chunk_ids_str)
+        chunks = await self.chunk_repo.get_by_ids_with_content(chunk_ids_str)
 
         # Create a mapping of chunk_id -> (chunk, score) for easy lookup
         chunk_map = {chunk.chunk_id: chunk for chunk in chunks}

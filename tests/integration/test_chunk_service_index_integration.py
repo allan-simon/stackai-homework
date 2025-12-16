@@ -94,9 +94,9 @@ class TestChunkServiceIndexIntegration:
         self, chunk_service, index_manager, test_document, test_library
     ):
         """Test that a created chunk can be immediately found via index search."""
-        # Create a chunk
+        # Create a chunk with offsets (document content: "Test content")
         vector = [0.1, 0.2, 0.3]
-        chunk_data = ChunkCreate(content="Test chunk", vector=vector, metadata={})
+        chunk_data = ChunkCreate(start_offset=0, end_offset=4, vector=vector, metadata={})
 
         result = await chunk_service.create_chunk(test_document.document_id, chunk_data)
 
@@ -124,7 +124,12 @@ class TestChunkServiceIndexIntegration:
 
         chunk_ids = []
         for i, vector in enumerate(vectors):
-            chunk_data = ChunkCreate(content=f"Chunk {i}", vector=vector, metadata={"index": i})
+            # Use sequential offsets: 0-4, 4-8, 8-12
+            start = i * 4
+            end = start + 4
+            chunk_data = ChunkCreate(
+                start_offset=start, end_offset=end, vector=vector, metadata={"index": i}
+            )
             result = await chunk_service.create_chunk(test_document.document_id, chunk_data)
             chunk_ids.append(result.chunk_id)
 
@@ -149,7 +154,7 @@ class TestChunkServiceIndexIntegration:
         """Test that updating a chunk's vector updates the index."""
         # Create initial chunk
         initial_vector = [1.0, 0.0, 0.0]
-        chunk_data = ChunkCreate(content="Test chunk", vector=initial_vector, metadata={})
+        chunk_data = ChunkCreate(start_offset=0, end_offset=4, vector=initial_vector, metadata={})
         chunk = await chunk_service.create_chunk(test_document.document_id, chunk_data)
 
         # Update with new vector
@@ -182,7 +187,7 @@ class TestChunkServiceIndexIntegration:
         """Test that updating only content doesn't change the index."""
         # Create chunk
         vector = [1.0, 0.0, 0.0]
-        chunk_data = ChunkCreate(content="Original content", vector=vector, metadata={})
+        chunk_data = ChunkCreate(start_offset=0, end_offset=4, vector=vector, metadata={})
         chunk = await chunk_service.create_chunk(test_document.document_id, chunk_data)
 
         # Get index size before update
@@ -208,7 +213,7 @@ class TestChunkServiceIndexIntegration:
         """Test that a deleted chunk is removed from the index."""
         # Create chunk
         vector = [1.0, 0.0, 0.0]
-        chunk_data = ChunkCreate(content="Test chunk", vector=vector, metadata={})
+        chunk_data = ChunkCreate(start_offset=0, end_offset=4, vector=vector, metadata={})
         chunk = await chunk_service.create_chunk(test_document.document_id, chunk_data)
 
         # Verify it's in the index
@@ -239,7 +244,10 @@ class TestChunkServiceIndexIntegration:
 
         chunk_ids = []
         for i, vector in enumerate(vectors):
-            chunk_data = ChunkCreate(content=f"Chunk {i}", vector=vector, metadata={})
+            # Use sequential offsets: 0-4, 4-8, 8-12
+            start = i * 4
+            end = start + 4
+            chunk_data = ChunkCreate(start_offset=start, end_offset=end, vector=vector, metadata={})
             result = await chunk_service.create_chunk(test_document.document_id, chunk_data)
             chunk_ids.append(result.chunk_id)
 
@@ -270,7 +278,7 @@ class TestChunkServiceIndexIntegration:
     @pytest.mark.asyncio
     async def test_create_chunk_with_nonexistent_document_fails(self, chunk_service):
         """Test that creating a chunk with invalid document fails gracefully."""
-        chunk_data = ChunkCreate(content="Test", vector=[0.1, 0.2, 0.3], metadata={})
+        chunk_data = ChunkCreate(start_offset=0, end_offset=4, vector=[0.1, 0.2, 0.3], metadata={})
 
         with pytest.raises(ResourceNotFoundError, match="Document"):
             await chunk_service.create_chunk("nonexistent-doc-id", chunk_data)
@@ -282,7 +290,7 @@ class TestChunkServiceIndexIntegration:
         """Test that the index persists across multiple operations."""
         # Create a chunk
         vector1 = [1.0, 0.0, 0.0]
-        chunk_data1 = ChunkCreate(content="Chunk 1", vector=vector1, metadata={})
+        chunk_data1 = ChunkCreate(start_offset=0, end_offset=6, vector=vector1, metadata={})
         chunk1 = await chunk_service.create_chunk(test_document.document_id, chunk_data1)
 
         # Get index (should have 1 entry)
@@ -291,7 +299,7 @@ class TestChunkServiceIndexIntegration:
 
         # Create another chunk
         vector2 = [0.0, 1.0, 0.0]
-        chunk_data2 = ChunkCreate(content="Chunk 2", vector=vector2, metadata={})
+        chunk_data2 = ChunkCreate(start_offset=6, end_offset=12, vector=vector2, metadata={})
         chunk2 = await chunk_service.create_chunk(test_document.document_id, chunk_data2)
 
         # Index should now have 2 entries

@@ -129,6 +129,39 @@ class ChunkRepository(BaseRepository[Chunk]):
             rows = await cursor.fetchall()
             return [self._row_to_chunk(row) for row in rows]
 
+    async def get_by_ids_with_content(self, chunk_ids: list[str]) -> list[Chunk]:
+        """Retrieve multiple chunks with content extracted via SQL SUBSTR.
+
+        Uses a JOIN with SQL's SUBSTR function to extract chunk content
+        directly in the query, avoiding separate document fetches.
+
+        Args:
+            chunk_ids: List of chunk IDs to retrieve
+
+        Returns:
+            List of chunks with extracted content (may be fewer than requested if some don't exist)
+        """
+        if not chunk_ids:
+            return []
+
+        # Build SQL with parameterized placeholders for each ID
+        placeholders = ",".join("?" * len(chunk_ids))
+        sql = f"""
+            SELECT
+                chunks.chunk_id, chunks.document_id, chunks.start_offset,
+                chunks.end_offset,
+                SUBSTR(documents.content, chunks.start_offset + 1, chunks.end_offset - chunks.start_offset) as content,
+                chunks.vector, chunks.metadata, chunks.created_at
+            FROM chunks
+            JOIN documents ON chunks.document_id = documents.document_id
+            WHERE chunks.chunk_id IN ({placeholders})
+        """
+
+        async with self.db.connection() as conn:
+            cursor = await conn.execute(sql, chunk_ids)
+            rows = await cursor.fetchall()
+            return [self._row_to_chunk(row) for row in rows]
+
     @override
     async def update(self, chunk: Chunk) -> Chunk:
         """Update an existing chunk.
