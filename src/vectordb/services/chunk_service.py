@@ -137,11 +137,6 @@ class ChunkService:
                 f"and added to index for library {document.library_id}"
             )
 
-        # Increment library's chunk count (for both Raft and direct paths)
-        library.increment_chunk_count()
-        await self.library_repo.update(library)
-        logger.debug(f"Incremented chunk count for library {document.library_id}")
-
         return self._to_response(created)
 
     async def get_chunk(self, chunk_id: str) -> ChunkResponse:
@@ -275,17 +270,6 @@ class ChunkService:
         # Remove from index
         index = await self.index_manager.get_index(document.library_id)
         index.delete(chunk.chunk_id)
-
-        # Decrement library's chunk count
-        library = await self.library_repo.get_by_id(document.library_id)
-        if library:
-            library.decrement_chunk_count()
-            await self.library_repo.update(library)
-            logger.debug(f"Decremented chunk count for library {document.library_id}")
-        else:
-            logger.warning(
-                f"Library {document.library_id} not found when deleting chunk {chunk_id}"
-            )
 
         logger.info(f"Deleted chunk: {chunk_id} from database and index")
 
