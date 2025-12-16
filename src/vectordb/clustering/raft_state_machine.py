@@ -5,6 +5,7 @@ storage layer. It deserializes Raft log entries and applies them to the appropri
 repositories (chunks, documents, libraries).
 """
 
+import asyncio
 import logging
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Optional
@@ -54,6 +55,11 @@ class RaftStateMachine:
     times (though Raft ensures they're only applied once in practice).
     """
 
+    # Index operation retry configuration
+    INDEX_RETRY_ATTEMPTS = 3
+    INDEX_RETRY_DELAY_BASE = 0.1  # 100ms base delay
+    INDEX_RETRY_MAX_DELAY = 2.0  # 2s max delay
+
     def __init__(
         self,
         chunk_repo: ChunkRepository,
@@ -73,6 +79,58 @@ class RaftStateMachine:
         self.document_repo = document_repo
         self.library_repo = library_repo
         self.index_manager = index_manager
+
+    async def _retry_index_operation(
+        self,
+        operation_name: str,
+        operation_fn: Any,
+    ) -> bool:
+        """Retry an index operation with exponential backoff.
+
+        Args:
+            operation_name: Name of the operation for logging
+            operation_fn: Callable (sync or async) that performs the index operation
+
+        Returns:
+            True if operation succeeded, False if all retries failed
+        """
+        last_error = None
+
+        for attempt in range(1, self.INDEX_RETRY_ATTEMPTS + 1):
+            try:
+                # Call the operation (handle both sync and async)
+                result = operation_fn()
+                if asyncio.iscoroutine(result):
+                    await result
+
+                if attempt == 1:
+                    logger.info(f"{operation_name} succeeded")
+                else:
+                    logger.info(
+                        f"{operation_name} succeeded on attempt {attempt}/{self.INDEX_RETRY_ATTEMPTS}"
+                    )
+                return True
+
+            except Exception as e:
+                last_error = e
+                if attempt < self.INDEX_RETRY_ATTEMPTS:
+                    # Calculate exponential backoff delay
+                    delay = min(
+                        self.INDEX_RETRY_DELAY_BASE * (2 ** (attempt - 1)),
+                        self.INDEX_RETRY_MAX_DELAY,
+                    )
+                    logger.warning(
+                        f"{operation_name} failed (attempt {attempt}/{self.INDEX_RETRY_ATTEMPTS}): {e}. "
+                        f"Retrying in {delay:.2f}s..."
+                    )
+                    await asyncio.sleep(delay)
+                else:
+                    logger.critical(
+                        f"{operation_name} failed after {self.INDEX_RETRY_ATTEMPTS} attempts: {last_error}. "
+                        "DATA INCONSISTENCY: Chunk exists in database but NOT in index!"
+                    )
+
+        return False
 
     async def apply_log_entry(self, entry: LogEntry) -> None:
         """Apply a committed log entry to the database.
@@ -151,15 +209,25 @@ class RaftStateMachine:
 
         # Add to vector index if IndexManager is available
         if self.index_manager and "library_id" in command:
-            try:
-                index = await self.index_manager.get_index(command["library_id"])
-                index.insert(chunk.chunk_id, chunk.vector)
+            index = await self.index_manager.get_index(command["library_id"])
+
+            # Retry index insert with exponential backoff
+            success = await self._retry_index_operation(
+                operation_name=f"Index insert for chunk {chunk.chunk_id}",
+                operation_fn=lambda: index.insert(chunk.chunk_id, chunk.vector),
+            )
+
+            if success:
                 logger.info(
                     f"Created chunk {chunk.chunk_id} and added to index for library {command['library_id']}"
                 )
-            except Exception as e:
-                logger.error(f"Failed to add chunk {chunk.chunk_id} to index: {e}")
-                # Don't fail the entire operation if index update fails
+            else:
+                # Log critical error - this is a data consistency issue
+                # Chunk exists in DB but NOT in index (search won't find it)
+                logger.critical(
+                    f"CRITICAL: Chunk {chunk.chunk_id} created in database but FAILED to add to index "
+                    f"after {self.INDEX_RETRY_ATTEMPTS} retries. DATA INCONSISTENCY DETECTED!"
+                )
         else:
             logger.info(f"Created chunk {chunk.chunk_id} (no index update)")
 
