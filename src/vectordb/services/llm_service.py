@@ -8,6 +8,7 @@ Design considerations for future extraction:
 - Async interface for scalability
 - Clear error handling and retry logic
 - Can be deployed as a separate service with minimal changes
+- Circuit breaker protection against LLM API failures
 """
 
 import logging
@@ -16,6 +17,7 @@ from typing import List
 import httpx
 
 from ..config import settings
+from ..resilience.circuit_breaker_custom import CircuitBreaker
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +65,17 @@ class LLMService:
         self._model = model or settings.llm_model
         self._client = httpx.AsyncClient(timeout=60.0)
 
-        logger.info(f"LLMService initialized: url={self._api_url}, model={self._model}")
+        # Initialize circuit breaker for LLM API protection
+        self._circuit_breaker = CircuitBreaker(
+            name="llm_api",
+            failure_threshold=5,  # Open circuit after 5 consecutive failures
+            reset_timeout=30,  # Wait 30s before trying half_open
+            success_threshold=2,  # Need 2 successes in half_open to close
+        )
+
+        logger.info(
+            f"LLMService initialized with circuit breaker: url={self._api_url}, model={self._model}"
+        )
 
     async def generate_answer(
         self,
@@ -76,6 +88,8 @@ class LLMService:
 
         This method formats a RAG prompt with the retrieved chunks and sends it
         to the configured LLM API to generate a natural language answer.
+
+        Protected by circuit breaker to prevent cascading failures when LLM API is down.
 
         Supports Anthropic API format (Claude models).
 
@@ -91,6 +105,7 @@ class LLMService:
         Raises:
             ValueError: If query or chunks are empty
             Exception: If LLM API call fails
+            CircuitBreakerError: If circuit breaker is open
 
         Example:
             >>> service = LLMService()
@@ -105,7 +120,8 @@ class LLMService:
         if not chunks:
             raise ValueError("Chunks list cannot be empty")
 
-        try:
+        @self._circuit_breaker.protect
+        async def _call_llm_api() -> str:
             # Format the RAG prompt with retrieved chunks
             prompt = self._format_rag_prompt(query, chunks)
 
@@ -157,6 +173,8 @@ class LLMService:
 
             return answer
 
+        try:
+            return await _call_llm_api()
         except httpx.HTTPStatusError as e:
             logger.error(f"LLM API error (HTTP {e.response.status_code}): {e}")
             raise Exception(

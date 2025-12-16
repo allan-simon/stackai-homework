@@ -1,13 +1,15 @@
 """Integration tests for VectorDB Python SDK.
 
-These tests require a running VectorDB server.
-Run with: pytest tests/integration/test_sdk.py
+These tests use ASGI transport to test the SDK against the FastAPI app
+without requiring a running server.
 """
 
 import random
 
 import pytest
+from httpx import ASGITransport
 
+from vectordb.main import app
 from vectordb_sdk import (
     VectorDBClient,
     VectorDBError,
@@ -17,9 +19,17 @@ from vectordb_sdk import (
 
 
 @pytest.fixture
-async def client():
-    """Create SDK client for testing."""
-    async with VectorDBClient(base_url="http://localhost:8000") as client:
+async def client(test_db, override_dependencies):
+    """Create SDK client for testing with ASGI transport.
+
+    Uses the same test fixtures as other integration tests to avoid
+    needing a real server.
+    """
+    transport = ASGITransport(app=app)
+    async with VectorDBClient(
+        base_url="http://test",
+        transport=transport,
+    ) as client:
         yield client
 
 
