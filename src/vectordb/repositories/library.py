@@ -104,9 +104,7 @@ class LibraryRepository(BaseRepository[Library]):
                 vector_dimension = ?,
                 index_type = ?,
                 index_config = ?,
-                metadata = ?,
-                document_count = ?,
-                chunk_count = ?
+                metadata = ?
             WHERE library_id = ?
         """
         params = (
@@ -116,8 +114,6 @@ class LibraryRepository(BaseRepository[Library]):
             library.index_type,
             json.dumps(library.index_config),
             json.dumps(library.metadata),
-            library.document_count,
-            library.chunk_count,
             library.library_id,
         )
 
@@ -218,58 +214,6 @@ class LibraryRepository(BaseRepository[Library]):
                 return None
 
             return self._row_to_library(row)
-
-    async def increment_document_count(self, library_id: LibraryId) -> None:
-        """Increment the document count for a library.
-
-        Args:
-            library_id: ID of the library
-        """
-        sql = """
-            UPDATE libraries
-            SET document_count = document_count + 1
-            WHERE library_id = ?
-        """
-
-        async with self.db.connection() as conn:
-            await conn.execute(sql, (library_id,))
-            await conn.commit()
-
-    async def decrement_document_count(self, library_id: LibraryId) -> None:
-        """Decrement the document count for a library.
-
-        Args:
-            library_id: ID of the library
-        """
-        sql = """
-            UPDATE libraries
-            SET document_count = MAX(0, document_count - 1)
-            WHERE library_id = ?
-        """
-
-        async with self.db.connection() as conn:
-            await conn.execute(sql, (library_id,))
-            await conn.commit()
-
-    async def update_chunk_count(self, library_id: LibraryId, delta: int) -> None:
-        """Update the chunk count for a library.
-
-        Args:
-            library_id: ID of the library
-            delta: Amount to change the count by (positive or negative)
-        """
-        if delta == 0:
-            return
-
-        sql = """
-            UPDATE libraries
-            SET chunk_count = MAX(0, chunk_count + ?)
-            WHERE library_id = ?
-        """
-
-        async with self.db.connection() as conn:
-            await conn.execute(sql, (delta, library_id))
-            await conn.commit()
 
     def _row_to_library(self, row: Any) -> Library:
         """Convert a database row to a Library domain model.

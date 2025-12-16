@@ -78,27 +78,3 @@ class Library:
             True if valid, False otherwise
         """
         return self.vector_dimension > 0
-
-    def increment_document_count(self) -> None:
-        """Increment the document count."""
-        self.document_count += 1
-
-    def decrement_document_count(self) -> None:
-        """Decrement the document count."""
-        self.document_count = max(0, self.document_count - 1)
-
-    def increment_chunk_count(self, count: int = 1) -> None:
-        """Increment the chunk count.
-
-        Args:
-            count: Number to increment by (default: 1)
-        """
-        self.chunk_count += count
-
-    def decrement_chunk_count(self, count: int = 1) -> None:
-        """Decrement the chunk count.
-
-        Args:
-            count: Number to decrement by (default: 1)
-        """
-        self.chunk_count = max(0, self.chunk_count - count)
