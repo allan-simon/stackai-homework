@@ -124,7 +124,7 @@ class DocumentRepository(BaseRepository[Document]):
         async with self.db.connection() as conn:
             cursor = await conn.execute(sql, (document_id,))
             await conn.commit()
-            return cursor.rowcount > 0
+            return bool(cursor.rowcount > 0)
 
     @override
     async def list_all(self) -> list[Document]:

@@ -147,7 +147,7 @@ class LLMService:
             response_data = response.json()
 
             # Extract the generated text from Anthropic API response format
-            answer = response_data["content"][0]["text"]
+            answer: str = response_data["content"][0]["text"]
 
             logger.info(
                 f"Generated answer successfully: "
@@ -199,7 +199,7 @@ Answer (2-3 sentences):"""
 
         return prompt
 
-    async def close(self):
+    async def close(self) -> None:
         """Close the HTTP client connection."""
         await self._client.aclose()
 

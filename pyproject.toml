@@ -53,11 +53,10 @@ markers = [
 
 [tool.mypy]
 python_version = "3.14"
-warn_return_any = false
-warn_unused_configs = true
-disallow_untyped_defs = false
-disallow_incomplete_defs = false
+strict = true
 plugins = ["pydantic.mypy"]
+# Temporarily disable untyped-decorator until FastAPI/Temporal add proper type stubs
+disallow_untyped_decorators = false
 
 [[tool.mypy.overrides]]
 module = [

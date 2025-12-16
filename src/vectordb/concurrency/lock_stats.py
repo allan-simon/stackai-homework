@@ -22,6 +22,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
+from typing import cast
+
 from prometheus_client import Counter, Gauge, Histogram
 
 from prometheus_client import REGISTRY as _REGISTRY
@@ -36,7 +38,7 @@ def _get_or_create_counter(name: str, documentation: str, labelnames: list[str])
     where modules may be reloaded.
     """
     if name in _REGISTRY._names_to_collectors:
-        return _REGISTRY._names_to_collectors[name]  # type: ignore
+        return cast(Counter, _REGISTRY._names_to_collectors[name])
     return Counter(name, documentation, labelnames)
 
 
@@ -49,7 +51,7 @@ def _get_or_create_histogram(
     where modules may be reloaded.
     """
     if name in _REGISTRY._names_to_collectors:
-        return _REGISTRY._names_to_collectors[name]  # type: ignore
+        return cast(Histogram, _REGISTRY._names_to_collectors[name])
     return Histogram(name, documentation, labelnames, buckets=buckets)
 
 
@@ -60,7 +62,7 @@ def _get_or_create_gauge(name: str, documentation: str, labelnames: list[str]) -
     where modules may be reloaded.
     """
     if name in _REGISTRY._names_to_collectors:
-        return _REGISTRY._names_to_collectors[name]  # type: ignore
+        return cast(Gauge, _REGISTRY._names_to_collectors[name])
     return Gauge(name, documentation, labelnames)
 
 

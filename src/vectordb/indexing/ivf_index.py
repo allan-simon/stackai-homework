@@ -11,7 +11,7 @@ Complexity Analysis:
 - Space: O(n * d + k * d) for vectors and centroids
 """
 
-from typing import Any, Self
+from typing import Any, Self, cast
 
 import numpy as np
 
@@ -156,7 +156,7 @@ class IVFIndex(VectorIndex):
         norms[norms == 0] = 1  # Avoid division by zero
         centroids = centroids / norms
 
-        return centroids
+        return cast(np.ndarray, centroids)
 
     def _assign_to_cluster(self, vector: np.ndarray) -> int:
         """Assign a vector to its nearest cluster.

@@ -5,6 +5,7 @@ Accepts ZIP files and triggers Temporal workflows for processing.
 """
 
 import uuid
+from typing import Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from pydantic import BaseModel
@@ -151,7 +152,7 @@ async def upload_file(
 async def get_workflow_status(
     workflow_id: str,
     temporal_client: Client = Depends(get_temporal_client),
-) -> dict:
+) -> dict[str, Any]:
     """
     Get the status of an ingestion workflow.
 
@@ -168,7 +169,7 @@ async def get_workflow_status(
         handle = temporal_client.get_workflow_handle(workflow_id)
 
         # Query the workflow status
-        status_result = await handle.query(DocumentIngestionWorkflow.get_status)
+        status_result: dict[str, Any] = await handle.query(DocumentIngestionWorkflow.get_status)
 
         return status_result
 

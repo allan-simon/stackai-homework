@@ -10,7 +10,7 @@ import os
 import tempfile
 import zipfile
 from dataclasses import dataclass
-from typing import List, cast
+from typing import Any, List, cast
 
 from temporalio import activity
 
@@ -359,7 +359,7 @@ class ChunkedFile:
 
     file_path: str
     chunks: List[str]
-    chunk_metadata: List[dict]  # Metadata for each chunk (line numbers, names, etc.)
+    chunk_metadata: List[dict[str, Any]]  # Metadata for each chunk (line numbers, names, etc.)
 
 
 @dataclass
@@ -542,7 +542,7 @@ class EmbeddedChunk:
     chunk_index: int
     chunk_content: str
     embedding: List[float]
-    metadata: dict
+    metadata: dict[str, Any]
 
 
 @dataclass
@@ -556,7 +556,7 @@ class EmbeddingResult:
 
 
 @activity.defn(name="generate_embeddings")
-async def generate_embeddings(chunked_files: List[dict]) -> EmbeddingResult:
+async def generate_embeddings(chunked_files: List[dict[str, Any]]) -> EmbeddingResult:
     """
     Generate embeddings for all chunks using Cohere API.
 
@@ -743,7 +743,7 @@ class IndexingResult:
 
 
 @activity.defn(name="index_chunks")
-async def index_chunks(embedded_chunks: List[dict], library_id: str) -> IndexingResult:
+async def index_chunks(embedded_chunks: List[dict[str, Any]], library_id: str) -> IndexingResult:
     """
     Index embedded chunks into VectorDB via API.
 
@@ -764,7 +764,7 @@ async def index_chunks(embedded_chunks: List[dict], library_id: str) -> Indexing
     activity.logger.info(f"Indexing {len(embedded_chunks)} chunks into library {library_id}")
 
     # Group chunks by file
-    chunks_by_file: dict[str, list[dict]] = {}
+    chunks_by_file: dict[str, list[dict[str, Any]]] = {}
     for chunk_dict in embedded_chunks:
         file_path = chunk_dict["file_path"]
         if file_path not in chunks_by_file:

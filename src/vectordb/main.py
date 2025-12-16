@@ -5,11 +5,12 @@ FastAPI application entry point
 
 import logging
 from contextlib import asynccontextmanager
-from typing import AsyncGenerator
+from typing import Any, AsyncGenerator
 
 import fastapi
 from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from .version import __version__
@@ -42,7 +43,7 @@ logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncGenerator:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Application lifespan manager.
 
     Handles startup and shutdown:
@@ -225,7 +226,7 @@ def create_vectordb_app() -> FastAPI:
 
     # Define health/monitoring endpoints on _app (INSIDE factory function)
     @_app.get("/health")
-    async def health_check():
+    async def health_check() -> dict[str, str]:
         """Health check endpoint (liveness probe).
 
         Returns 200 as long as the process is running.
@@ -236,8 +237,8 @@ def create_vectordb_app() -> FastAPI:
             "version": __version__,
         }
 
-    @_app.get("/ready")
-    async def readiness_check(request: fastapi.Request):
+    @_app.get("/ready", response_model=None)
+    async def readiness_check(request: fastapi.Request) -> JSONResponse | dict[str, str]:
         """Readiness check endpoint (readiness probe).
 
         Returns 200 when the system is ready to serve traffic (indexes loaded).
@@ -267,7 +268,7 @@ def create_vectordb_app() -> FastAPI:
         }
 
     @_app.get("/")
-    async def root():
+    async def root() -> dict[str, str]:
         """Root endpoint"""
         return {
             "message": "Vector Database API",
@@ -278,7 +279,7 @@ def create_vectordb_app() -> FastAPI:
         }
 
     @_app.get("/metrics")
-    async def metrics():
+    async def metrics() -> Response:
         """
         Prometheus metrics endpoint for K8s monitoring.
 
@@ -302,7 +303,7 @@ def create_vectordb_app() -> FastAPI:
         return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
     @_app.get("/api/v1/stats/locks")
-    async def get_lock_stats(request: fastapi.Request):
+    async def get_lock_stats(request: fastapi.Request) -> dict[str, Any]:
         """
         Get in-memory lock statistics for debugging.
 
@@ -340,7 +341,7 @@ def create_vectordb_app() -> FastAPI:
             }
 
         # Collect stats from all cached indexes
-        lock_stats: dict[str, dict] = {}
+        lock_stats: dict[str, dict[str, Any]] = {}
         cached_library_ids = index_manager.get_cached_libraries()
 
         for library_id in cached_library_ids:
