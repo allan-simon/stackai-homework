@@ -4,7 +4,7 @@ services:
       context: ..
       dockerfile: docker/Dockerfile
     ports:
-      - "8000:8000"
+      - "${VECTORDB_PORT:-8000}:8000"
     environment:
       - ENVIRONMENT=development
       - DEBUG=true
@@ -41,8 +41,6 @@ services:
       - POSTGRES_PASSWORD=temporal
       - POSTGRES_USER=temporal
       - POSTGRES_DB=temporal
-    ports:
-      - "5432:5432"
     volumes:
       - temporal-postgres-data:/var/lib/postgresql/data
     networks:
@@ -56,8 +54,6 @@ services:
 
   temporal:
     image: temporalio/auto-setup:1.22.4
-    ports:
-      - "7233:7233"
     environment:
       - DB=postgresql
       - DB_PORT=5432
@@ -72,33 +68,6 @@ services:
       postgresql:
         condition: service_healthy
     restart: unless-stopped
-
-  temporal-init:
-    image: temporalio/admin-tools:1.22.4
-    environment:
-      - TEMPORAL_CLI_ADDRESS=temporal:7233
-    networks:
-      - demo-network
-    depends_on:
-      - temporal
-    command: >
-      sh -c "
-      echo 'Waiting for Temporal server and creating namespace...';
-      for i in \$$(seq 1 30); do
-        if tctl --namespace default namespace register --retention 7 2>/dev/null; then
-          echo 'Namespace created successfully';
-          exit 0;
-        fi;
-        if tctl --namespace default namespace describe 2>/dev/null; then
-          echo 'Namespace already exists';
-          exit 0;
-        fi;
-        echo 'Waiting for Temporal... attempt '\$$i'/30';
-        sleep 2;
-      done;
-      echo 'Timeout waiting for Temporal' && exit 1;
-      "
-    restart: "no"
 
   temporal-worker:
     build:
@@ -117,8 +86,7 @@ services:
     volumes:
       - vectordb-data:/app/data
     depends_on:
-      temporal-init:
-        condition: service_completed_successfully
+      - temporal
     restart: unless-stopped
 
 volumes:
