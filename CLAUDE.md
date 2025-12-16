@@ -65,6 +65,12 @@ patch("vectordb.clustering.raft_rpc.RaftRPCClient")   # ❌ Wrong
 - Docstrings for public APIs
 - SOLID principles
 
+**Guiding principle:**
+> "Perfection is achieved, not when there is nothing more to add, but when there is nothing left to take away."
+> — Antoine de Saint-Exupéry
+
+Keep code simple. Avoid over-engineering.
+
 **Formatters:**
 - Black for code formatting
 - Ruff for linting
