@@ -345,15 +345,11 @@ class IVFIndex(VectorIndex):
             chunk_ids = cluster_data["chunk_ids"]
             vectors = cluster_data["vectors"]
 
-            # Convert list to numpy array if needed (lazy evaluation)
+            # Convert list to numpy array (lazy evaluation)
             if len(vectors) > 0:
                 all_chunk_ids.extend(chunk_ids)
-                if isinstance(vectors, list):
-                    # Convert list of vectors to numpy array (happens once per search)
-                    cluster_vectors.append(np.vstack(vectors))
-                else:
-                    # Already a numpy array (for backwards compatibility)
-                    cluster_vectors.append(vectors)
+                # Vectors are always stored as lists after the O(n²) fix
+                cluster_vectors.append(np.vstack(vectors))
 
         if not cluster_vectors:
             return []
@@ -407,14 +403,10 @@ class IVFIndex(VectorIndex):
         # Remove chunk_id
         chunk_ids.pop(idx)
 
-        # Remove corresponding vector from list
+        # Remove corresponding vector from list (O(n) but delete is infrequent)
         vectors = cluster_data["vectors"]
-        if isinstance(vectors, list) and len(vectors) > 0:
-            # Remove from list (O(n) but delete is infrequent)
+        if len(vectors) > 0:
             vectors.pop(idx)
-        elif isinstance(vectors, np.ndarray) and len(vectors) > 0:
-            # Legacy: handle numpy arrays for backwards compatibility
-            cluster_data["vectors"] = np.delete(vectors, idx, axis=0)
 
         # Remove from mapping
         del self._chunk_to_cluster[chunk_id]
