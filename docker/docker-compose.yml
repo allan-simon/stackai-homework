@@ -75,12 +75,6 @@ services:
       postgresql:
         condition: service_healthy
     restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "tctl", "cluster", "health"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-      start_period: 10s
 
   temporal-init:
     image: temporalio/admin-tools:1.22.4
@@ -88,11 +82,20 @@ services:
     networks:
       - demo-network
     depends_on:
-      temporal:
-        condition: service_healthy
+      - temporal
     command: >
       sh -c "
-      tctl --namespace default namespace register --retention 7 || echo 'Namespace already exists'
+      echo 'Waiting for Temporal server to be ready...';
+      for i in \$$(seq 1 30); do
+        if tctl cluster health 2>/dev/null; then
+          echo 'Temporal is ready! Creating namespace...';
+          tctl --namespace default namespace register --retention 7 && echo 'Namespace created successfully' && exit 0;
+          echo 'Namespace already exists' && exit 0;
+        fi;
+        echo 'Waiting for Temporal... attempt '\$$i'/30';
+        sleep 2;
+      done;
+      echo 'Timeout waiting for Temporal' && exit 1;
       "
     restart: "no"
 
