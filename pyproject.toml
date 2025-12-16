@@ -16,6 +16,8 @@ dependencies = [
     "python-multipart>=0.0.6",
     "boto3>=1.34.0",
     "pydantic-settings>=2.12.0",
+    "psutil>=5.9.0",  # For memory profiling in ingestion worker
+    "msgpack>=1.0.0",  # For efficient binary serialization (MessagePack + Gzip data converter)
 ]
 
 [project.optional-dependencies]
@@ -28,6 +30,7 @@ dev = [
     "ruff>=0.1.9",
     "mypy>=1.8.0",
     "pre-commit>=3.6.0",
+    "types-psutil>=5.9.0",  # Type stubs for psutil
 ]
 
 [build-system]
@@ -70,6 +73,7 @@ module = [
     "numpy.*",
     "boto3.*",
     "botocore.*",
+    "msgpack.*",
 ]
 ignore_missing_imports = true
 
