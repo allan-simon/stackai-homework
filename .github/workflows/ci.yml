@@ -123,7 +123,7 @@ jobs:
 
       - name: Start VectorDB service
         run: |
-          docker compose -p vectordb-ci -f docker/docker-compose.yml up -d
+          docker compose -p vectordb-ci-${{ github.run_id }} -f docker/docker-compose.yml up -d
 
       - name: Wait for VectorDB to be ready
         run: |
@@ -138,7 +138,7 @@ jobs:
       - name: Stop VectorDB service
         if: always()
         run: |
-          docker compose -p vectordb-ci -f docker/docker-compose.yml down -v
+          docker compose -p vectordb-ci-${{ github.run_id }} -f docker/docker-compose.yml down -v
 
       - name: Upload coverage reports
         uses: codecov/codecov-action@v4
