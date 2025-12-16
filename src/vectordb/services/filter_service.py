@@ -147,28 +147,28 @@ class FilterService:
         try:
             match operator:
                 case FilterOperator.EQ:
-                    return actual_value == expected_value
+                    return bool(actual_value == expected_value)
 
                 case FilterOperator.NE:
-                    return actual_value != expected_value
+                    return bool(actual_value != expected_value)
 
                 case FilterOperator.GT:
-                    return actual_value > expected_value
+                    return bool(actual_value > expected_value)
 
                 case FilterOperator.GTE:
-                    return actual_value >= expected_value
+                    return bool(actual_value >= expected_value)
 
                 case FilterOperator.LT:
-                    return actual_value < expected_value
+                    return bool(actual_value < expected_value)
 
                 case FilterOperator.LTE:
-                    return actual_value <= expected_value
+                    return bool(actual_value <= expected_value)
 
                 case FilterOperator.IN if isinstance(expected_value, (list, tuple, set)):
-                    return actual_value in expected_value
+                    return bool(actual_value in expected_value)
 
                 case FilterOperator.CONTAINS if isinstance(actual_value, (list, tuple, set)):
-                    return expected_value in actual_value
+                    return bool(expected_value in actual_value)
 
                 case _:
                     return False
@@ -193,7 +193,7 @@ class FilterService:
         if not field_exists:
             return False
 
-        return actual_value == expected_value
+        return bool(actual_value == expected_value)
 
     def _field_exists(self, data: dict[str, Any], key_path: str) -> bool:
         """Check if a field exists in metadata using dot notation.

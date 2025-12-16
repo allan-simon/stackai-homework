@@ -5,7 +5,8 @@ Supports Raft clusters with automatic leader discovery and failover.
 """
 
 import logging
-from typing import Any, NoReturn
+from collections.abc import Awaitable, Callable
+from typing import Any, NoReturn, TypeVar
 
 import httpx
 
@@ -20,6 +21,8 @@ from .exceptions import (
 )
 
 logger = logging.getLogger(__name__)
+
+T = TypeVar("T")
 
 
 class VectorDBClient:
@@ -86,6 +89,15 @@ class VectorDBClient:
         self.timeout = timeout
         self._client: httpx.AsyncClient | None = None
         self._leader_url: str | None = None  # Discovered leader URL
+
+    @property
+    def client(self) -> httpx.AsyncClient:
+        """Get the HTTP client, raising an error if not initialized."""
+        if self._client is None:
+            raise RuntimeError(
+                "Client not initialized. Use 'async with VectorDBClient(...) as client:' context manager."
+            )
+        return self._client
 
     async def _discover_leader(self) -> str | None:
         """Discover the current Raft leader by querying all nodes.
@@ -175,7 +187,9 @@ class VectorDBClient:
         else:
             raise VectorDBError(error_detail, status_code=response.status_code)
 
-    async def _retry_on_leader_change(self, operation: Any, max_retries: int = 2) -> Any:
+    async def _retry_on_leader_change(
+        self, operation: Callable[[], Awaitable[T]], max_retries: int = 2
+    ) -> T:
         """Retry a write operation if the leader changes.
 
         This wrapper automatically handles Raft leader failover:
@@ -231,6 +245,9 @@ class VectorDBClient:
                     logger.warning("Could not find new leader for retry")
                     raise
 
+        # This should never be reached due to raises above, but satisfies mypy
+        raise VectorDBError("Retry loop completed without return")
+
     # ============================================================================
     # Library Operations
     # ============================================================================
@@ -274,11 +291,12 @@ class VectorDBClient:
             "metadata": metadata or {},
         }
 
-        async def _operation():
+        async def _operation() -> dict[str, Any]:
             try:
-                response = await self._client.post("/api/v1/libraries", json=payload)
+                response = await self.client.post("/api/v1/libraries", json=payload)
                 response.raise_for_status()
-                return response.json()
+                result: dict[str, Any] = response.json()
+                return result
             except httpx.HTTPStatusError as e:
                 self._handle_error(e.response)
             except httpx.RequestError as e:
@@ -298,13 +316,11 @@ class VectorDBClient:
         Raises:
             VectorDBNotFoundError: If library not found
         """
-        if not self._client:
-            raise VectorDBConnectionError("Client not initialized. Use async context manager.")
-
         try:
-            response = await self._client.get(f"/api/v1/libraries/{library_id}")
+            response = await self.client.get(f"/api/v1/libraries/{library_id}")
             response.raise_for_status()
-            return response.json()
+            result: dict[str, Any] = response.json()
+            return result
         except httpx.HTTPStatusError as e:
             self._handle_error(e.response)
         except httpx.RequestError as e:
@@ -316,13 +332,11 @@ class VectorDBClient:
         Returns:
             List of library responses
         """
-        if not self._client:
-            raise VectorDBConnectionError("Client not initialized. Use async context manager.")
-
         try:
-            response = await self._client.get("/api/v1/libraries")
+            response = await self.client.get("/api/v1/libraries")
             response.raise_for_status()
-            return response.json()
+            result: list[dict[str, Any]] = response.json()
+            return result
         except httpx.HTTPStatusError as e:
             self._handle_error(e.response)
         except httpx.RequestError as e:
@@ -357,11 +371,12 @@ class VectorDBClient:
         if metadata is not None:
             payload["metadata"] = metadata
 
-        async def _operation():
+        async def _operation() -> dict[str, Any]:
             try:
-                response = await self._client.put(f"/api/v1/libraries/{library_id}", json=payload)
+                response = await self.client.put(f"/api/v1/libraries/{library_id}", json=payload)
                 response.raise_for_status()
-                return response.json()
+                result: dict[str, Any] = response.json()
+                return result
             except httpx.HTTPStatusError as e:
                 self._handle_error(e.response)
             except httpx.RequestError as e:
@@ -378,12 +393,10 @@ class VectorDBClient:
         Raises:
             VectorDBNotFoundError: If library not found
         """
-        if not self._client:
-            raise VectorDBConnectionError("Client not initialized. Use async context manager.")
 
-        async def _operation():
+        async def _operation() -> None:
             try:
-                response = await self._client.delete(f"/api/v1/libraries/{library_id}")
+                response = await self.client.delete(f"/api/v1/libraries/{library_id}")
                 response.raise_for_status()
             except httpx.HTTPStatusError as e:
                 self._handle_error(e.response)
@@ -423,13 +436,14 @@ class VectorDBClient:
             "metadata": metadata or {},
         }
 
-        async def _operation():
+        async def _operation() -> dict[str, Any]:
             try:
-                response = await self._client.post(
+                response = await self.client.post(
                     f"/api/v1/libraries/{library_id}/documents", json=payload
                 )
                 response.raise_for_status()
-                return response.json()
+                result: dict[str, Any] = response.json()
+                return result
             except httpx.HTTPStatusError as e:
                 self._handle_error(e.response)
             except httpx.RequestError as e:
@@ -446,13 +460,11 @@ class VectorDBClient:
         Returns:
             Document response
         """
-        if not self._client:
-            raise VectorDBConnectionError("Client not initialized. Use async context manager.")
-
         try:
-            response = await self._client.get(f"/api/v1/documents/{document_id}")
+            response = await self.client.get(f"/api/v1/documents/{document_id}")
             response.raise_for_status()
-            return response.json()
+            result: dict[str, Any] = response.json()
+            return result
         except httpx.HTTPStatusError as e:
             self._handle_error(e.response)
         except httpx.RequestError as e:
@@ -467,13 +479,11 @@ class VectorDBClient:
         Returns:
             List of document responses
         """
-        if not self._client:
-            raise VectorDBConnectionError("Client not initialized. Use async context manager.")
-
         try:
-            response = await self._client.get(f"/api/v1/libraries/{library_id}/documents")
+            response = await self.client.get(f"/api/v1/libraries/{library_id}/documents")
             response.raise_for_status()
-            return response.json()
+            result: list[dict[str, Any]] = response.json()
+            return result
         except httpx.HTTPStatusError as e:
             self._handle_error(e.response)
         except httpx.RequestError as e:
@@ -497,9 +507,6 @@ class VectorDBClient:
         Returns:
             Updated document response
         """
-        if not self._client:
-            raise VectorDBConnectionError("Client not initialized. Use async context manager.")
-
         payload: dict[str, Any] = {}
         if title is not None:
             payload["title"] = title
@@ -508,11 +515,12 @@ class VectorDBClient:
         if metadata is not None:
             payload["metadata"] = metadata
 
-        async def _operation():
+        async def _operation() -> dict[str, Any]:
             try:
-                response = await self._client.put(f"/api/v1/documents/{document_id}", json=payload)
+                response = await self.client.put(f"/api/v1/documents/{document_id}", json=payload)
                 response.raise_for_status()
-                return response.json()
+                result: dict[str, Any] = response.json()
+                return result
             except httpx.HTTPStatusError as e:
                 self._handle_error(e.response)
             except httpx.RequestError as e:
@@ -526,12 +534,10 @@ class VectorDBClient:
         Args:
             document_id: Document ID
         """
-        if not self._client:
-            raise VectorDBConnectionError("Client not initialized. Use async context manager.")
 
-        async def _operation():
+        async def _operation() -> None:
             try:
-                response = await self._client.delete(f"/api/v1/documents/{document_id}")
+                response = await self.client.delete(f"/api/v1/documents/{document_id}")
                 response.raise_for_status()
             except httpx.HTTPStatusError as e:
                 self._handle_error(e.response)
@@ -571,13 +577,14 @@ class VectorDBClient:
             "metadata": metadata or {},
         }
 
-        async def _operation():
+        async def _operation() -> dict[str, Any]:
             try:
-                response = await self._client.post(
+                response = await self.client.post(
                     f"/api/v1/documents/{document_id}/chunks", json=payload
                 )
                 response.raise_for_status()
-                return response.json()
+                result: dict[str, Any] = response.json()
+                return result
             except httpx.HTTPStatusError as e:
                 self._handle_error(e.response)
             except httpx.RequestError as e:
@@ -594,13 +601,11 @@ class VectorDBClient:
         Returns:
             Chunk response including vector
         """
-        if not self._client:
-            raise VectorDBConnectionError("Client not initialized. Use async context manager.")
-
         try:
-            response = await self._client.get(f"/api/v1/chunks/{chunk_id}")
+            response = await self.client.get(f"/api/v1/chunks/{chunk_id}")
             response.raise_for_status()
-            return response.json()
+            result: dict[str, Any] = response.json()
+            return result
         except httpx.HTTPStatusError as e:
             self._handle_error(e.response)
         except httpx.RequestError as e:
@@ -615,13 +620,11 @@ class VectorDBClient:
         Returns:
             List of chunk responses
         """
-        if not self._client:
-            raise VectorDBConnectionError("Client not initialized. Use async context manager.")
-
         try:
-            response = await self._client.get(f"/api/v1/documents/{document_id}/chunks")
+            response = await self.client.get(f"/api/v1/documents/{document_id}/chunks")
             response.raise_for_status()
-            return response.json()
+            result: list[dict[str, Any]] = response.json()
+            return result
         except httpx.HTTPStatusError as e:
             self._handle_error(e.response)
         except httpx.RequestError as e:
@@ -633,12 +636,10 @@ class VectorDBClient:
         Args:
             chunk_id: Chunk ID
         """
-        if not self._client:
-            raise VectorDBConnectionError("Client not initialized. Use async context manager.")
 
-        async def _operation():
+        async def _operation() -> None:
             try:
-                response = await self._client.delete(f"/api/v1/chunks/{chunk_id}")
+                response = await self.client.delete(f"/api/v1/chunks/{chunk_id}")
                 response.raise_for_status()
             except httpx.HTTPStatusError as e:
                 self._handle_error(e.response)
@@ -683,9 +684,6 @@ class VectorDBClient:
             for result in results["results"]:
                 print(f"Score: {result['score']}, Content: {result['content']}")
         """
-        if not self._client:
-            raise VectorDBConnectionError("Client not initialized. Use async context manager.")
-
         payload = {
             "query_vector": query_vector,
             "k": k,
@@ -694,11 +692,12 @@ class VectorDBClient:
         }
 
         try:
-            response = await self._client.post(
+            response = await self.client.post(
                 f"/api/v1/libraries/{library_id}/search", json=payload
             )
             response.raise_for_status()
-            return response.json()
+            result: dict[str, Any] = response.json()
+            return result
         except httpx.HTTPStatusError as e:
             self._handle_error(e.response)
         except httpx.RequestError as e:

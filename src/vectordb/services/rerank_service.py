@@ -36,7 +36,7 @@ class RerankService:
         ... )
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize reranking service with Cohere client."""
         self.client = cohere.AsyncClient(settings.cohere_api_key)
         self.model = "rerank-english-v3.0"  # Latest Cohere rerank model
@@ -109,9 +109,11 @@ class RerankService:
             logger.warning("Falling back to original document order")
             return documents
 
-    async def close(self):
+    async def close(self) -> None:
         """Close the Cohere client connection."""
-        await self.client.close()
+        if hasattr(self.client, "close"):
+            close_method = getattr(self.client, "close")
+            await close_method()
 
 
 __all__ = ["RerankService"]

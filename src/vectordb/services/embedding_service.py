@@ -85,7 +85,7 @@ class EmbeddingService:
             typed_response = cast(EmbeddingsFloatsEmbedResponse, response)
 
             # Extract the first (and only) embedding
-            embedding = typed_response.embeddings[0]
+            embedding: list[float] = typed_response.embeddings[0]
 
             logger.info(
                 f"Generated embedding successfully: dimension={len(embedding)}, model={model}"
@@ -138,7 +138,7 @@ class EmbeddingService:
             # Cast to correct response type (we're using default embedding_types)
             typed_response = cast(EmbeddingsFloatsEmbedResponse, response)
 
-            embeddings = typed_response.embeddings
+            embeddings: list[list[float]] = typed_response.embeddings
 
             logger.info(
                 f"Generated {len(embeddings)} embeddings successfully: "

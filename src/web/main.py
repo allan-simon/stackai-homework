@@ -49,7 +49,7 @@ def create_web_app() -> FastAPI:
         _app.mount("/static", StaticFiles(directory=str(static_path), html=True), name="static")
 
     @_app.get("/")
-    async def root():
+    async def root() -> RedirectResponse:
         """Root endpoint - redirects to static frontend"""
         return RedirectResponse(url="/static/index.html")
 

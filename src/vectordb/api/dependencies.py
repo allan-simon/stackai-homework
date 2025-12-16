@@ -1,6 +1,6 @@
 """Dependency injection for FastAPI endpoints."""
 
-from typing import Annotated
+from typing import Annotated, cast
 
 from fastapi import Depends, Request
 
@@ -43,7 +43,7 @@ def get_index_manager(request: Request) -> IndexManager:
     This ensures indexes persist across all requests, fixing the bug where
     indexes would be lost if IndexManager was created per-request.
     """
-    return request.app.state.index_manager
+    return cast(IndexManager, request.app.state.index_manager)
 
 
 def get_library_service(

@@ -6,7 +6,7 @@ All error handling is done via global exception handlers registered in main.py.
 
 import logging
 import uuid
-from typing import Annotated
+from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, Request, status
 from temporalio.client import Client
@@ -25,7 +25,7 @@ def get_temporal_client(request: Request) -> Client:
     The Temporal client is created once at application startup and
     stored in app.state to be shared across all requests.
     """
-    return request.app.state.temporal_client
+    return cast(Client, request.app.state.temporal_client)
 
 
 @router.post(

@@ -136,7 +136,7 @@ class LibraryRepository(BaseRepository[Library]):
         async with self.db.connection() as conn:
             cursor = await conn.execute(sql, (library_id,))
             await conn.commit()
-            return cursor.rowcount > 0
+            return bool(cursor.rowcount > 0)
 
     @override
     async def list_all(self) -> list[Library]:

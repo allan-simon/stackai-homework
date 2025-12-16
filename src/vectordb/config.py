@@ -5,7 +5,7 @@ Uses Pydantic BaseSettings for validation and type safety
 
 from typing import List
 
-from pydantic import Field, field_validator
+from pydantic import Field, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -140,7 +140,7 @@ class Settings(BaseSettings):
 
     @field_validator("raft_node_id")
     @classmethod
-    def validate_raft_node_id(cls, v: str | None, info) -> str | None:
+    def validate_raft_node_id(cls, v: str | None, info: ValidationInfo) -> str | None:
         """Validate that raft_node_id is set when raft is enabled."""
         # Note: info.data contains already-validated fields
         raft_enabled = info.data.get("raft_enabled", False)
@@ -150,7 +150,7 @@ class Settings(BaseSettings):
 
     @field_validator("raft_election_timeout_max_ms")
     @classmethod
-    def validate_election_timeout_max(cls, v: int, info) -> int:
+    def validate_election_timeout_max(cls, v: int, info: ValidationInfo) -> int:
         """Validate that max election timeout > min election timeout."""
         min_timeout = info.data.get("raft_election_timeout_min_ms", 150)
         if v <= min_timeout:
@@ -162,7 +162,7 @@ class Settings(BaseSettings):
 
     @field_validator("raft_heartbeat_interval_ms")
     @classmethod
-    def validate_heartbeat_interval(cls, v: int, info) -> int:
+    def validate_heartbeat_interval(cls, v: int, info: ValidationInfo) -> int:
         """Validate that heartbeat interval < election timeout."""
         min_timeout = info.data.get("raft_election_timeout_min_ms", 150)
         if v >= min_timeout:
