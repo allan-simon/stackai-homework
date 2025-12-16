@@ -87,12 +87,15 @@ services:
       - temporal
     command: >
       sh -c "
-      echo 'Waiting for Temporal server to be ready...';
+      echo 'Waiting for Temporal server and creating namespace...';
       for i in \$$(seq 1 30); do
-        if tctl cluster health 2>/dev/null; then
-          echo 'Temporal is ready! Creating namespace...';
-          tctl --namespace default namespace register --retention 7 && echo 'Namespace created successfully' && exit 0;
-          echo 'Namespace already exists' && exit 0;
+        if tctl --namespace default namespace register --retention 7 2>/dev/null; then
+          echo 'Namespace created successfully';
+          exit 0;
+        fi;
+        if tctl --namespace default namespace describe 2>/dev/null; then
+          echo 'Namespace already exists';
+          exit 0;
         fi;
         echo 'Waiting for Temporal... attempt '\$$i'/30';
         sleep 2;
