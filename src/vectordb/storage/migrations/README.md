@@ -57,11 +57,23 @@ Developer B (another branch):  2025_01_15_14_45_00_add_products.py
 → No conflict! Different filenames, both migrations coexist
 ```
 
-Since **each migration is a separate file**, using timestamps as the filename means:
-- No merge conflicts when multiple developers add migrations in parallel
-- Migrations automatically apply in chronological order (sorted by timestamp)
-- No need to coordinate migration numbers across branches
-- Git handles merging cleanly (just two new files, no conflicts)
+**Three features work together to eliminate conflicts:**
+
+1. **Timestamp IDs**: Each developer gets a unique migration ID based on when they created it
+2. **Separate files**: Each migration is its own file (no shared file to conflict on)
+3. **Auto-discovery**: No manual registration dict that would conflict during merge
+
+Together, these mean:
+- Developer A adds `2025_01_15_10_30_00_add_users.py` on their branch
+- Developer B adds `2025_01_15_14_45_00_add_products.py` on their branch
+- Developer C adds `2025_01_15_16_20_00_add_orders.py` on yet another branch
+- When branches merge: Git just adds all files, no conflicts!
+- Migrations run in timestamp order automatically
+- **Zero coordination needed** - each developer works independently
+
+Without this (sequential IDs + manual registration):
+- Both devs would edit the same migration dict → merge conflict
+- Both devs might use the same sequence number → filename conflict
 
 This is the same pattern used by modern migration systems (Django 1.10+, Rails, etc.) for good reason.
 
