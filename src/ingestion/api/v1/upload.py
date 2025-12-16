@@ -34,7 +34,11 @@ async def get_temporal_client() -> Client:
     """
     temporal_host = os.getenv("TEMPORAL_HOST", "localhost:7233")
     try:
-        client = await Client.connect(temporal_host)
+        # Use the same custom data converter as the worker
+        from ...workflows.data_converter import create_data_converter
+
+        data_converter = create_data_converter()
+        client = await Client.connect(temporal_host, data_converter=data_converter)
         return client
     except Exception as e:
         raise HTTPException(
