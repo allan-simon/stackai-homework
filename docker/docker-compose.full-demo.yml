@@ -17,12 +17,12 @@
 #   docker logs -f chaos-monkey
 #
 # Access:
-#   Frontend:      http://localhost:3000
-#   Node 1 API:    http://localhost:8001 (Leader candidate)
-#   Node 2 API:    http://localhost:8002
-#   Node 3 API:    http://localhost:8003
-#   Temporal UI:   http://localhost:8080
-#   Raft Status:   http://localhost:8001/raft/status
+#   Frontend:      http://localhost:3001
+#   Node 1 API:    http://localhost:8011 (Leader candidate)
+#   Node 2 API:    http://localhost:8012
+#   Node 3 API:    http://localhost:8013
+#   Temporal UI:   http://localhost:8081
+#   Raft Status:   http://localhost:8011/raft/status
 #
 # Chaos Monkey:
 #   Randomly stops vectordb nodes every 30-120s for 15s to demonstrate
@@ -37,9 +37,9 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile
-    container_name: vectordb-node-1
+    container_name: vectordb-node-1-alt
     ports:
-      - "8001:8000"
+      - "8011:8000"
     environment:
       - ENVIRONMENT=development
       - DEBUG=true
@@ -62,10 +62,10 @@ services:
       # Web Service Configuration (for SDK Raft cluster support)
       - VECTORDB_URL=http://node-1:8000,http://node-2:8000,http://node-3:8000
     volumes:
-      - node-1-data:/app/data
+      - node-1-data-alt:/app/data
       - ../static:/app/static:ro
-      - shared-uploads:/tmp/ingestion_uploads
-      - shared-uploads:/tmp/web_uploads
+      - shared-uploads-alt:/tmp/ingestion_uploads
+      - shared-uploads-alt:/tmp/web_uploads
     networks:
       - demo-network
     depends_on:
@@ -85,9 +85,9 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile
-    container_name: vectordb-node-2
+    container_name: vectordb-node-2-alt
     ports:
-      - "8002:8000"
+      - "8012:8000"
     environment:
       - ENVIRONMENT=development
       - DEBUG=true
@@ -110,10 +110,10 @@ services:
       # Web Service Configuration (for SDK Raft cluster support)
       - VECTORDB_URL=http://node-1:8000,http://node-2:8000,http://node-3:8000
     volumes:
-      - node-2-data:/app/data
+      - node-2-data-alt:/app/data
       - ../static:/app/static:ro
-      - shared-uploads:/tmp/ingestion_uploads
-      - shared-uploads:/tmp/web_uploads
+      - shared-uploads-alt:/tmp/ingestion_uploads
+      - shared-uploads-alt:/tmp/web_uploads
     networks:
       - demo-network
     depends_on:
@@ -133,9 +133,9 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile
-    container_name: vectordb-node-3
+    container_name: vectordb-node-3-alt
     ports:
-      - "8003:8000"
+      - "8013:8000"
     environment:
       - ENVIRONMENT=development
       - DEBUG=true
@@ -158,10 +158,10 @@ services:
       # Web Service Configuration (for SDK Raft cluster support)
       - VECTORDB_URL=http://node-1:8000,http://node-2:8000,http://node-3:8000
     volumes:
-      - node-3-data:/app/data
+      - node-3-data-alt:/app/data
       - ../static:/app/static:ro
-      - shared-uploads:/tmp/ingestion_uploads
-      - shared-uploads:/tmp/web_uploads
+      - shared-uploads-alt:/tmp/ingestion_uploads
+      - shared-uploads-alt:/tmp/web_uploads
     networks:
       - demo-network
     depends_on:
@@ -183,9 +183,9 @@ services:
 
   frontend:
     image: nginx:alpine
-    container_name: vectordb-frontend
+    container_name: vectordb-frontend-alt
     ports:
-      - "3000:80"
+      - "3001:80"
     volumes:
       - ../static:/usr/share/nginx/html:ro
       - ../docker/nginx.conf:/etc/nginx/conf.d/default.conf:ro
@@ -203,15 +203,15 @@ services:
 
   postgresql:
     image: postgres:15-alpine
-    container_name: temporal-postgresql
+    container_name: temporal-postgresql-alt
     environment:
       - POSTGRES_PASSWORD=temporal
       - POSTGRES_USER=temporal
       - POSTGRES_DB=temporal
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
-      - temporal-postgres-data:/var/lib/postgresql/data
+      - temporal-postgres-data-alt:/var/lib/postgresql/data
     networks:
       - demo-network
     restart: unless-stopped
@@ -223,9 +223,9 @@ services:
 
   temporal:
     image: temporalio/auto-setup:1.29.1
-    container_name: temporal-server
+    container_name: temporal-server-alt
     ports:
-      - "7233:7233"
+      - "7234:7233"
     environment:
       - DB=postgres12
       - DB_PORT=5432
@@ -243,7 +243,7 @@ services:
 
   temporal-init:
     image: temporalio/admin-tools:1.22.4
-    container_name: temporal-init
+    container_name: temporal-init-alt
     environment:
       - TEMPORAL_CLI_ADDRESS=temporal:7233
     networks:
@@ -271,12 +271,12 @@ services:
 
   temporal-ui:
     image: temporalio/ui:2.43.3
-    container_name: temporal-ui
+    container_name: temporal-ui-alt
     ports:
-      - "8080:8080"
+      - "8081:8080"
     environment:
       - TEMPORAL_ADDRESS=temporal:7233
-      - TEMPORAL_CORS_ORIGINS=http://localhost:3000,http://localhost:8080
+      - TEMPORAL_CORS_ORIGINS=http://localhost:3001,http://localhost:8081
     networks:
       - demo-network
     depends_on:
@@ -287,7 +287,7 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile
-    container_name: temporal-worker
+    container_name: temporal-worker-alt
     command: uv run python -m src.vectordb.workflows.worker
     environment:
       - TEMPORAL_HOST=temporal:7233
@@ -313,7 +313,7 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile
-    container_name: ingestion-worker
+    container_name: ingestion-worker-alt
     command: uv run python -m src.ingestion.workflows.worker
     environment:
       - TEMPORAL_HOST=temporal:7233
@@ -326,8 +326,8 @@ services:
       # Raft cluster URLs - SDK will auto-discover leader
       - VECTORDB_API_URL=http://node-1:8000,http://node-2:8000,http://node-3:8000
     volumes:
-      - shared-uploads:/tmp/ingestion_uploads
-      - shared-uploads:/tmp/web_uploads
+      - shared-uploads-alt:/tmp/ingestion_uploads
+      - shared-uploads-alt:/tmp/web_uploads
     networks:
       - demo-network
     depends_on:
@@ -349,10 +349,10 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile.chaos-monkey
-    container_name: chaos-monkey
+    container_name: chaos-monkey-alt
     environment:
       # Which containers to randomly disrupt
-      - CHAOS_TARGETS=vectordb-node-1,vectordb-node-2,vectordb-node-3
+      - CHAOS_TARGETS=vectordb-node-1-alt,vectordb-node-2-alt,vectordb-node-3-alt
       # How often to cause chaos (seconds)
       - CHAOS_MIN_INTERVAL=30
       - CHAOS_MAX_INTERVAL=120
@@ -376,13 +376,13 @@ networks:
     driver: bridge
 
 volumes:
-  node-1-data:
+  node-1-data-alt:
     driver: local
-  node-2-data:
+  node-2-data-alt:
     driver: local
-  node-3-data:
+  node-3-data-alt:
     driver: local
-  temporal-postgres-data:
+  temporal-postgres-data-alt:
     driver: local
-  shared-uploads:
+  shared-uploads-alt:
     driver: local
