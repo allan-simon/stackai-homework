@@ -31,9 +31,8 @@ class LibraryRepository(BaseRepository[Library]):
         sql = """
             INSERT INTO libraries (
                 library_id, name, description, vector_dimension,
-                index_type, index_config, metadata,
-                document_count, chunk_count, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                index_type, index_config, metadata, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """
         params = (
             library.library_id,
@@ -43,8 +42,6 @@ class LibraryRepository(BaseRepository[Library]):
             library.index_type,
             json.dumps(library.index_config),
             json.dumps(library.metadata),
-            library.document_count,
-            library.chunk_count,
             library.created_at.isoformat(),
         )
 
@@ -104,9 +101,7 @@ class LibraryRepository(BaseRepository[Library]):
                 vector_dimension = ?,
                 index_type = ?,
                 index_config = ?,
-                metadata = ?,
-                document_count = ?,
-                chunk_count = ?
+                metadata = ?
             WHERE library_id = ?
         """
         params = (
@@ -116,8 +111,6 @@ class LibraryRepository(BaseRepository[Library]):
             library.index_type,
             json.dumps(library.index_config),
             json.dumps(library.metadata),
-            library.document_count,
-            library.chunk_count,
             library.library_id,
         )
 
@@ -280,17 +273,10 @@ class LibraryRepository(BaseRepository[Library]):
         Returns:
             Library domain model
         """
-        # Use calculated counts from SQL if available, fallback to stored counts
-        row_keys = row.keys()
-        if "actual_document_count" in row_keys:
-            document_count = row["actual_document_count"]
-        else:
-            document_count = row["document_count"]
-
-        if "actual_chunk_count" in row_keys:
-            chunk_count = row["actual_chunk_count"]
-        else:
-            chunk_count = row["chunk_count"]
+        # Use calculated counts from SQL subqueries
+        # Note: These are always present in our queries as 'actual_document_count' and 'actual_chunk_count'
+        document_count = row["actual_document_count"]
+        chunk_count = row["actual_chunk_count"]
 
         return Library(
             library_id=LibraryId(row["library_id"]),

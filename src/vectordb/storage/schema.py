@@ -1,7 +1,7 @@
 """Database schema definitions for SQLite."""
 
 # SQL schema version - increment when making schema changes
-SCHEMA_VERSION = 2  # Added start_offset, end_offset to chunks table
+SCHEMA_VERSION = 2
 
 # Schema initialization SQL statements
 SCHEMA_SQL = """
@@ -20,8 +20,6 @@ CREATE TABLE IF NOT EXISTS libraries (
     index_type TEXT NOT NULL CHECK(index_type IN ('flat', 'ivf', 'hnsw')),
     index_config TEXT NOT NULL,  -- JSON
     metadata TEXT NOT NULL,      -- JSON
-    document_count INTEGER NOT NULL DEFAULT 0,
-    chunk_count INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
 
