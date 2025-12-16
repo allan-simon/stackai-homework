@@ -475,7 +475,6 @@ async def chunk_files(
                     for chunk in text_chunks
                 ]
                 # Clean up intermediate objects immediately
-                text_chunks.clear()
                 del text_chunks
 
             # Clean up file content immediately after processing
