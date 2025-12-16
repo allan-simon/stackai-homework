@@ -134,13 +134,13 @@ await self.wait_for_apply(read_index)
 return await self.query_database(query)
 ```
 
-### 2. Follower Reads ❌
+### 2. Follower Reads ✅ (Implemented)
 
-**What:** Allow followers to serve reads (slightly stale).
+**What:** Followers can serve reads directly from their local state.
 
-**Why not:** Adds API complexity (consistency level parameter), can violate user expectations.
+**Implementation:** All nodes (leader and followers) have their own indexes and databases. Reads go to any node without leadership check.
 
-**Trade-off:** Would give 3x read throughput but with eventual consistency.
+**Trade-off:** Reads may be slightly stale (eventual consistency) if follower is behind on log replication, but provides 3x read throughput by distributing load across cluster.
 
 ### 3. Log Compaction / Snapshots ❌
 
