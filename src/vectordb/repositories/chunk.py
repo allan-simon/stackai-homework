@@ -74,6 +74,40 @@ class ChunkRepository(BaseRepository[Chunk]):
 
             return self._row_to_chunk(row)
 
+    async def get_by_id_with_content(self, chunk_id: str) -> Chunk | None:
+        """Retrieve a chunk with content extracted via SQL SUBSTR.
+
+        Uses a JOIN with SQL's SUBSTR function to extract chunk content
+        directly in the query, avoiding separate document fetches and
+        Python string slicing.
+
+        Args:
+            chunk_id: ID of the chunk
+
+        Returns:
+            Chunk with extracted content, or None if not found
+        """
+        sql = """
+            SELECT
+                chunks.chunk_id, chunks.document_id, chunks.start_offset,
+                chunks.end_offset,
+                SUBSTR(documents.content, chunks.start_offset + 1, chunks.end_offset - chunks.start_offset) as content,
+                chunks.vector, chunks.metadata, chunks.created_at
+            FROM chunks
+            JOIN documents ON chunks.document_id = documents.document_id
+            WHERE chunks.chunk_id = ?
+        """
+
+        async with self.db.connection() as conn:
+            cursor = await conn.execute(sql, (chunk_id,))
+            row = await cursor.fetchone()
+
+            if row is None:
+                return None
+
+            # Row now has extracted_content in position 4 (where content normally is)
+            return self._row_to_chunk(row)
+
     async def get_by_ids(self, chunk_ids: list[str]) -> list[Chunk]:
         """Retrieve multiple chunks by their IDs.
 

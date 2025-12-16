@@ -54,13 +54,13 @@ async def test_offset_based_chunk_creation_and_retrieval(tmp_path):
     print(f"  Content length: {len(created_doc.content)} characters")
 
     # Create chunks with offsets (simulating what ingestion does)
+    # Create chunks with offsets only - content is never stored
     chunk1 = Chunk.create(
         document_id=created_doc.document_id,
         start_offset=0,
         end_offset=24,  # "This is a test document."
         vector=[0.1] * 384,
         metadata={"chunk_index": 0},
-        content="",  # No content stored!
     )
 
     chunk2 = Chunk.create(
@@ -69,7 +69,6 @@ async def test_offset_based_chunk_creation_and_retrieval(tmp_path):
         end_offset=52,  # "It has multiple sentences."
         vector=[0.2] * 384,
         metadata={"chunk_index": 1},
-        content="",  # No content stored!
     )
 
     chunk3 = Chunk.create(
@@ -78,7 +77,6 @@ async def test_offset_based_chunk_creation_and_retrieval(tmp_path):
         end_offset=70,  # "We will chunk it."
         vector=[0.3] * 384,
         metadata={"chunk_index": 2},
-        content="",  # No content stored!
     )
 
     # Store chunks (no content should be stored)

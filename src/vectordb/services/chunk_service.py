@@ -85,14 +85,13 @@ class ChunkService:
                 "Invalid offsets: end_offset must be greater than start_offset", field="offsets"
             )
 
-        # Create domain model
+        # Create domain model (content never stored, always extracted on-demand)
         chunk = Chunk.create(
             document_id=DocumentId(document_id),
             start_offset=create_data.start_offset,
             end_offset=create_data.end_offset,
             vector=create_data.vector,
             metadata=create_data.metadata,
-            content=create_data.content or "",  # Optional content
         )
 
         # Route through Raft if coordinator is available
@@ -146,11 +145,22 @@ class ChunkService:
         return await self._to_response(created)
 
     async def get_chunk(self, chunk_id: str) -> ChunkResponse:
-        chunk = await self.chunk_repo.get_by_id(chunk_id)
+        # Use optimized query that extracts content via SQL JOIN + SUBSTR
+        chunk = await self.chunk_repo.get_by_id_with_content(chunk_id)
         if chunk is None:
             raise ResourceNotFoundError("Chunk", chunk_id)
 
-        return await self._to_response(chunk)
+        # Content already extracted by SQL query, no need for _to_response
+        return ChunkResponse(
+            chunk_id=chunk.chunk_id,
+            document_id=chunk.document_id,
+            start_offset=chunk.start_offset,
+            end_offset=chunk.end_offset,
+            content=chunk.content,  # Extracted by SQL SUBSTR
+            vector=chunk.vector,
+            metadata=chunk.metadata,
+            created_at=chunk.created_at,
+        )
 
     async def list_chunks_by_document(
         self, document_id: str, page: int = 1, page_size: int = 100

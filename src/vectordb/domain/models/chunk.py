@@ -37,9 +37,11 @@ class Chunk:
         end_offset: int,
         vector: list[float],
         metadata: dict[str, Any] | None = None,
-        content: str = "",
     ) -> "Chunk":
         """Create a new chunk with generated UUID.
+
+        Content is never stored in chunks - it's always extracted on-demand
+        from the document using the provided offsets.
 
         Args:
             document_id: ID of the document this chunk belongs to
@@ -47,10 +49,9 @@ class Chunk:
             end_offset: End character position in document content
             vector: Embedding vector for the chunk
             metadata: Additional metadata
-            content: Optional precomputed content (not stored in DB)
 
         Returns:
-            New Chunk instance
+            New Chunk instance with empty content (computed on-demand)
         """
         return cls(
             chunk_id=ChunkId(str(uuid7())),
@@ -59,7 +60,7 @@ class Chunk:
             end_offset=end_offset,
             vector=vector,
             metadata=metadata or {},
-            content=content,
+            content="",  # Never stored, always computed from document
             created_at=datetime.now(UTC),
         )
 
