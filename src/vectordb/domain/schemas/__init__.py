@@ -10,11 +10,15 @@ These schemas are separate from domain models and serve as DTOs
 """
 
 from .chunk import ChunkCreate, ChunkResponse, ChunkUpdate, ChunkWithScore
+from .common import PaginatedResponse, PaginationMetadata
 from .document import DocumentCreate, DocumentResponse, DocumentUpdate
 from .library import LibraryCreate, LibraryResponse, LibraryUpdate
 from .search import SearchRequest, SearchResponse
 
 __all__ = [
+    # Common schemas
+    "PaginatedResponse",
+    "PaginationMetadata",
     # Library schemas
     "LibraryCreate",
     "LibraryUpdate",

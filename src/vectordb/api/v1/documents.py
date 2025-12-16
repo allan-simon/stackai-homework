@@ -2,8 +2,9 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 
+from ...domain.schemas.common import PaginatedResponse
 from ...domain.schemas.document import DocumentCreate, DocumentResponse, DocumentUpdate
 from ...services.document_service import DocumentService
 from ..dependencies import get_document_service
@@ -28,15 +29,16 @@ async def create_document(
 
 @router.get(
     "/libraries/{library_id}/documents",
-    response_model=list[DocumentResponse],
+    response_model=PaginatedResponse[DocumentResponse],
     summary="List all documents in a library",
-    description="Get a list of all documents within a specific library",
+    description="Get a paginated list of all documents within a specific library",
 )
 async def list_documents(
     library_id: str,
     service: Annotated[DocumentService, Depends(get_document_service)],
-) -> list[DocumentResponse]:
-    return await service.list_documents_by_library(library_id)
+    page: Annotated[int, Query(ge=1, description="Page number (1-indexed)")] = 1,
+) -> PaginatedResponse[DocumentResponse]:
+    return await service.list_documents_by_library(library_id, page=page, page_size=100)
 
 
 @router.get(

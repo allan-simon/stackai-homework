@@ -9,6 +9,7 @@ from ..domain.exceptions import (
     ValidationError,
 )
 from ..domain.models.library import Library
+from ..domain.schemas.common import PaginatedResponse, PaginationMetadata
 from ..domain.schemas.library import LibraryCreate, LibraryResponse, LibraryUpdate
 from ..repositories.library import LibraryRepository
 
@@ -64,9 +65,43 @@ class LibraryService:
 
         return self._to_response(library)
 
-    async def list_libraries(self) -> list[LibraryResponse]:
-        libraries = await self.repository.list_all()
-        return [self._to_response(lib) for lib in libraries]
+    async def list_libraries(
+        self, page: int = 1, page_size: int = 100
+    ) -> PaginatedResponse[LibraryResponse]:
+        """List libraries with pagination.
+
+        Args:
+            page: Page number (1-indexed)
+            page_size: Number of items per page
+
+        Returns:
+            Paginated response with libraries and metadata
+        """
+        # Calculate offset
+        offset = (page - 1) * page_size
+
+        # Get total count and paginated data
+        total_items = await self.repository.count_all()
+        libraries = await self.repository.list_all(limit=page_size, offset=offset)
+
+        # Calculate pagination metadata
+        total_pages = (total_items + page_size - 1) // page_size  # Ceiling division
+        has_next = page < total_pages
+        has_previous = page > 1
+
+        pagination = PaginationMetadata(
+            page=page,
+            page_size=page_size,
+            total_items=total_items,
+            total_pages=total_pages,
+            has_next=has_next,
+            has_previous=has_previous,
+        )
+
+        return PaginatedResponse(
+            data=[self._to_response(lib) for lib in libraries],
+            pagination=pagination,
+        )
 
     async def update_library(self, library_id: str, update_data: LibraryUpdate) -> LibraryResponse:
         library = await self.repository.get_by_id(library_id)

@@ -139,18 +139,38 @@ class LibraryRepository(BaseRepository[Library]):
             return bool(cursor.rowcount > 0)
 
     @override
-    async def list_all(self) -> list[Library]:
-        """Retrieve all libraries.
+    async def list_all(self, limit: int | None = None, offset: int = 0) -> list[Library]:
+        """Retrieve all libraries with optional pagination.
+
+        Args:
+            limit: Maximum number of libraries to return (None for all)
+            offset: Number of libraries to skip
 
         Returns:
-            List of all libraries
+            List of libraries
         """
         sql = "SELECT * FROM libraries ORDER BY created_at DESC"
+
+        if limit is not None:
+            sql += f" LIMIT {limit} OFFSET {offset}"
 
         async with self.db.connection() as conn:
             cursor = await conn.execute(sql)
             rows = await cursor.fetchall()
             return [self._row_to_library(row) for row in rows]
+
+    async def count_all(self) -> int:
+        """Count total number of libraries.
+
+        Returns:
+            Total count of libraries
+        """
+        sql = "SELECT COUNT(*) as count FROM libraries"
+
+        async with self.db.connection() as conn:
+            cursor = await conn.execute(sql)
+            row = await cursor.fetchone()
+            return row["count"] if row else 0
 
     async def get_by_name(self, name: str) -> Library | None:
         """Retrieve a library by its name.
