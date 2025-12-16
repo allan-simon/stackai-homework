@@ -60,10 +60,6 @@ resource "kubectl_manifest" "vectordb_config_s3" {
       # Temporal Configuration
       TEMPORAL_HOST = "temporal-frontend:7233"
 
-      # Web Service Configuration (for SDK Raft cluster support)
-      # Comma-separated list of VectorDB nodes for leader discovery and failover
-      VECTORDB_URL = "http://vectordb-raft-0.vectordb-raft-headless:8000,http://vectordb-raft-1.vectordb-raft-headless:8000,http://vectordb-raft-2.vectordb-raft-headless:8000"
-
       # S3 Configuration - automatically set by Terraform
       AWS_S3_BUCKET = aws_s3_bucket.ingestion_uploads.bucket
       AWS_S3_PREFIX = "uploads/"

@@ -5,6 +5,7 @@ Uses a simple sliding window with overlap to preserve context.
 """
 
 import logging
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 logger = logging.getLogger(__name__)
@@ -34,7 +35,7 @@ class TextChunker:
         self.chunk_size = chunk_size
         self.overlap = overlap
 
-    def chunk_text(self, text: str, filename: str) -> list[TextChunk]:
+    def chunk_text(self, text: str, filename: str) -> Iterator[TextChunk]:
         """
         Chunk text using sliding window.
 
@@ -42,21 +43,24 @@ class TextChunker:
             text: Text content to chunk
             filename: Filename for context
 
-        Returns:
-            List of text chunks
+        Yields:
+            Text chunks one at a time
         """
+        logger.info(f"Starting text chunking for {filename}: {len(text)} chars")
+
         if len(text) <= self.chunk_size:
             # Text is small enough to be a single chunk
-            return [
-                TextChunk(
-                    content=text,
-                    char_start=0,
-                    char_end=len(text),
-                    chunk_index=0,
-                )
-            ]
+            yield TextChunk(
+                content=text,
+                char_start=0,
+                char_end=len(text),
+                chunk_index=0,
+            )
+            logger.info(f"Chunked {filename}: {len(text)} chars → 1 chunk")
+            return
 
-        chunks = []
+        # Use fixed step size for guaranteed progress
+        step = self.chunk_size - self.overlap
         start = 0
         chunk_index = 0
 
@@ -64,45 +68,35 @@ class TextChunker:
             # Calculate end position
             end = min(start + self.chunk_size, len(text))
 
-            # Try to find a good breakpoint (sentence or paragraph boundary)
+            # Try to find a good breakpoint for readability (doesn't affect progress)
             if end < len(text):
-                # Look for sentence endings
-                breakpoints = ["\n\n", "\n", ". ", "! ", "? "]
-                best_break = end
-
-                for bp in breakpoints:
-                    # Search backwards from end for breakpoint
-                    last_bp = text.rfind(bp, start, end)
-                    if last_bp != -1 and last_bp > start + (self.chunk_size // 2):
-                        best_break = last_bp + len(bp)
+                # Search for breakpoints in the last portion of the chunk
+                search_start = max(start, end - 100)
+                for bp in ["\n\n", "\n", ". ", "! ", "? "]:
+                    last_bp = text.rfind(bp, search_start, end)
+                    if last_bp != -1:
+                        end = last_bp + len(bp)
                         break
 
-                end = best_break
-
-            # Extract chunk
+            # Extract and yield chunk
             chunk_content = text[start:end].strip()
-
-            if chunk_content:  # Skip empty chunks
-                chunks.append(
-                    TextChunk(
-                        content=chunk_content,
-                        char_start=start,
-                        char_end=end,
-                        chunk_index=chunk_index,
-                    )
+            if chunk_content:
+                yield TextChunk(
+                    content=chunk_content,
+                    char_start=start,
+                    char_end=end,
+                    chunk_index=chunk_index,
                 )
                 chunk_index += 1
 
-            # Move to next chunk with overlap
-            start = end - self.overlap
+            # Early return if we've reached the end of the file
+            if end >= len(text):
+                return
 
-            # Prevent infinite loop
-            if start >= len(text):
-                break
+            # Always advance by fixed step (guarantees termination)
+            start += step
 
         logger.info(
-            f"Chunked {filename}: {len(text)} chars → {len(chunks)} chunks "
+            f"Chunked {filename}: {len(text)} chars → {chunk_index} chunks "
             f"(size={self.chunk_size}, overlap={self.overlap})"
         )
-
-        return chunks

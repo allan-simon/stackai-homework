@@ -105,8 +105,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
     # Initialize Raft if configured
     raft_node = None
     write_coordinator = None
+    import os
 
-    if settings.raft_node_id:
+    if os.getenv("RAFT_NODE_ID"):
         try:
             logger.info("Raft node ID configured, initializing Raft consensus...")
             from .clustering import RaftNode, create_cluster_config_from_env
@@ -151,10 +152,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
     # Initialize Temporal client
     from temporalio.client import Client
 
-    logger.info(f"Connecting to Temporal server at {settings.temporal_host}")
+    temporal_host = os.getenv("TEMPORAL_HOST", "localhost:7233")
+    logger.info(f"Connecting to Temporal server at {temporal_host}")
 
     try:
-        temporal_client = await Client.connect(settings.temporal_host)
+        temporal_client = await Client.connect(temporal_host)
         app.state.temporal_client = temporal_client
         logger.info("Temporal client initialized successfully")
     except Exception as e:
@@ -333,28 +335,24 @@ def create_vectordb_app() -> FastAPI:
         # Get IndexManager from app state (may not be available in test scenarios)
         index_manager = getattr(request.app.state, "index_manager", None)
 
+        # Collect stats from all locks in IndexManager
+        # Note: IndexManager will need to expose lock statistics
+        # For now, return basic structure showing the pattern
+        lock_stats: dict[str, dict] = {}
+
         if index_manager is None:
             return {
-                "locks": {},
+                "locks": lock_stats,
                 "note": "IndexManager not initialized (app not fully started)",
             }
 
-        # Collect stats from all cached indexes
-        lock_stats: dict[str, dict] = {}
-        cached_library_ids = index_manager.get_cached_libraries()
-
-        for library_id in cached_library_ids:
-            index_info = index_manager.get_index_info(library_id)
-            if index_info:
-                lock_stats[library_id] = {
-                    "size": index_info["size"],
-                    "dimension": index_info["dimension"],
-                    "lock_status": index_info["lock_status"],
-                }
+        # TODO: Once IndexManager uses RWLockWithStats, collect stats like:
+        # for library_id, lock in index_manager.get_locks():
+        #     lock_stats[library_id] = lock.get_stats()
 
         return {
             "locks": lock_stats,
-            "total_cached_libraries": len(cached_library_ids),
+            "note": "Lock statistics will be populated when IndexManager integrates RWLockWithStats",
         }
 
     return _app

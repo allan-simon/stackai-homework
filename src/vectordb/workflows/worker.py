@@ -16,8 +16,6 @@ import logging
 from temporalio.client import Client
 from temporalio.worker import Worker
 
-from vectordb.config import settings
-
 from .activities import (
     generate_answer_activity,
     generate_embedding_activity,
@@ -49,11 +47,15 @@ async def run_worker():
     and executing them when available.
     """
     # Connect to Temporal server
-    # Configuration comes from settings (loaded from environment variables)
-    logger.info(f"Connecting to Temporal server at {settings.temporal_host}")
+    # Default is localhost:7233 for local development
+    # In production, set TEMPORAL_HOST environment variable
+    import os
+
+    temporal_host = os.getenv("TEMPORAL_HOST", "localhost:7233")
+    logger.info(f"Connecting to Temporal server at {temporal_host}")
 
     try:
-        client = await Client.connect(settings.temporal_host)
+        client = await Client.connect(temporal_host)
         logger.info("Successfully connected to Temporal server")
     except Exception as e:
         logger.error(f"Failed to connect to Temporal server: {e}")

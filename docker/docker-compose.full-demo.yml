@@ -48,8 +48,6 @@ services:
       # Temporal Configuration
       - TEMPORAL_HOST=temporal:7233
       - TEMPORAL_NAMESPACE=default
-      # Web Service Configuration (for SDK Raft cluster support)
-      - VECTORDB_URL=http://node-1:8000,http://node-2:8000,http://node-3:8000
     volumes:
       - node-1-data:/app/data
       - ../static:/app/static:ro
@@ -61,7 +59,7 @@ services:
       temporal:
         condition: service_started
       postgresql:
-        condition: service_started
+        condition: service_healthy
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
@@ -96,8 +94,6 @@ services:
       # Temporal Configuration
       - TEMPORAL_HOST=temporal:7233
       - TEMPORAL_NAMESPACE=default
-      # Web Service Configuration (for SDK Raft cluster support)
-      - VECTORDB_URL=http://node-1:8000,http://node-2:8000,http://node-3:8000
     volumes:
       - node-2-data:/app/data
       - ../static:/app/static:ro
@@ -109,7 +105,7 @@ services:
       temporal:
         condition: service_started
       postgresql:
-        condition: service_started
+        condition: service_healthy
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
@@ -144,8 +140,6 @@ services:
       # Temporal Configuration
       - TEMPORAL_HOST=temporal:7233
       - TEMPORAL_NAMESPACE=default
-      # Web Service Configuration (for SDK Raft cluster support)
-      - VECTORDB_URL=http://node-1:8000,http://node-2:8000,http://node-3:8000
     volumes:
       - node-3-data:/app/data
       - ../static:/app/static:ro
@@ -157,7 +151,7 @@ services:
       temporal:
         condition: service_started
       postgresql:
-        condition: service_started
+        condition: service_healthy
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
@@ -211,33 +205,31 @@ services:
       retries: 5
 
   temporal:
-    image: temporalio/auto-setup:1.22.4
+    image: temporalio/auto-setup:1.25.2
     container_name: temporal-server
     ports:
       - "7233:7233"
     environment:
-      - DB=postgresql
+      - DB=postgres12
       - DB_PORT=5432
       - POSTGRES_USER=temporal
       - POSTGRES_PWD=temporal
       - POSTGRES_SEEDS=postgresql
       - NUM_HISTORY_SHARDS=1
       - SKIP_SCHEMA_SETUP=false
+      - DYNAMIC_CONFIG_FILE_PATH=config/dynamicconfig/development.yaml
+    volumes:
+      - ./temporal-dynamicconfig.yaml:/etc/temporal/config/dynamicconfig/development.yaml:ro
     networks:
       - demo-network
     depends_on:
       postgresql:
         condition: service_healthy
     restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "sh", "-c", "nc -z 127.0.0.1 7233 || nc -z $(hostname -i) 7233"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 60s
+    # NOTE: Don't add a healthcheck - it causes issues with container startup
 
   temporal-ui:
-    image: temporalio/ui:2.21.3
+    image: temporalio/ui:2.34.0
     container_name: temporal-ui
     ports:
       - "8080:8080"
@@ -247,7 +239,8 @@ services:
     networks:
       - demo-network
     depends_on:
-      - temporal
+      temporal:
+        condition: service_started
     restart: unless-stopped
 
   temporal-worker:
@@ -266,10 +259,14 @@ services:
     networks:
       - demo-network
     depends_on:
-      - temporal
-      - node-1
-      - node-2
-      - node-3
+      temporal:
+        condition: service_started
+      node-1:
+        condition: service_healthy
+      node-2:
+        condition: service_healthy
+      node-3:
+        condition: service_healthy
     restart: unless-stopped
 
   ingestion-worker:
@@ -294,11 +291,22 @@ services:
     networks:
       - demo-network
     depends_on:
-      - temporal
-      - node-1
-      - node-2
-      - node-3
+      temporal:
+        condition: service_started
+      node-1:
+        condition: service_healthy
+      node-2:
+        condition: service_healthy
+      node-3:
+        condition: service_healthy
     restart: unless-stopped
+    # Memory limits to prevent OOM
+    deploy:
+      resources:
+        limits:
+          memory: 2G  # 2 GB limit (sufficient for processing ~159 files with 2 concurrent workflows)
+        reservations:
+          memory: 512M  # Reserve 512 MB minimum
 
 networks:
   demo-network:

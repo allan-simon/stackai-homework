@@ -14,9 +14,24 @@ from typing import List, cast
 
 from temporalio import activity
 
-from ingestion.config import settings
-
 logger = logging.getLogger(__name__)
+
+
+def log_memory_usage(activity_name: str, step: str):
+    """Log current memory usage for debugging OOM issues"""
+    try:
+        import psutil
+
+        process = psutil.Process(os.getpid())
+        mem_mb = process.memory_info().rss / 1024 / 1024
+        activity.logger.info(f"[MEMORY] {activity_name} - {step}: {mem_mb:.1f} MB")
+        return mem_mb
+    except ImportError:
+        # psutil not available, skip logging
+        pass
+    except Exception as e:
+        activity.logger.warning(f"Failed to log memory: {e}")
+
 
 # Zip bomb protection limits
 MAX_UNCOMPRESSED_SIZE = 1024 * 1024 * 1024  # 1 GB max uncompressed
@@ -400,21 +415,36 @@ async def chunk_files(
     Returns:
         ChunkingResult with chunked content and any errors
     """
+    # Log memory IMMEDIATELY before any imports or operations
+    log_memory_usage("chunk_files", "entry_point")
+
     import gc
+
+    log_memory_usage("chunk_files", "after_gc_import")
     from ..services.code_chunker import CodeChunker
+
+    log_memory_usage("chunk_files", "after_code_chunker_import")
     from ..services.text_chunker import TextChunker
 
+    log_memory_usage("chunk_files", "after_text_chunker_import")
     activity.logger.info(f"Chunking {len(detected_files)} files (batch_size={batch_size})")
+    log_memory_usage("chunk_files", "after_info_log")
 
+    log_memory_usage("chunk_files", "before_creating_chunkers")
     code_chunker = CodeChunker()
     text_chunker = TextChunker()
+    log_memory_usage("chunk_files", "after_creating_chunkers")
 
     chunked_files = []
     failed_files = []
     total_chunks = 0
     files_processed = 0
 
+    log_memory_usage("chunk_files", "before_loop")
     for idx, detected_file in enumerate(detected_files, 1):
+        # Log memory for first file to see if file reading causes spike
+        if idx == 1:
+            log_memory_usage("chunk_files", "starting_first_file")
         # Handle both dict (from Temporal serialization) and DetectedFile objects
         file_path = (
             detected_file["file_path"]
@@ -439,15 +469,36 @@ async def chunk_files(
                 }
             )
 
+            # Log before reading first file
+            if idx == 1:
+                log_memory_usage("chunk_files", "before_reading_first_file")
+
             # Read file content
             with open(full_path, "r", encoding="utf-8", errors="ignore") as f:
                 content = f.read()
 
+            # Log after reading first file
+            if idx == 1:
+                log_memory_usage("chunk_files", f"after_reading_first_file_{len(content)}_bytes")
+
             # Choose chunking strategy based on content type
             if content_type == "code-python":
+                # Log before chunking
+                if idx == 1:
+                    log_memory_usage("chunk_files", "before_chunk_python")
+
                 # Semantic chunking for Python
                 code_chunks = code_chunker.chunk_python(content, file_path)
+
+                # Log after chunking but before processing
+                if idx == 1:
+                    log_memory_usage("chunk_files", f"after_chunk_python_{len(code_chunks)}_chunks")
+
                 chunks = [chunk.content for chunk in code_chunks]
+
+                if idx == 1:
+                    log_memory_usage("chunk_files", "after_extracting_chunk_content")
+
                 metadata = [
                     {
                         "type": chunk.chunk_type,
@@ -457,13 +508,24 @@ async def chunk_files(
                     }
                     for chunk in code_chunks
                 ]
+
+                if idx == 1:
+                    log_memory_usage("chunk_files", "after_extracting_metadata")
+
                 # Clean up intermediate objects immediately
                 code_chunks.clear()
                 del code_chunks
 
             else:
                 # Text chunking for everything else (including other code types for now)
-                text_chunks = text_chunker.chunk_text(content, file_path)
+                if idx == 1:
+                    log_memory_usage("chunk_files", "before_chunk_text")
+
+                text_chunks = list(text_chunker.chunk_text(content, file_path))
+
+                if idx == 1:
+                    log_memory_usage("chunk_files", f"after_chunk_text_{len(text_chunks)}_chunks")
+
                 chunks = [chunk.content for chunk in text_chunks]
                 metadata = [
                     {
@@ -479,7 +541,11 @@ async def chunk_files(
                 del text_chunks
 
             # Clean up file content immediately after processing
+            if idx == 1:
+                log_memory_usage("chunk_files", "before_deleting_content")
             del content
+            if idx == 1:
+                log_memory_usage("chunk_files", "after_deleting_content")
 
             chunked_files.append(
                 ChunkedFile(
@@ -498,6 +564,7 @@ async def chunk_files(
                     f"Progress: {idx}/{len(detected_files)} files, {total_chunks} chunks "
                     f"(latest: {file_path})"
                 )
+                log_memory_usage("chunk_files", f"after_{idx}_files")
 
             # Aggressive garbage collection every batch_size files
             if idx % batch_size == 0:
@@ -521,6 +588,7 @@ async def chunk_files(
     gc.collect()
     gc.collect()  # Double collect to ensure cycles are cleaned
 
+    log_memory_usage("chunk_files", "end")
     activity.logger.info(
         f"Chunking complete: {files_processed} succeeded, {len(failed_files)} failed, "
         f"{total_chunks} total chunks"
@@ -574,11 +642,17 @@ async def generate_embeddings(chunked_files: List[dict]) -> EmbeddingResult:
     """
     import gc
     import cohere
+    import os
 
+    log_memory_usage("generate_embeddings", "start")
     activity.logger.info(f"Generating embeddings for chunks from {len(chunked_files)} files")
 
     # Initialize Cohere client
-    co = cohere.Client(settings.cohere_api_key)
+    api_key = os.getenv("COHERE_API_KEY")
+    if not api_key:
+        raise ValueError("COHERE_API_KEY environment variable not set")
+
+    co = cohere.Client(api_key)
 
     embedded_chunks = []
     failed_chunks = []
@@ -597,6 +671,7 @@ async def generate_embeddings(chunked_files: List[dict]) -> EmbeddingResult:
         total_chunks += len(file_dict["chunks"])
 
     activity.logger.info(f"Total chunks to embed: {total_chunks}")
+    log_memory_usage("generate_embeddings", "after_counting")
 
     # Second pass: process in batches, building the list incrementally
     for file_dict in chunked_files:
@@ -651,6 +726,9 @@ async def generate_embeddings(chunked_files: List[dict]) -> EmbeddingResult:
                         f"Embedded batch: {chunks_processed}/{total_chunks} chunks"
                     )
 
+                    # Log memory after each batch
+                    log_memory_usage("generate_embeddings", f"after_batch_{chunks_processed}")
+
                     # Clean up batch
                     del batch, texts, response
 
@@ -702,6 +780,7 @@ async def generate_embeddings(chunked_files: List[dict]) -> EmbeddingResult:
                 chunks_processed += 1
 
             activity.logger.info(f"Embedded final batch: {chunks_processed}/{total_chunks} chunks")
+            log_memory_usage("generate_embeddings", f"after_final_batch_{chunks_processed}")
             del batch, texts, response
 
         except Exception as e:
@@ -720,8 +799,9 @@ async def generate_embeddings(chunked_files: List[dict]) -> EmbeddingResult:
     # Final cleanup
     gc.collect()
 
+    log_memory_usage("generate_embeddings", "end")
     activity.logger.info(
-        f"Embedding complete: {chunks_processed} succeeded, {len(failed_chunks)} failed"
+        f"✅ Embedding complete [NEW CODE DEPLOYED]: {chunks_processed} succeeded, {len(failed_chunks)} failed"
     )
 
     return EmbeddingResult(
@@ -730,6 +810,18 @@ async def generate_embeddings(chunked_files: List[dict]) -> EmbeddingResult:
         failed_chunks=failed_chunks,
         chunks_processed=chunks_processed,
     )
+
+
+@dataclass
+class EmbedAndIndexResult:
+    """Result from embedding and indexing chunks (combined operation)"""
+
+    embedded_count: int
+    indexed_count: int
+    failed_embedding: int
+    failed_indexing: int
+    library_id: str
+    document_ids: List[str]
 
 
 @dataclass
@@ -759,8 +851,12 @@ async def index_chunks(embedded_chunks: List[dict], library_id: str) -> Indexing
     Returns:
         IndexingResult with counts and document IDs
     """
+    activity.logger.info(
+        f"🚀 [NEW CODE] index_chunks called with {len(embedded_chunks)} chunks, library_id={library_id}"
+    )
     from vectordb_sdk import VectorDBClient
 
+    log_memory_usage("index_chunks", "start")
     activity.logger.info(f"Indexing {len(embedded_chunks)} chunks into library {library_id}")
 
     # Group chunks by file
@@ -816,10 +912,15 @@ async def index_chunks(embedded_chunks: List[dict], library_id: str) -> Indexing
                     f"Indexed {len(file_chunks)} chunks for {file_path} (doc {doc_id})"
                 )
 
+                # Log memory every 10 files
+                if file_idx % 10 == 0:
+                    log_memory_usage("index_chunks", f"after_{file_idx}_files")
+
             except Exception as e:
                 activity.logger.error(f"Failed to index {file_path}: {e}")
                 failed_count += len(file_chunks)
 
+    log_memory_usage("index_chunks", "end")
     activity.logger.info(
         f"Indexing complete: {indexed_count} chunks indexed, {failed_count} failed"
     )
