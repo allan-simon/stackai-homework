@@ -44,6 +44,7 @@ Resources referenced during development.
 
 | Project | Description | Link |
 |---------|-------------|------|
+| Pinecone | Managed vector database service | [Link](https://www.pinecone.io/) |
 | Milvus | Open-source vector database with GPU acceleration | [Link](https://milvus.io/) |
 | Weaviate | Vector search engine with GraphQL API | [Link](https://weaviate.io/) |
 | Qdrant | Rust-based vector similarity search engine | [Link](https://qdrant.tech/) |
