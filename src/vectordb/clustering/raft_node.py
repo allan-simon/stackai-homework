@@ -21,7 +21,7 @@ import random
 import time
 from typing import Any, Awaitable, Callable, Optional
 
-from vectordb.clustering.raft_config import RaftClusterConfig
+from vectordb.clustering.raft_config import RaftClusterConfig, RaftNodeConfig
 from vectordb.clustering.raft_rpc import RaftRPCClient
 from vectordb.clustering.raft_state import (
     AppendEntriesRequest,
@@ -30,6 +30,7 @@ from vectordb.clustering.raft_state import (
     RaftPersistentState,
     RaftVolatileState,
     RequestVoteRequest,
+    RequestVoteResponse,
 )
 
 logger = logging.getLogger(__name__)
@@ -900,27 +901,51 @@ class RaftNode:
             last_log_term = self.persistent.log[-1].term if self.persistent.log else 0
             current_term = self.persistent.current_term
 
-        # Send RequestVote RPCs to all peers (outside lock to avoid blocking)
+        # Send RequestVote RPCs to all peers IN PARALLEL (outside lock to avoid blocking)
         rpc_client = RaftRPCClient(timeout_seconds=0.1)
         peers = self.config.get_peer_nodes()
         logger.info(
             f"Node {self.node_id}: Sending RequestVote to {len(peers)} peers: "
             f"{[p.node_id for p in peers]}"
         )
-        try:
-            for peer in peers:
-                logger.info(
-                    f"Node {self.node_id}: Requesting vote from {peer.node_id} at {peer.get_url()}"
-                )
-                # Send RequestVote RPC
-                request = RequestVoteRequest(
-                    term=current_term,
-                    candidate_id=self.node_id,
-                    last_log_index=last_log_index,
-                    last_log_term=last_log_term,
-                )
+
+        # Helper function to send vote request to a single peer
+        async def request_vote_from_peer(
+            peer: "RaftNodeConfig",
+        ) -> tuple["RaftNodeConfig", Optional[RequestVoteResponse]]:
+            """Send RequestVote RPC to a single peer and return (peer, response)."""
+            logger.info(
+                f"Node {self.node_id}: Requesting vote from {peer.node_id} at {peer.get_url()}"
+            )
+            request = RequestVoteRequest(
+                term=current_term,
+                candidate_id=self.node_id,
+                last_log_index=last_log_index,
+                last_log_term=last_log_term,
+            )
+            try:
                 response = await rpc_client.send_request_vote(peer.get_url(), request)
                 logger.info(f"Node {self.node_id}: Got response from {peer.node_id}: {response}")
+                return (peer, response)
+            except Exception as e:
+                logger.warning(
+                    f"Node {self.node_id}: Exception requesting vote from {peer.node_id}: {e}"
+                )
+                return (peer, None)
+
+        try:
+            # Send all RequestVote RPCs in parallel
+            vote_tasks = [request_vote_from_peer(peer) for peer in peers]
+            responses: list[Any] = await asyncio.gather(*vote_tasks, return_exceptions=True)
+
+            # Process responses as they come in
+            for result in responses:
+                # Handle exceptions from gather
+                if isinstance(result, Exception):
+                    logger.warning(f"Node {self.node_id}: Exception during vote request: {result}")
+                    continue
+
+                peer, response = result
 
                 if response is None:
                     logger.warning(
