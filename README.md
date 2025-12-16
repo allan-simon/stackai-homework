@@ -306,7 +306,6 @@ docker/                  # Docker configs
 
 ## Summary
 
-- All requirements + all 5 extra credit features
 - 87% coverage, 230+ tests including chaos
 - Custom Raft (educational - demonstrates understanding)
 - Three algorithms from scratch
