@@ -37,27 +37,32 @@ async def list_libraries_html() -> str:
         for lib in libraries:
             library_cards.append(
                 f"""
-            <x-library-card class="block p-6 bg-white rounded-lg border border-gray-200 hover:border-blue-500 transition">
-                <x-library-header class="block flex items-start justify-between mb-3">
-                    <div>
-                        <h3 class="text-lg font-semibold text-gray-900">{lib['name']}</h3>
-                        <p class="text-sm text-gray-500 mt-1">{lib.get('description', 'No description')}</p>
-                    </div>
+            <x-library-card class="block bg-white rounded-lg border border-gray-200 hover:border-blue-500 transition">
+                <a href="/web/static/documents.html?library_id={lib['library_id']}&library_name={lib['name']}" class="block p-6">
+                    <x-library-header class="block flex items-start justify-between mb-3">
+                        <div>
+                            <h3 class="text-lg font-semibold text-gray-900 hover:text-blue-600">{lib['name']}</h3>
+                            <p class="text-sm text-gray-500 mt-1">{lib.get('description', 'No description')}</p>
+                        </div>
+                    </x-library-header>
+                    <x-library-meta class="block text-sm text-gray-600">
+                        <span class="font-medium">Documents:</span> {lib.get('document_count', 0)}
+                        <span class="ml-4 font-medium">Dimension:</span> {lib.get('vector_dimension', 'N/A')}
+                        <span class="ml-4 font-medium">Index:</span> {lib.get('index_type', 'flat')}
+                    </x-library-meta>
+                </a>
+                <x-library-actions class="block px-6 pb-4 pt-2 border-t border-gray-100">
                     <button
                         hx-delete="/web/html/libraries/{lib['library_id']}"
                         hx-confirm="Are you sure you want to delete '{lib['name']}'?"
                         hx-target="#libraries-container"
                         hx-swap="innerHTML"
                         class="text-red-600 hover:text-red-800 text-sm font-medium"
+                        onclick="event.stopPropagation()"
                     >
                         Delete
                     </button>
-                </x-library-header>
-                <x-library-meta class="block text-sm text-gray-600">
-                    <span class="font-medium">ID:</span> <code class="text-xs bg-gray-100 px-2 py-1 rounded">{lib['library_id']}</code>
-                    <span class="ml-4 font-medium">Dimension:</span> {lib.get('vector_dimension', 'N/A')}
-                    <span class="ml-4 font-medium">Index:</span> {lib.get('index_type', 'flat')}
-                </x-library-meta>
+                </x-library-actions>
             </x-library-card>
             """
             )
@@ -117,27 +122,32 @@ async def create_library_html(
         for lib in libraries:
             library_cards.append(
                 f"""
-            <x-library-card class="block p-6 bg-white rounded-lg border border-gray-200 hover:border-blue-500 transition">
-                <x-library-header class="block flex items-start justify-between mb-3">
-                    <div>
-                        <h3 class="text-lg font-semibold text-gray-900">{lib['name']}</h3>
-                        <p class="text-sm text-gray-500 mt-1">{lib.get('description', 'No description')}</p>
-                    </div>
+            <x-library-card class="block bg-white rounded-lg border border-gray-200 hover:border-blue-500 transition">
+                <a href="/web/static/documents.html?library_id={lib['library_id']}&library_name={lib['name']}" class="block p-6">
+                    <x-library-header class="block flex items-start justify-between mb-3">
+                        <div>
+                            <h3 class="text-lg font-semibold text-gray-900 hover:text-blue-600">{lib['name']}</h3>
+                            <p class="text-sm text-gray-500 mt-1">{lib.get('description', 'No description')}</p>
+                        </div>
+                    </x-library-header>
+                    <x-library-meta class="block text-sm text-gray-600">
+                        <span class="font-medium">Documents:</span> {lib.get('document_count', 0)}
+                        <span class="ml-4 font-medium">Dimension:</span> {lib.get('vector_dimension', 'N/A')}
+                        <span class="ml-4 font-medium">Index:</span> {lib.get('index_type', 'flat')}
+                    </x-library-meta>
+                </a>
+                <x-library-actions class="block px-6 pb-4 pt-2 border-t border-gray-100">
                     <button
                         hx-delete="/web/html/libraries/{lib['library_id']}"
                         hx-confirm="Are you sure you want to delete '{lib['name']}'?"
                         hx-target="#libraries-container"
                         hx-swap="innerHTML"
                         class="text-red-600 hover:text-red-800 text-sm font-medium"
+                        onclick="event.stopPropagation()"
                     >
                         Delete
                     </button>
-                </x-library-header>
-                <x-library-meta class="block text-sm text-gray-600">
-                    <span class="font-medium">ID:</span> <code class="text-xs bg-gray-100 px-2 py-1 rounded">{lib['library_id']}</code>
-                    <span class="ml-4 font-medium">Dimension:</span> {lib.get('vector_dimension', 'N/A')}
-                    <span class="ml-4 font-medium">Index:</span> {lib.get('index_type', 'flat')}
-                </x-library-meta>
+                </x-library-actions>
             </x-library-card>
             """
             )
@@ -186,27 +196,32 @@ async def delete_library_html(library_id: str) -> str:
         for lib in libraries:
             library_cards.append(
                 f"""
-            <x-library-card class="block p-6 bg-white rounded-lg border border-gray-200 hover:border-blue-500 transition">
-                <x-library-header class="block flex items-start justify-between mb-3">
-                    <div>
-                        <h3 class="text-lg font-semibold text-gray-900">{lib['name']}</h3>
-                        <p class="text-sm text-gray-500 mt-1">{lib.get('description', 'No description')}</p>
-                    </div>
+            <x-library-card class="block bg-white rounded-lg border border-gray-200 hover:border-blue-500 transition">
+                <a href="/web/static/documents.html?library_id={lib['library_id']}&library_name={lib['name']}" class="block p-6">
+                    <x-library-header class="block flex items-start justify-between mb-3">
+                        <div>
+                            <h3 class="text-lg font-semibold text-gray-900 hover:text-blue-600">{lib['name']}</h3>
+                            <p class="text-sm text-gray-500 mt-1">{lib.get('description', 'No description')}</p>
+                        </div>
+                    </x-library-header>
+                    <x-library-meta class="block text-sm text-gray-600">
+                        <span class="font-medium">Documents:</span> {lib.get('document_count', 0)}
+                        <span class="ml-4 font-medium">Dimension:</span> {lib.get('vector_dimension', 'N/A')}
+                        <span class="ml-4 font-medium">Index:</span> {lib.get('index_type', 'flat')}
+                    </x-library-meta>
+                </a>
+                <x-library-actions class="block px-6 pb-4 pt-2 border-t border-gray-100">
                     <button
                         hx-delete="/web/html/libraries/{lib['library_id']}"
                         hx-confirm="Are you sure you want to delete '{lib['name']}'?"
                         hx-target="#libraries-container"
                         hx-swap="innerHTML"
                         class="text-red-600 hover:text-red-800 text-sm font-medium"
+                        onclick="event.stopPropagation()"
                     >
                         Delete
                     </button>
-                </x-library-header>
-                <x-library-meta class="block text-sm text-gray-600">
-                    <span class="font-medium">ID:</span> <code class="text-xs bg-gray-100 px-2 py-1 rounded">{lib['library_id']}</code>
-                    <span class="ml-4 font-medium">Dimension:</span> {lib.get('vector_dimension', 'N/A')}
-                    <span class="ml-4 font-medium">Index:</span> {lib.get('index_type', 'flat')}
-                </x-library-meta>
+                </x-library-actions>
             </x-library-card>
             """
             )

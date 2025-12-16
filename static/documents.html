@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Documents - Vector Database</title>
+    <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 min-h-screen flex flex-col">
+    <header class="bg-white shadow-sm">
+        <x-container class="block max-w-7xl mx-auto px-6 py-4">
+            <x-header-content class="block flex items-center justify-between">
+                <x-branding class="block">
+                    <a href="/web/static/index.html" class="block">
+                        <h1 class="text-2xl font-bold text-gray-900 hover:text-blue-600 transition">Vector Database</h1>
+                        <p class="text-sm text-gray-600" id="library-subtitle">Documents</p>
+                    </a>
+                </x-branding>
+                <nav class="flex space-x-4">
+                    <a href="/web/static/index.html" class="text-gray-600 hover:text-gray-900">Home</a>
+                    <a href="/web/static/libraries.html" class="text-gray-600 hover:text-gray-900">Libraries</a>
+                    <a href="/web/static/upload.html" class="text-gray-600 hover:text-gray-900">Upload</a>
+                    <a href="/docs" class="text-gray-600 hover:text-gray-900">API Docs</a>
+                </nav>
+            </x-header-content>
+        </x-container>
+    </header>
+
+    <main class="flex-1 max-w-7xl mx-auto px-6 py-8 w-full">
+        <!-- Page Header -->
+        <x-page-header class="block mb-8">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h2 class="text-3xl font-bold text-gray-900 mb-2" id="library-name-header">Library Documents</h2>
+                    <p class="text-gray-600">Browse and search documents in this library</p>
+                </div>
+                <a href="/web/static/libraries.html" class="text-blue-600 hover:text-blue-800 font-medium">
+                    ← Back to Libraries
+                </a>
+            </div>
+        </x-page-header>
+
+        <!-- Search Section -->
+        <x-search-section class="block bg-white rounded-lg shadow p-6 mb-8">
+            <h3 class="text-xl font-semibold text-gray-900 mb-4">Search Documents</h3>
+            <form id="search-form" class="space-y-4">
+                <div class="flex gap-4">
+                    <input
+                        type="text"
+                        id="search-query"
+                        name="query"
+                        placeholder="Enter your search query (semantic search with embeddings)..."
+                        class="flex-1 px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    />
+                    <button
+                        type="submit"
+                        class="bg-blue-600 hover:bg-blue-700 text-white font-medium px-6 py-2 rounded-md transition disabled:bg-gray-400 disabled:cursor-not-allowed"
+                        id="search-button"
+                    >
+                        Search
+                    </button>
+                    <button
+                        type="button"
+                        id="clear-search"
+                        class="bg-gray-500 hover:bg-gray-600 text-white font-medium px-6 py-2 rounded-md transition hidden"
+                    >
+                        Clear
+                    </button>
+                </div>
+                <div class="flex items-center gap-4">
+                    <label class="flex items-center text-sm text-gray-600">
+                        <span class="mr-2">Results:</span>
+                        <input
+                            type="number"
+                            id="search-k"
+                            name="k"
+                            value="10"
+                            min="1"
+                            max="100"
+                            class="w-20 px-2 py-1 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500"
+                        />
+                    </label>
+                </div>
+            </form>
+        </x-search-section>
+
+        <!-- Search Results / Documents List -->
+        <x-content-section class="block">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-xl font-semibold text-gray-900" id="content-title">All Documents</h3>
+                <span class="text-sm text-gray-500" id="content-count"></span>
+            </div>
+            <div
+                id="content-container"
+                hx-get="/web/html/documents"
+                hx-trigger="load"
+                hx-swap="innerHTML"
+                class="min-h-[200px] flex items-center justify-center"
+            >
+                <x-loading class="block text-gray-500">Loading documents...</x-loading>
+            </div>
+        </x-content-section>
+    </main>
+
+    <footer class="bg-white border-t border-gray-200 mt-auto">
+        <x-container class="block max-w-7xl mx-auto px-6 py-4">
+            <p class="text-center text-sm text-gray-600">Vector Database API © 2024</p>
+        </x-container>
+    </footer>
+
+    <!-- JavaScript for handling library context and search -->
+    <script>
+        // Get library_id and library_name from URL parameters
+        const urlParams = new URLSearchParams(window.location.search);
+        const libraryId = urlParams.get('library_id');
+        const libraryName = urlParams.get('library_name') || 'Unknown Library';
+
+        if (!libraryId) {
+            window.location.href = '/web/static/libraries.html';
+        }
+
+        // Update page header with library name
+        document.getElementById('library-name-header').textContent = libraryName;
+        document.getElementById('library-subtitle').textContent = libraryName;
+
+        // Add library_id to HTMX request
+        document.body.addEventListener('htmx:configRequest', (event) => {
+            if (event.detail.path === '/web/html/documents') {
+                event.detail.parameters.library_id = libraryId;
+            }
+        });
+
+        // Handle search form submission
+        document.getElementById('search-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const query = document.getElementById('search-query').value.trim();
+            if (!query) return;
+
+            const k = parseInt(document.getElementById('search-k').value);
+            const searchButton = document.getElementById('search-button');
+            const contentContainer = document.getElementById('content-container');
+            const contentTitle = document.getElementById('content-title');
+            const clearButton = document.getElementById('clear-search');
+
+            // Show loading state
+            searchButton.disabled = true;
+            searchButton.textContent = 'Searching...';
+            contentContainer.innerHTML = '<x-loading class="block text-center py-8 text-gray-500">Searching documents...</x-loading>';
+
+            try {
+                // Call search API
+                const response = await fetch(`/api/v1/libraries/${libraryId}/search/text`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        query: query,
+                        k: k
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Search failed: ${response.statusText}`);
+                }
+
+                const searchResults = await response.json();
+
+                // Update UI
+                contentTitle.textContent = 'Search Results';
+                clearButton.classList.remove('hidden');
+
+                // Render search results via HTMX endpoint
+                const renderResponse = await fetch('/web/html/search-results', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        results: searchResults.results,
+                        query: query
+                    })
+                });
+
+                if (renderResponse.ok) {
+                    contentContainer.innerHTML = await renderResponse.text();
+                    document.getElementById('content-count').textContent = `${searchResults.results.length} results`;
+                } else {
+                    throw new Error('Failed to render search results');
+                }
+
+            } catch (error) {
+                contentContainer.innerHTML = `
+                    <x-error-state class="block text-center py-8 text-red-600">
+                        <p class="font-semibold">Search Failed</p>
+                        <p class="text-sm mt-2">${error.message}</p>
+                    </x-error-state>
+                `;
+            } finally {
+                searchButton.disabled = false;
+                searchButton.textContent = 'Search';
+            }
+        });
+
+        // Handle clear search button
+        document.getElementById('clear-search').addEventListener('click', () => {
+            document.getElementById('search-query').value = '';
+            document.getElementById('content-title').textContent = 'All Documents';
+            document.getElementById('content-count').textContent = '';
+            document.getElementById('clear-search').classList.add('hidden');
+
+            // Reload documents list
+            htmx.trigger('#content-container', 'load');
+        });
+
+        // Handle HTMX errors
+        document.body.addEventListener('htmx:responseError', (event) => {
+            const container = document.getElementById('content-container');
+            if (container) {
+                container.innerHTML = '<x-error-state class="block text-center py-8 text-red-600"><p>Error loading documents</p></x-error-state>';
+            }
+        });
+    </script>
+</body>
+</html>
