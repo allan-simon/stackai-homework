@@ -162,6 +162,77 @@ API (FastAPI) → Services → Repositories → Domain Models
 
 SOLID principles, DDD architecture, type hints throughout.
 
+<details>
+<summary><b>Examples of SOLID and DDD in practice</b></summary>
+
+### Single Responsibility Principle
+Each service has one job:
+- `SearchService`: Only handles k-NN search logic
+- `DocumentService`: Only handles document lifecycle
+- `IndexManager`: Only manages index instances
+
+### Open/Closed Principle
+```python
+class VectorIndex(ABC):  # Interface
+    @abstractmethod
+    async def search(self, query: np.ndarray, k: int) -> list[tuple[float, ChunkId]]:
+        pass
+
+class FlatIndex(VectorIndex):  # Implementation 1
+class IVFIndex(VectorIndex):   # Implementation 2
+class HNSWIndex(VectorIndex):  # Implementation 3
+```
+New algorithms can be added without modifying existing code.
+
+### Liskov Substitution
+All index implementations are interchangeable:
+```python
+index: VectorIndex = get_index(library.index_type)  # Could be any implementation
+results = await index.search(query, k=10)  # Works for all
+```
+
+### Interface Segregation
+```python
+class ChunkRepository(ABC):
+    @abstractmethod
+    async def create(self, chunk: Chunk) -> Chunk: pass
+    @abstractmethod
+    async def get_by_id(self, chunk_id: ChunkId) -> Chunk | None: pass
+    # Only methods that make sense for chunks
+```
+
+### Dependency Inversion
+Services depend on abstractions, not concrete implementations:
+```python
+class DocumentService:
+    def __init__(
+        self,
+        doc_repo: DocumentRepository,  # Abstract interface
+        chunk_repo: ChunkRepository,   # Abstract interface
+    ):
+        self.doc_repo = doc_repo
+        self.chunk_repo = chunk_repo
+```
+
+### Domain-Driven Design Layers
+- **Domain** (`domain/`): Pure business objects (`Chunk`, `Document`, `Library`)
+- **Services** (`services/`): Business logic (orchestration, validation)
+- **Repositories** (`repositories/`): Data access abstraction
+- **API** (`api/`): HTTP interface (thin layer, delegates to services)
+
+Example flow:
+```
+POST /libraries/{id}/documents
+  → API endpoint validates request
+  → Calls DocumentService.create_document()
+    → Service orchestrates: validate, create doc, create chunks
+    → Calls DocumentRepository.create() and ChunkRepository.create()
+      → Repository persists to SQLite
+  → Returns HTTP response
+```
+
+</details>
+
 ---
 
 ## Structure
