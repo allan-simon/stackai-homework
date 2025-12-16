@@ -22,6 +22,15 @@ spec:
   # Multiple replicas can run in parallel for better throughput
   replicas: 2
 
+  # Rolling update strategy: replace one at a time to avoid resource constraints
+  # maxUnavailable: 1 means one pod can be down during update
+  # maxSurge: 0 means don't create extra pods (avoids PVC affinity issues)
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+      maxSurge: 0
+
   selector:
     matchLabels:
       app.kubernetes.io/name: temporal
