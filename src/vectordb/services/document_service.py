@@ -121,7 +121,6 @@ class DocumentService:
             logger.info(
                 f"Created document: {created.document_id} ({created.title}) in library {created.library_id}"
             )
-
         return self._to_response(created)
 
     async def get_document(self, document_id: str) -> DocumentResponse:
