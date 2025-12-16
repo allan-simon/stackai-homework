@@ -47,12 +47,15 @@ class ChunkService:
         self.index_manager = index_manager
         self.write_coordinator = write_coordinator
 
-    async def create_chunk(self, document_id: str, create_data: ChunkCreate) -> ChunkResponse:
+    async def create_chunk(
+        self, document_id: str, create_data: ChunkCreate, idempotency_key: str | None = None
+    ) -> ChunkResponse:
         """Create a new chunk with validation.
 
         Args:
             document_id: Document ID from URL path
             create_data: Chunk creation data
+            idempotency_key: Optional idempotency key to prevent duplicate operations on retry
 
         Returns:
             Created chunk response
@@ -109,6 +112,7 @@ class ChunkService:
                 "metadata": chunk.metadata,
                 "created_at": chunk.created_at.isoformat(),
                 "library_id": document.library_id,  # For index updates
+                "idempotency_key": idempotency_key,
             }
 
             # Replicate through Raft consensus

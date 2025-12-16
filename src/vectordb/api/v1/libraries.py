@@ -6,7 +6,7 @@ This keeps the endpoints clean and focuses on the happy path.
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Header, Query, status
 
 from ...domain.schemas.common import PaginatedResponse
 from ...domain.schemas.library import LibraryCreate, LibraryResponse, LibraryUpdate
@@ -25,13 +25,20 @@ router = APIRouter(prefix="/libraries", tags=["libraries"])
     response_model=LibraryResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create a new library",
-    description="Create a new vector library with specified configuration",
+    description="Create a new vector library with specified configuration. Supports idempotency via Idempotency-Key header.",
 )
 async def create_library(
     library_data: LibraryCreate,
     service: Annotated[LibraryService, Depends(get_library_service)],
+    idempotency_key: Annotated[
+        str | None,
+        Header(
+            alias="Idempotency-Key",
+            description="Optional idempotency key to prevent duplicate operations on retry",
+        ),
+    ] = None,
 ) -> LibraryResponse:
-    return await service.create_library(library_data)
+    return await service.create_library(library_data, idempotency_key=idempotency_key)
 
 
 @router.get(

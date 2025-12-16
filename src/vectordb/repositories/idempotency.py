@@ -209,7 +209,7 @@ class IdempotencyRepository(BaseRepository[IdempotencyKey]):
 
         return await self.create(idem_key)
 
-    def _row_to_key(self, row: dict[str, Any]) -> IdempotencyKey:
+    def _row_to_key(self, row: Any) -> IdempotencyKey:
         """Convert a database row to an IdempotencyKey domain model.
 
         Args:

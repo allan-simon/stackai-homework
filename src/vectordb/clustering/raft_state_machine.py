@@ -342,10 +342,30 @@ class RaftStateMachine:
         """Apply create_library operation to database.
 
         Args:
-            command: Dict containing library data
+            command: Dict containing library data (with optional idempotency_key)
         """
+        library_id = command["library_id"]
+        idempotency_key = command.get("idempotency_key")
+
+        # Check idempotency key first (if provided)
+        if idempotency_key:
+            existing_key = await self.idempotency_repo.get_by_id(idempotency_key)
+            if existing_key is not None:
+                logger.info(
+                    f"Duplicate create_library operation detected (key={idempotency_key}). "
+                    f"Returning existing resource: {existing_key.resource_id}"
+                )
+                return
+
+        # Check if library already exists by ID (existing idempotency)
+        existing_lib = await self.library_repo.get_by_id(library_id)
+        if existing_lib is not None:
+            logger.debug(f"Library {library_id} already exists, skipping create (idempotent)")
+            return
+
+        # Create library
         library = Library(
-            library_id=command["library_id"],
+            library_id=library_id,
             name=command["name"],
             description=command.get("description", ""),
             vector_dimension=command.get("vector_dimension", 384),
@@ -355,16 +375,21 @@ class RaftStateMachine:
             created_at=_parse_datetime(command.get("created_at")),
         )
 
-        # Check if library already exists (idempotency)
-        existing = await self.library_repo.get_by_id(library.library_id)
-        if existing is not None:
-            logger.debug(
-                f"Library {library.library_id} already exists, " f"skipping create (idempotent)"
-            )
-            return
-
         await self.library_repo.create(library)
-        logger.info(f"Created library {library.library_id}")
+        logger.info(f"Created library {library_id}")
+
+        # Store idempotency key (if provided)
+        if idempotency_key:
+            try:
+                await self.idempotency_repo.store(
+                    key=idempotency_key,
+                    operation="create_library",
+                    resource_id=library_id,
+                    ttl_hours=24,
+                )
+                logger.debug(f"Stored idempotency key: {idempotency_key}")
+            except Exception as e:
+                logger.warning(f"Failed to store idempotency key {idempotency_key}: {e}")
 
     async def _apply_update_library(self, command: dict[str, Any]) -> None:
         """Apply update_library operation to database.
