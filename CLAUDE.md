@@ -77,11 +77,15 @@ patch("vectordb.clustering.raft_rpc.RaftRPCClient")   # ❌ Wrong
 ```
 src/vectordb/
 ├── api/           # FastAPI endpoints
+├── clustering/    # Raft consensus
+├── concurrency/   # Thread safety (RW locks)
 ├── domain/        # Models, exceptions
-├── services/      # Business logic
-├── repositories/  # Data access
 ├── indexing/      # Vector algorithms
-└── clustering/    # Raft consensus
+├── repositories/  # Data access
+├── resilience/    # Recovery, health checks
+├── services/      # Business logic
+├── storage/       # Database layer
+└── workflows/     # Temporal workflows
 ```
 
 Follow DDD principles:
