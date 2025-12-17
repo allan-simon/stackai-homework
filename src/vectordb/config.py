@@ -69,9 +69,13 @@ class Settings(BaseSettings):
         default=None,
         description="This node's ID (required if raft_enabled=true)",
     )
+    raft_peers: str | None = Field(
+        default=None,
+        description="Comma-separated list of nodes: node-id=host:port (Kubernetes format, preferred)",
+    )
     raft_nodes: str = Field(
         default="node-1@localhost:9001,node-2@localhost:9002,node-3@localhost:9003",
-        description="Comma-separated list of nodes: node-id@host:port",
+        description="Comma-separated list of nodes: node-id@host:port (legacy format)",
     )
     raft_election_timeout_min_ms: int = Field(
         default=150,
