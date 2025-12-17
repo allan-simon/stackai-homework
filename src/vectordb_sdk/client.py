@@ -19,6 +19,8 @@ from .exceptions import (
     VectorDBServerError,
     VectorDBValidationError,
 )
+from .idempotency import generate_idempotency_key
+from .retry import RetryConfig, retry_with_backoff
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +72,7 @@ class VectorDBClient:
         timeout: float = 30.0,
         raft_aware: bool | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
+        retry_config: RetryConfig | None = None,
     ):
         # Handle both single URL, comma-separated URLs, and list of nodes
         if isinstance(base_url, list):
@@ -90,6 +93,7 @@ class VectorDBClient:
         self.api_key = api_key
         self.timeout = timeout
         self.transport = transport  # Optional custom transport (e.g., ASGITransport for testing)
+        self.retry_config = retry_config or RetryConfig()  # Default retry configuration
         self._client: httpx.AsyncClient | None = None
         self._leader_url: str | None = None  # Discovered leader URL
 
@@ -272,6 +276,7 @@ class VectorDBClient:
         index_type: str = "flat",
         index_config: dict[str, Any] | None = None,
         metadata: dict[str, Any] | None = None,
+        idempotency_key: str | None = None,
     ) -> dict[str, Any]:
         """Create a new vector library.
 
@@ -282,6 +287,7 @@ class VectorDBClient:
             index_type: Index type - "flat", "ivf", or "hnsw" (default: "flat")
             index_config: Index-specific configuration (e.g., {"M": 16, "ef": 200})
             metadata: Additional metadata
+            idempotency_key: Optional idempotency key (auto-generated if not provided)
 
         Returns:
             Library response with library_id, counts, and timestamps
@@ -294,6 +300,10 @@ class VectorDBClient:
         if not self._client:
             raise VectorDBConnectionError("Client not initialized. Use async context manager.")
 
+        # Auto-generate idempotency key if not provided
+        if idempotency_key is None:
+            idempotency_key = generate_idempotency_key()
+
         payload = {
             "name": name,
             "description": description,
@@ -305,7 +315,11 @@ class VectorDBClient:
 
         async def _operation() -> dict[str, Any]:
             try:
-                response = await self.client.post("/api/v1/libraries", json=payload)
+                response = await self.client.post(
+                    "/api/v1/libraries",
+                    json=payload,
+                    headers={"Idempotency-Key": idempotency_key},
+                )
                 response.raise_for_status()
                 result: dict[str, Any] = response.json()
                 return result
@@ -314,7 +328,11 @@ class VectorDBClient:
             except httpx.RequestError as e:
                 raise VectorDBConnectionError(f"Connection error: {e}")
 
-        return await self._retry_on_leader_change(_operation)
+        # Wrap with retry logic, then leader failover
+        async def _with_retry() -> dict[str, Any]:
+            return await retry_with_backoff(_operation, self.retry_config, idempotency_key)
+
+        return await self._retry_on_leader_change(_with_retry)
 
     async def get_library(self, library_id: str) -> dict[str, Any]:
         """Get library by ID.
@@ -432,6 +450,7 @@ class VectorDBClient:
         title: str,
         content: str,
         metadata: dict[str, Any] | None = None,
+        idempotency_key: str | None = None,
     ) -> dict[str, Any]:
         """Create a new document in a library.
 
@@ -440,12 +459,17 @@ class VectorDBClient:
             title: Document title
             content: Full document content
             metadata: Additional metadata
+            idempotency_key: Optional idempotency key (auto-generated if not provided)
 
         Returns:
             Document response with document_id and timestamps
         """
         if not self._client:
             raise VectorDBConnectionError("Client not initialized. Use async context manager.")
+
+        # Auto-generate idempotency key if not provided
+        if idempotency_key is None:
+            idempotency_key = generate_idempotency_key()
 
         payload = {
             "title": title,
@@ -456,7 +480,9 @@ class VectorDBClient:
         async def _operation() -> dict[str, Any]:
             try:
                 response = await self.client.post(
-                    f"/api/v1/libraries/{library_id}/documents", json=payload
+                    f"/api/v1/libraries/{library_id}/documents",
+                    json=payload,
+                    headers={"Idempotency-Key": idempotency_key},
                 )
                 response.raise_for_status()
                 result: dict[str, Any] = response.json()
@@ -466,7 +492,11 @@ class VectorDBClient:
             except httpx.RequestError as e:
                 raise VectorDBConnectionError(f"Connection error: {e}")
 
-        return await self._retry_on_leader_change(_operation)
+        # Wrap with retry logic, then leader failover
+        async def _with_retry() -> dict[str, Any]:
+            return await retry_with_backoff(_operation, self.retry_config, idempotency_key)
+
+        return await self._retry_on_leader_change(_with_retry)
 
     async def get_document(self, document_id: str) -> dict[str, Any]:
         """Get document by ID.
@@ -580,6 +610,7 @@ class VectorDBClient:
         end_offset: int | None = None,
         content: str | None = None,
         metadata: dict[str, Any] | None = None,
+        idempotency_key: str | None = None,
     ) -> dict[str, Any]:
         """Create a new chunk in a document.
 
@@ -594,12 +625,17 @@ class VectorDBClient:
             end_offset: End character position in document (required if content not provided)
             content: Optional text content (for backward compatibility)
             metadata: Additional metadata
+            idempotency_key: Optional idempotency key (auto-generated if not provided)
 
         Returns:
             Chunk response with chunk_id and timestamps
         """
         if not self._client:
             raise VectorDBConnectionError("Client not initialized. Use async context manager.")
+
+        # Auto-generate idempotency key if not provided
+        if idempotency_key is None:
+            idempotency_key = generate_idempotency_key()
 
         # Build payload - prefer offsets over content
         if start_offset is not None and end_offset is not None:
@@ -626,7 +662,9 @@ class VectorDBClient:
         async def _operation() -> dict[str, Any]:
             try:
                 response = await self.client.post(
-                    f"/api/v1/documents/{document_id}/chunks", json=payload
+                    f"/api/v1/documents/{document_id}/chunks",
+                    json=payload,
+                    headers={"Idempotency-Key": idempotency_key},
                 )
                 response.raise_for_status()
                 result: dict[str, Any] = response.json()
@@ -636,7 +674,11 @@ class VectorDBClient:
             except httpx.RequestError as e:
                 raise VectorDBConnectionError(f"Connection error: {e}")
 
-        return await self._retry_on_leader_change(_operation)
+        # Wrap with retry logic, then leader failover
+        async def _with_retry() -> dict[str, Any]:
+            return await retry_with_backoff(_operation, self.retry_config, idempotency_key)
+
+        return await self._retry_on_leader_change(_with_retry)
 
     async def get_chunk(self, chunk_id: str) -> dict[str, Any]:
         """Get chunk by ID.
