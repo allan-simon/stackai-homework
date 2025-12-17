@@ -394,12 +394,16 @@ class TestDistributedWrites:
         mock_document_repo.add_chunk_id = AsyncMock(side_effect=mock_add_chunk_id)
 
         mock_library_repo = MagicMock()
+        mock_idempotency_repo = MagicMock()
+        mock_idempotency_repo.get_by_id = AsyncMock(return_value=None)
+        mock_idempotency_repo.store = AsyncMock()
 
         # Wire up state machine with mocked repos
         state_machine = RaftStateMachine(
             chunk_repo=mock_chunk_repo,
             document_repo=mock_document_repo,
             library_repo=mock_library_repo,
+            idempotency_repo=mock_idempotency_repo,
             index_manager=None,
         )
         node.set_state_machine_callback(state_machine.apply_log_entry)
@@ -476,6 +480,7 @@ class TestDistributedWrites:
             InMemoryDocumentRepository,
             InMemoryLibraryRepository,
         )
+        from unittest.mock import AsyncMock, MagicMock  # noqa: E402
         from vectordb.clustering.raft_state_machine import RaftStateMachine  # noqa: E402
         from vectordb.domain.models.document import Document  # noqa: E402
         from datetime import UTC, datetime  # noqa: E402
@@ -501,11 +506,17 @@ class TestDistributedWrites:
         )
         await doc_repo.create(test_doc)
 
+        # Create mock idempotency repo
+        mock_idempotency_repo = MagicMock()
+        mock_idempotency_repo.get_by_id = AsyncMock(return_value=None)
+        mock_idempotency_repo.store = AsyncMock()
+
         # Wire up state machine with in-memory repos
         state_machine = RaftStateMachine(
             chunk_repo=chunk_repo,
             document_repo=doc_repo,
             library_repo=library_repo,
+            idempotency_repo=mock_idempotency_repo,
             index_manager=None,
         )
         node.set_state_machine_callback(state_machine.apply_log_entry)
@@ -586,6 +597,7 @@ class TestDistributedWrites:
             InMemoryDocumentRepository,
             InMemoryLibraryRepository,
         )
+        from unittest.mock import AsyncMock, MagicMock  # noqa: E402
         from vectordb.clustering.raft_state_machine import RaftStateMachine  # noqa: E402
         from vectordb.domain.models.document import Document  # noqa: E402
         from datetime import UTC, datetime  # noqa: E402
@@ -609,11 +621,17 @@ class TestDistributedWrites:
 
         # Use the clean test harness!
         async with RaftTestCluster(node_count=1) as cluster:
+            # Create mock idempotency repo
+            mock_idempotency_repo = MagicMock()
+            mock_idempotency_repo.get_by_id = AsyncMock(return_value=None)
+            mock_idempotency_repo.store = AsyncMock()
+
             # Wire up state machine
             state_machine = RaftStateMachine(
                 chunk_repo=chunk_repo,
                 document_repo=doc_repo,
                 library_repo=library_repo,
+                idempotency_repo=mock_idempotency_repo,
                 index_manager=None,
             )
             cluster.leader.set_state_machine_callback(state_machine.apply_log_entry)

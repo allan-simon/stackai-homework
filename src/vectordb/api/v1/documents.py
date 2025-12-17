@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Header, Query, status
 
 from ...domain.schemas.common import PaginatedResponse
 from ...domain.schemas.document import DocumentCreate, DocumentResponse, DocumentUpdate
@@ -17,14 +17,21 @@ router = APIRouter(tags=["documents"])
     response_model=DocumentResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create a new document",
-    description="Create a new document within a library",
+    description="Create a new document within a library. Supports idempotency via Idempotency-Key header.",
 )
 async def create_document(
     library_id: str,
     document_data: DocumentCreate,
     service: Annotated[DocumentService, Depends(get_document_service)],
+    idempotency_key: Annotated[
+        str | None,
+        Header(
+            alias="Idempotency-Key",
+            description="Optional idempotency key to prevent duplicate operations on retry",
+        ),
+    ] = None,
 ) -> DocumentResponse:
-    return await service.create_document(library_id, document_data)
+    return await service.create_document(library_id, document_data, idempotency_key=idempotency_key)
 
 
 @router.get(

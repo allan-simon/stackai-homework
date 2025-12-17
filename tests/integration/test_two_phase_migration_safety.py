@@ -150,13 +150,19 @@ class TestTwoPhaseMigrationSafety:
 
     async def test_migration_validator_detects_unsafe_migrations(self):
         """Test that we can detect migrations that require two-phase deployment."""
-        from vectordb.storage.migrations import migrate_2025_01_20_14_00_00_remove_count_columns
+        import importlib
+
+        # Import migration using importlib (module name starts with digit)
+        migration_module = importlib.import_module(
+            ".2025_01_20_14_00_00_remove_count_columns", package="vectordb.storage.migrations"
+        )
+        migrate_func = migration_module.migrate_2025_01_20_14_00_00_remove_count_columns
 
         # Get migration SQL by inspecting the function
         # (In production, we'd have structured migration metadata)
 
         # Our remove count columns migration requires two-phase
-        migration_doc = migrate_2025_01_20_14_00_00_remove_count_columns.__doc__
+        migration_doc = migrate_func.__doc__
         assert "Removes obsolete" in migration_doc or "Remove count columns" in migration_doc
 
         # Validates that migration requires code deployment first
