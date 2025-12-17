@@ -66,9 +66,9 @@ def chunk_service(chunk_repo, document_repo, library_repo, index_manager):
 
 
 @pytest.fixture
-def search_service(library_repo, chunk_repo, index_manager):
+def search_service(library_repo, chunk_repo, document_repo, index_manager):
     """Create a search service."""
-    return SearchService(library_repo, chunk_repo, index_manager)
+    return SearchService(library_repo, chunk_repo, document_repo, index_manager)
 
 
 @pytest.fixture
@@ -147,7 +147,9 @@ async def test_recovery_service_recovers_all_libraries(
 
 
 @pytest.mark.asyncio
-async def test_search_works_after_recovery(db, library_repo, chunk_repo, populated_library):
+async def test_search_works_after_recovery(
+    db, library_repo, chunk_repo, document_repo, populated_library
+):
     """Test that search works after index recovery from SQLite."""
     library, chunks, _ = populated_library
 
@@ -158,7 +160,7 @@ async def test_search_works_after_recovery(db, library_repo, chunk_repo, populat
     index_manager.mark_ready()
 
     # Create search service with recovered index
-    search_service = SearchService(library_repo, chunk_repo, index_manager)
+    search_service = SearchService(library_repo, chunk_repo, document_repo, index_manager)
 
     # Search for vector close to [1, 0, 0] (should find chunk 1)
     search_request = SearchRequest(
@@ -284,7 +286,7 @@ async def test_recovery_progress_tracking(db, library_repo, chunk_repo, populate
 
 @pytest.mark.asyncio
 async def test_search_returns_correct_results_after_restart(
-    db, library_repo, chunk_repo, populated_library
+    db, library_repo, chunk_repo, document_repo, populated_library
 ):
     """End-to-end test: Insert data, simulate restart, verify search works."""
     library, original_chunks, _ = populated_library
@@ -299,7 +301,7 @@ async def test_search_returns_correct_results_after_restart(
     new_index_manager.mark_ready()
 
     # Create new search service with recovered index
-    new_search_service = SearchService(library_repo, chunk_repo, new_index_manager)
+    new_search_service = SearchService(library_repo, chunk_repo, document_repo, new_index_manager)
 
     # ====== VERIFY SEARCH WORKS ======
     # Search for all vectors (k=10, should return 4)

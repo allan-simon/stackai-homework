@@ -91,6 +91,102 @@
                         💡 Searches use semantic embeddings to find similar content
                     </p>
                 </div>
+
+                <!-- Advanced Search Toggle -->
+                <div class="mt-4 border-t border-gray-200 pt-4">
+                    <button
+                        type="button"
+                        id="toggle-advanced"
+                        class="flex items-center text-sm font-medium text-gray-700 hover:text-gray-900"
+                    >
+                        <svg id="advanced-chevron" class="w-4 h-4 mr-2 transform transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+                        </svg>
+                        Advanced Search
+                    </button>
+
+                    <!-- Advanced Search Fields (Initially Hidden) -->
+                    <div id="advanced-search" class="hidden mt-4 space-y-4 p-4 bg-gray-50 rounded-md">
+                        <!-- Filename Filter -->
+                        <div>
+                            <label for="filter-filename" class="block text-sm font-medium text-gray-700 mb-1">
+                                Filename Contains
+                            </label>
+                            <input
+                                type="text"
+                                id="filter-filename"
+                                placeholder="e.g., .py or test or main.js"
+                                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+                            />
+                            <p class="text-xs text-gray-500 mt-1">Filter by filename or extension (case-insensitive)</p>
+                        </div>
+
+                        <!-- Date Range Filter -->
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label for="filter-date-after" class="block text-sm font-medium text-gray-700 mb-1">
+                                    Created After
+                                </label>
+                                <input
+                                    type="date"
+                                    id="filter-date-after"
+                                    class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+                                />
+                            </div>
+                            <div>
+                                <label for="filter-date-before" class="block text-sm font-medium text-gray-700 mb-1">
+                                    Created Before
+                                </label>
+                                <input
+                                    type="date"
+                                    id="filter-date-before"
+                                    class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+                                />
+                            </div>
+                        </div>
+
+                        <!-- File Size Filter -->
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label for="filter-size-min" class="block text-sm font-medium text-gray-700 mb-1">
+                                    Min Size (KB)
+                                </label>
+                                <input
+                                    type="number"
+                                    id="filter-size-min"
+                                    placeholder="e.g., 10"
+                                    min="0"
+                                    step="1"
+                                    class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+                                />
+                            </div>
+                            <div>
+                                <label for="filter-size-max" class="block text-sm font-medium text-gray-700 mb-1">
+                                    Max Size (KB)
+                                </label>
+                                <input
+                                    type="number"
+                                    id="filter-size-max"
+                                    placeholder="e.g., 1000"
+                                    min="0"
+                                    step="1"
+                                    class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+                                />
+                            </div>
+                        </div>
+
+                        <!-- Clear Filters Button -->
+                        <div class="flex justify-end">
+                            <button
+                                type="button"
+                                id="clear-filters"
+                                class="text-sm text-gray-600 hover:text-gray-900 font-medium"
+                            >
+                                Clear All Filters
+                            </button>
+                        </div>
+                    </div>
+                </div>
             </form>
         </x-search-section>
 
@@ -112,7 +208,7 @@
 
     <footer class="bg-white border-t border-gray-200 mt-auto">
         <x-container class="block max-w-7xl mx-auto px-6 py-4">
-            <p class="text-center text-sm text-gray-600">Vector Database API ©</p>
+            <p class="text-center text-sm text-gray-600">Vector Database API © 2024</p>
         </x-container>
     </footer>
 
@@ -133,6 +229,79 @@
             document.getElementById('back-to-documents').href = `/web/static/documents.html?library_id=${libraryId}&library_name=${encodeURIComponent(libraryName || '')}`;
         }
 
+        // Handle advanced search toggle
+        const toggleAdvanced = document.getElementById('toggle-advanced');
+        const advancedSearch = document.getElementById('advanced-search');
+        const advancedChevron = document.getElementById('advanced-chevron');
+
+        toggleAdvanced.addEventListener('click', () => {
+            if (advancedSearch.classList.contains('hidden')) {
+                advancedSearch.classList.remove('hidden');
+                advancedChevron.classList.add('rotate-90');
+            } else {
+                advancedSearch.classList.add('hidden');
+                advancedChevron.classList.remove('rotate-90');
+            }
+        });
+
+        // Handle clear filters button
+        document.getElementById('clear-filters').addEventListener('click', () => {
+            document.getElementById('filter-filename').value = '';
+            document.getElementById('filter-date-after').value = '';
+            document.getElementById('filter-date-before').value = '';
+            document.getElementById('filter-size-min').value = '';
+            document.getElementById('filter-size-max').value = '';
+        });
+
+        // Build filters object from advanced search inputs
+        function buildFilters() {
+            const filters = {};
+
+            // Filename filter (using full_path metadata field with substring operator)
+            const filename = document.getElementById('filter-filename').value.trim();
+            if (filename) {
+                filters['full_path'] = { substring: filename };
+            }
+
+            // Date filters (using modification_time metadata field with gte/lte operators)
+            // modification_time is stored as Unix timestamp (seconds since epoch)
+            const dateAfter = document.getElementById('filter-date-after').value;
+            const dateBefore = document.getElementById('filter-date-before').value;
+
+            if (dateAfter || dateBefore) {
+                filters['modification_time'] = {};
+                if (dateAfter) {
+                    // Convert date to Unix timestamp (start of day UTC)
+                    const timestamp = new Date(dateAfter + 'T00:00:00Z').getTime() / 1000;
+                    filters['modification_time']['gte'] = timestamp;
+                }
+                if (dateBefore) {
+                    // Convert date to Unix timestamp (end of day UTC)
+                    const timestamp = new Date(dateBefore + 'T23:59:59Z').getTime() / 1000;
+                    filters['modification_time']['lte'] = timestamp;
+                }
+            }
+
+            // File size filters (using size metadata field in bytes)
+            // Convert KB input to bytes for filtering
+            const sizeMin = document.getElementById('filter-size-min').value;
+            const sizeMax = document.getElementById('filter-size-max').value;
+
+            if (sizeMin || sizeMax) {
+                filters['size'] = {};
+                if (sizeMin) {
+                    // Convert KB to bytes
+                    filters['size']['gte'] = parseFloat(sizeMin) * 1024;
+                }
+                if (sizeMax) {
+                    // Convert KB to bytes
+                    filters['size']['lte'] = parseFloat(sizeMax) * 1024;
+                }
+            }
+
+            return filters;
+        }
+
         // Handle search form submission
         const searchForm = document.getElementById('search-form');
         const searchButton = document.getElementById('search-button');
@@ -151,6 +320,9 @@
                 return;
             }
 
+            // Build filters from advanced search inputs
+            const filters = buildFilters();
+
             // Disable search button during request
             searchButton.disabled = true;
             searchButton.textContent = 'Searching...';
@@ -161,16 +333,23 @@
 
             try {
                 // Call web backend search endpoint (which uses SDK)
+                const requestBody = {
+                    library_id: libraryId,
+                    query_text: query,
+                    k: k
+                };
+
+                // Add filters if any exist
+                if (Object.keys(filters).length > 0) {
+                    requestBody.filters = filters;
+                }
+
                 const response = await fetch('/web/html/search', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
                     },
-                    body: JSON.stringify({
-                        library_id: libraryId,
-                        query_text: query,
-                        k: k
-                    })
+                    body: JSON.stringify(requestBody)
                 });
 
                 if (!response.ok) {
@@ -284,6 +463,14 @@
         clearButton.addEventListener('click', () => {
             document.getElementById('search-query').value = '';
             document.getElementById('search-k').value = '10';
+
+            // Clear advanced search filters
+            document.getElementById('filter-filename').value = '';
+            document.getElementById('filter-date-after').value = '';
+            document.getElementById('filter-date-before').value = '';
+            document.getElementById('filter-size-min').value = '';
+            document.getElementById('filter-size-max').value = '';
+
             resultsTitle.textContent = 'Ready to search';
             resultsContainer.innerHTML = `
                 <x-empty-state class="block text-center py-12 text-gray-500">

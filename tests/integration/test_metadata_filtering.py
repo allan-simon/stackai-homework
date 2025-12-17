@@ -61,9 +61,9 @@ def chunk_service(chunk_repo, document_repo, library_repo, index_manager):
 
 
 @pytest.fixture
-def search_service(library_repo, chunk_repo, index_manager):
+def search_service(library_repo, chunk_repo, document_repo, index_manager):
     """Create a search service."""
-    return SearchService(library_repo, chunk_repo, index_manager)
+    return SearchService(library_repo, chunk_repo, document_repo, index_manager)
 
 
 @pytest.fixture
@@ -106,10 +106,14 @@ async def test_document(document_repo, test_library):
 
 
 @pytest.fixture
-async def populated_library(chunk_service, test_library, test_document):
-    """Create a library with diverse metadata for testing."""
-    # Create chunks with rich metadata - offsets calculated based on document content
-    chunks_data = [
+async def populated_library(chunk_service, test_library, document_repo):
+    """Create a library with diverse metadata for testing.
+
+    Note: Metadata filtering now happens at document level, so each chunk
+    needs to be in a separate document with its own metadata.
+    """
+    # Create documents with rich metadata - one document per article
+    documents_data = [
         # Python articles from different years
         (
             [1.0, 0.0, 0.0],
@@ -188,21 +192,25 @@ async def populated_library(chunk_service, test_library, test_document):
         ),
     ]
 
-    # Calculate offsets for each chunk based on cumulative content length
-    current_offset = 0
-    for vector, content, metadata in chunks_data:
-        start_offset = current_offset
-        end_offset = current_offset + len(content)
-
-        chunk_data = ChunkCreate(
-            start_offset=start_offset,
-            end_offset=end_offset,
-            vector=vector,
+    # Create one document per article with metadata at document level
+    for vector, title, metadata in documents_data:
+        # Create document with metadata
+        document = Document.create(
+            library_id=test_library.library_id,
+            title=title,
+            content=title,  # Use title as content for simplicity
             metadata=metadata,
         )
-        await chunk_service.create_chunk(test_document.document_id, chunk_data)
+        document = await document_repo.create(document)
 
-        current_offset = end_offset
+        # Create single chunk for this document (no chunk metadata needed)
+        chunk_data = ChunkCreate(
+            start_offset=0,
+            end_offset=len(title),
+            vector=vector,
+            metadata={},  # Chunk metadata is empty, document metadata is what matters
+        )
+        await chunk_service.create_chunk(document.document_id, chunk_data)
 
     return test_library
 
@@ -217,9 +225,12 @@ class TestAdvancedMetadataFiltering:
         request = SearchRequest(query_vector=[1.0, 0.0, 0.0], k=10, filters={"rating": {"gt": 4.7}})
         response = await search_service.search(populated_library.library_id, request)
 
-        assert response.total == 2  # Python Tutorial 2024 (4.8) and Advanced Python 2023 (4.9)
-        ratings = [r.metadata["rating"] for r in response.results]
-        assert all(rating > 4.7 for rating in ratings)
+        # Should return 2 documents: Python Tutorial 2024 (4.8) and Advanced Python 2023 (4.9)
+        assert response.total == 2
+        # Verify by checking the returned content matches expected documents
+        contents = {r.content for r in response.results}
+        assert "Python Tutorial 2024" in contents
+        assert "Advanced Python 2023" in contents
 
     @pytest.mark.asyncio
     async def test_greater_than_or_equal_filter(self, search_service, populated_library):
@@ -228,9 +239,16 @@ class TestAdvancedMetadataFiltering:
         request = SearchRequest(query_vector=[1.0, 0.0, 0.0], k=10, filters={"year": {"gte": 2023}})
         response = await search_service.search(populated_library.library_id, request)
 
-        assert response.total == 4  # 2023 and 2024 articles
-        years = [r.metadata["year"] for r in response.results]
-        assert all(year >= 2023 for year in years)
+        # Should return 4 documents from 2023 and 2024
+        assert response.total == 4
+        contents = {r.content for r in response.results}
+        expected_docs = {
+            "Python Tutorial 2024",
+            "Advanced Python 2023",
+            "JavaScript Basics 2024",
+            "React Advanced 2023",
+        }
+        assert contents == expected_docs
 
     @pytest.mark.asyncio
     async def test_less_than_filter(self, search_service, populated_library):
@@ -241,11 +259,11 @@ class TestAdvancedMetadataFiltering:
         )
         response = await search_service.search(populated_library.library_id, request)
 
-        views = [r.metadata["views"] for r in response.results]
-        assert all(view < 10000 for view in views)
-        assert (
-            response.total == 3
-        )  # Advanced Python (8500), JavaScript Basics (9000), Old Tutorial (2000)
+        # Should return 3 documents: Advanced Python (8500), JavaScript Basics (9000), Old Tutorial (2000)
+        assert response.total == 3
+        contents = {r.content for r in response.results}
+        expected_docs = {"Advanced Python 2023", "JavaScript Basics 2024", "Old Tutorial 2020"}
+        assert contents == expected_docs
 
     @pytest.mark.asyncio
     async def test_less_than_or_equal_filter(self, search_service, populated_library):
@@ -256,8 +274,15 @@ class TestAdvancedMetadataFiltering:
         )
         response = await search_service.search(populated_library.library_id, request)
 
-        ratings = [r.metadata["rating"] for r in response.results]
-        assert all(rating <= 4.6 for rating in ratings)
+        # Should return documents with rating <= 4.6
+        assert response.total == 3
+        contents = {r.content for r in response.results}
+        expected_docs = {
+            "Python for Data Science 2022",  # 4.6
+            "JavaScript Basics 2024",  # 4.5
+            "Old Tutorial 2020",  # 3.8
+        }
+        assert contents == expected_docs
 
     @pytest.mark.asyncio
     async def test_not_equal_filter(self, search_service, populated_library):
@@ -268,10 +293,11 @@ class TestAdvancedMetadataFiltering:
         )
         response = await search_service.search(populated_library.library_id, request)
 
-        assert response.total == 2  # JavaScript articles
-        languages = [r.metadata["language"] for r in response.results]
-        assert all(lang != "python" for lang in languages)
-        assert all(lang == "javascript" for lang in languages)
+        # Should return 2 JavaScript documents
+        assert response.total == 2
+        contents = {r.content for r in response.results}
+        expected_docs = {"JavaScript Basics 2024", "React Advanced 2023"}
+        assert contents == expected_docs
 
     @pytest.mark.asyncio
     async def test_in_operator_filter(self, search_service, populated_library):
@@ -282,9 +308,15 @@ class TestAdvancedMetadataFiltering:
         )
         response = await search_service.search(populated_library.library_id, request)
 
-        years = [r.metadata["year"] for r in response.results]
-        assert all(year in [2022, 2024] for year in years)
-        assert response.total == 3  # 2 from 2024, 1 from 2022
+        # Should return 3 documents: 2 from 2024, 1 from 2022
+        assert response.total == 3
+        contents = {r.content for r in response.results}
+        expected_docs = {
+            "Python Tutorial 2024",
+            "JavaScript Basics 2024",
+            "Python for Data Science 2022",
+        }
+        assert contents == expected_docs
 
     @pytest.mark.asyncio
     async def test_contains_operator_filter(self, search_service, populated_library):
@@ -314,12 +346,10 @@ class TestAdvancedMetadataFiltering:
         )
         response = await search_service.search(populated_library.library_id, request)
 
-        assert response.total == 1  # Only Python Tutorial 2024 matches all conditions
-        result = response.results[0]
-        assert result.metadata["language"] == "python"
-        assert result.metadata["year"] >= 2023
-        assert result.metadata["rating"] > 4.7
-        assert result.metadata["views"] > 10000
+        # Only Python Tutorial 2024 matches all conditions
+        # (language: python, year: 2024 >= 2023, rating: 4.8 > 4.7, views: 15000 > 10000)
+        assert response.total == 1
+        assert response.results[0].content == "Python Tutorial 2024"
 
     @pytest.mark.asyncio
     async def test_nested_field_with_operators(self, search_service, populated_library):
@@ -330,9 +360,16 @@ class TestAdvancedMetadataFiltering:
         )
         response = await search_service.search(populated_library.library_id, request)
 
-        assert response.total == 4  # Alice, Bob, David, Eve
-        for result in response.results:
-            assert result.metadata["author"]["verified"] is True
+        # Should return 4 documents by verified authors (Alice, Bob, David, Eve)
+        assert response.total == 4
+        contents = {r.content for r in response.results}
+        expected_docs = {
+            "Python Tutorial 2024",  # Alice
+            "Advanced Python 2023",  # Bob
+            "JavaScript Basics 2024",  # David
+            "React Advanced 2023",  # Eve
+        }
+        assert contents == expected_docs
 
     @pytest.mark.asyncio
     async def test_complex_real_world_scenario(self, search_service, populated_library):
@@ -353,11 +390,9 @@ class TestAdvancedMetadataFiltering:
         response = await search_service.search(populated_library.library_id, request)
 
         # Only Python Tutorial 2024 matches all criteria
+        # (language: python, year: 2024, rating: 4.8, views: 15000, tags: includes "tutorial", author verified)
         assert response.total == 1
-        result = response.results[0]
-        assert result.content == "Python Tutorial 2024"
-        assert result.metadata["year"] == 2024
-        assert result.metadata["rating"] == 4.8
+        assert response.results[0].content == "Python Tutorial 2024"
 
     @pytest.mark.asyncio
     async def test_filter_with_missing_field(self, search_service, populated_library):
@@ -397,8 +432,8 @@ class TestAdvancedMetadataFiltering:
         )
         response = await search_service.search(populated_library.library_id, request)
 
-        assert response.total == 2  # Python Tutorial 2024 and Advanced Python 2023
-        for result in response.results:
-            assert result.metadata["language"] == "python"
-            assert result.metadata["year"] >= 2023
-            assert result.metadata["author"]["verified"] is True
+        # Should return 2 Python documents from 2023+ by verified authors
+        assert response.total == 2
+        contents = {r.content for r in response.results}
+        expected_docs = {"Python Tutorial 2024", "Advanced Python 2023"}
+        assert contents == expected_docs

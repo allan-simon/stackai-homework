@@ -3,6 +3,8 @@ HTML fragment endpoints for document viewing and search
 Returns formatted HTML for HTMX consumption
 """
 
+import html
+from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
@@ -249,10 +251,10 @@ async def render_search_results(request: SearchResultsRequest) -> str:
     # Build document result cards
     result_cards = []
     for doc in results:
-        doc_id = doc.get("document_id", "N/A")
-        title = doc.get("title", "Untitled")
-        excerpt = doc.get("excerpt", "")
-        content = doc.get("content", "")
+        doc_id = html.escape(doc.get("document_id", "N/A"))
+        title = html.escape(doc.get("title", "Untitled"))
+        excerpt = html.escape(doc.get("excerpt", ""))
+        content = html.escape(doc.get("content", ""))
         best_score = doc.get("best_score", 0)
         matching_chunks = doc.get("matching_chunks", 0)
         chunk_count = doc.get("chunk_count", 0)
@@ -263,13 +265,35 @@ async def render_search_results(request: SearchResultsRequest) -> str:
         if created_at and "T" in created_at:
             created_at = created_at.split("T")[0]
 
-        # Format metadata
+        # Format metadata (escape keys and values)
         metadata_items = []
+
+        # Display all metadata fields with nice formatting
         for key, value in metadata.items():
-            if key in ["author", "source_type", "language", "word_count"]:
-                metadata_items.append(
-                    f'<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-700 mr-2">{key}: {value}</span>'
+            escaped_key = html.escape(str(key))
+
+            # Format values nicely
+            if key == "size":
+                # Convert bytes to KB
+                size_kb = value / 1024 if isinstance(value, (int, float)) else value
+                escaped_value = (
+                    f"{size_kb:.1f} KB"
+                    if isinstance(size_kb, (int, float))
+                    else html.escape(str(value))
                 )
+            elif key == "modification_time":
+                # Format Unix timestamp as date
+                try:
+                    dt = datetime.fromtimestamp(value)
+                    escaped_value = dt.strftime("%Y-%m-%d")
+                except (ValueError, TypeError, OSError):
+                    escaped_value = html.escape(str(value))
+            else:
+                escaped_value = html.escape(str(value))
+
+            metadata_items.append(
+                f'<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-700 mr-2">{escaped_key}: {escaped_value}</span>'
+            )
 
         metadata_html = "".join(metadata_items) if metadata_items else ""
 

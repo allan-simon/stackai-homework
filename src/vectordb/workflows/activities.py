@@ -19,6 +19,7 @@ from ..domain.exceptions import ResourceNotFoundError
 from ..domain.schemas.search import SearchRequest
 from ..domain.types import LibraryId
 from ..repositories.chunk import ChunkRepository
+from ..repositories.document import DocumentRepository
 from ..repositories.library import LibraryRepository
 from ..services.embedding_service import EmbeddingService
 from ..services.index_manager import IndexManager
@@ -106,8 +107,9 @@ async def vector_search_activity(
         database = get_database()
         library_repo = LibraryRepository(database)
         chunk_repo = ChunkRepository(database)
+        document_repo = DocumentRepository(database)
         index_manager = IndexManager(library_repo)
-        search_service = SearchService(library_repo, chunk_repo, index_manager)
+        search_service = SearchService(library_repo, chunk_repo, document_repo, index_manager)
 
         # Convert string to LibraryId type
         lib_id = LibraryId(library_id)

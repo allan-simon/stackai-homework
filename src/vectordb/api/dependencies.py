@@ -81,9 +81,10 @@ def get_chunk_service(
 def get_search_service(
     library_repo: Annotated[LibraryRepository, Depends(get_library_repository)],
     chunk_repo: Annotated[ChunkRepository, Depends(get_chunk_repository)],
+    document_repo: Annotated[DocumentRepository, Depends(get_document_repository)],
     index_manager: Annotated[IndexManager, Depends(get_index_manager)],
 ) -> SearchService:
-    return SearchService(library_repo, chunk_repo, index_manager)
+    return SearchService(library_repo, chunk_repo, document_repo, index_manager)
 
 
 def get_embedding_service() -> EmbeddingService:
