@@ -13,7 +13,6 @@ This ensures correctness after crashes and restarts.
 import json
 import logging
 from datetime import datetime
-from typing import Any
 
 from ..clustering.raft_state import LogEntry
 from ..storage.database import Database

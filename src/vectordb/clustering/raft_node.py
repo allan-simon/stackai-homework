@@ -59,7 +59,9 @@ class RaftNode:
     """
 
     def __init__(
-        self, config: RaftClusterConfig, persistence_repo: Optional[RaftPersistenceRepository] = None
+        self,
+        config: RaftClusterConfig,
+        persistence_repo: Optional[RaftPersistenceRepository] = None,
     ):
         """Initialize Raft node.
 
