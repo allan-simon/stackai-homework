@@ -117,7 +117,7 @@ resource "kubectl_manifest" "temporal_worker_deployment" {
               name            = "worker"
               image           = "730100657422.dkr.ecr.eu-west-1.amazonaws.com/vectordb-staging:staging-latest"
               imagePullPolicy = "Always"
-              command         = ["uv", "run", "python", "-m", "vectordb.workflows.worker"]
+              command         = ["uv", "run", "python", "-m", "ingestion.workflows.worker"]
 
               envFrom = [
                 {
