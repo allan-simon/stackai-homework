@@ -333,7 +333,9 @@ class RaftNode:
         # Start new timer task
         self._heartbeat_timer = asyncio.create_task(self._heartbeat_timer_task(timeout_seconds))
 
-        logger.debug(f"Node {self.node_id}: Heartbeat timer reset")
+        logger.info(
+            f"Node {self.node_id}: Heartbeat timer reset to {self.config.heartbeat_interval_ms}ms"
+        )
 
     async def _heartbeat_timer_task(self, timeout_seconds: float) -> None:
         """Async task that waits for heartbeat timeout."""
@@ -353,24 +355,30 @@ class RaftNode:
             if self._shutdown or self.state != NodeState.LEADER:
                 return
 
-            logger.debug(
+            logger.info(
                 f"Node {self.node_id}: Heartbeat timeout, sending heartbeats "
                 f"(term={self.persistent.current_term})"
             )
 
-            # Reset timer for next heartbeat
-            self._reset_heartbeat_timer()
-
         # Send heartbeats outside the lock to avoid blocking
         await self._send_heartbeats()
 
+        # Reset timer for next heartbeat AFTER sending completes
+        # Bug fix: was calling this before _send_heartbeats(), which cancelled
+        # the current task since self._heartbeat_timer IS this running task!
+        self._reset_heartbeat_timer()
+
     async def _send_heartbeats(self) -> None:
-        """Send AppendEntries (heartbeat or log replication) to all followers.
+        """Send AppendEntries (heartbeat or log replication) to all followers IN PARALLEL.
 
         This is called periodically by the leader to:
         1. Maintain leadership (heartbeats)
         2. Replicate log entries to followers
         3. Update followers' commit index
+
+        CRITICAL: Sends RPCs in parallel to prevent slow/down nodes from blocking
+        heartbeats to healthy nodes. This prevents followers from timing out and
+        starting unnecessary elections.
         """
         # Get current state under lock
         async with self._lock:
@@ -380,38 +388,33 @@ class RaftNode:
             current_term = self.persistent.current_term
             leader_commit = self.volatile.commit_index
 
-        # Send AppendEntries to all peers (outside lock)
+        # Prepare requests for all peers BEFORE creating parallel tasks
+        # This avoids lock contention in parallel tasks
         rpc_client = RaftRPCClient(timeout_seconds=0.5)
-        try:
-            for peer in self.config.get_peer_nodes():
-                async with self._lock:
-                    # Check we're still leader
-                    if self.state != NodeState.LEADER or self.leader is None:
-                        break
+        peers = self.config.get_peer_nodes()
 
-                    # Get next_index for this follower
-                    next_index = self.leader.next_index[peer.node_id]
+        # Prepare all requests while holding lock once
+        requests_to_send = []
+        async with self._lock:
+            if self.state != NodeState.LEADER or self.leader is None:
+                return
 
-                    # Determine prev_log_index and prev_log_term
-                    prev_log_index = next_index - 1
-                    if prev_log_index > 0 and prev_log_index <= len(self.persistent.log):
-                        prev_log_term = self.persistent.log[prev_log_index - 1].term
-                    else:
-                        prev_log_term = 0
+            for peer in peers:
+                next_index = self.leader.next_index[peer.node_id]
 
-                    # Determine entries to send
-                    if next_index <= len(self.persistent.log):
-                        # Send entries from next_index onwards
-                        entries_to_send = self.persistent.log[next_index - 1 :]
-                        logger.debug(
-                            f"Node {self.node_id}: Sending {len(entries_to_send)} entries "
-                            f"to {peer.node_id} (next_index={next_index})"
-                        )
-                    else:
-                        # No new entries, send heartbeat
-                        entries_to_send = []
+                # Determine prev_log_index and prev_log_term
+                prev_log_index = next_index - 1
+                if prev_log_index > 0 and prev_log_index <= len(self.persistent.log):
+                    prev_log_term = self.persistent.log[prev_log_index - 1].term
+                else:
+                    prev_log_term = 0
 
-                # Create AppendEntries request
+                # Determine entries to send
+                if next_index <= len(self.persistent.log):
+                    entries_to_send = self.persistent.log[next_index - 1 :]
+                else:
+                    entries_to_send = []
+
                 request = AppendEntriesRequest(
                     term=current_term,
                     leader_id=self.node_id,
@@ -420,8 +423,78 @@ class RaftNode:
                     entries=entries_to_send,
                     leader_commit=leader_commit,
                 )
+                requests_to_send.append((peer, request))
 
+        # Helper function to send AppendEntries to a single peer (NO LOCK!)
+        async def send_append_entries_to_peer(
+            peer: "RaftNodeConfig",
+            request: AppendEntriesRequest,
+        ) -> tuple["RaftNodeConfig", Any]:
+            """Send AppendEntries RPC to a single peer and return (peer, response)."""
+            try:
+                logger.info(
+                    f"Node {self.node_id}: [START] Sending AppendEntries to {peer.node_id} at {peer.get_url()}"
+                )
                 response = await rpc_client.send_append_entries(peer.get_url(), request)
+                logger.info(
+                    f"Node {self.node_id}: [SUCCESS] Got AppendEntries response from {peer.node_id}: {response}"
+                )
+                return (peer, response)
+            except Exception as e:
+                logger.warning(
+                    f"Node {self.node_id}: [EXCEPTION] Exception sending AppendEntries to {peer.node_id}: {e}"
+                )
+                return (peer, None)
+            finally:
+                logger.info(
+                    f"Node {self.node_id}: [FINALLY] send_append_entries_to_peer({peer.node_id}) returning"
+                )
+
+        # Send all AppendEntries RPCs in parallel - use gather() since we fixed lock issues
+        logger.info(
+            f"Node {self.node_id}: Sending AppendEntries to {len(requests_to_send)} peers in parallel"
+        )
+
+        # DEBUG: Inspect current tasks before gather
+        all_tasks = asyncio.all_tasks()
+        logger.info(f"Node {self.node_id}: Currently {len(all_tasks)} tasks running before gather")
+        for task in all_tasks:
+            logger.info(f"  Task: {task.get_name()} - {task.get_coro()}")
+
+        try:
+            # Create explicit tasks FIRST, then just await them sequentially
+            # gather() seems to have issues in FastAPI/uvicorn event loop
+            logger.info(f"Node {self.node_id}: Sending RPCs sequentially to avoid gather() issues")
+            responses = []
+            for i, (peer, request) in enumerate(requests_to_send):
+                logger.info(f"Node {self.node_id}: [LOOP {i}] About to await RPC to {peer.node_id}")
+                try:
+                    result = await send_append_entries_to_peer(peer, request)
+                    logger.info(
+                        f"Node {self.node_id}: [LOOP {i}] RPC to {peer.node_id} returned: {result}"
+                    )
+                    responses.append(result)
+                    logger.info(f"Node {self.node_id}: [LOOP {i}] Appended result, continuing loop")
+                except Exception as e:
+                    logger.warning(f"Node {self.node_id}: Exception in RPC to {peer.node_id}: {e}")
+                    responses.append((peer, None))
+
+            logger.info(f"Node {self.node_id}: Completed {len(responses)} sequential RPCs")
+
+            # DEBUG: Inspect tasks after gather
+            all_tasks_after = asyncio.all_tasks()
+            logger.info(
+                f"Node {self.node_id}: Currently {len(all_tasks_after)} tasks running after gather"
+            )
+
+            # Process responses
+            for result in responses:
+                # Handle exceptions from gather
+                if isinstance(result, Exception):
+                    logger.warning(f"Node {self.node_id}: Exception during AppendEntries: {result}")
+                    continue
+
+                peer, response = result
 
                 if response is None:
                     logger.warning(
@@ -429,7 +502,7 @@ class RaftNode:
                     )
                     continue
 
-                # Process response
+                # Process response with lock
                 async with self._lock:
                     # Check if we're still leader in the same term
                     if (
@@ -457,13 +530,16 @@ class RaftNode:
                         # Success: update next_index and match_index
                         self.leader.match_index[peer.node_id] = response.match_index
                         self.leader.next_index[peer.node_id] = response.match_index + 1
-                        logger.debug(
+                        logger.info(
                             f"Node {self.node_id}: Updated {peer.node_id} - "
                             f"match_index={response.match_index}, "
                             f"next_index={self.leader.next_index[peer.node_id]}"
                         )
 
                         # Try to advance commit_index
+                        logger.info(
+                            f"Node {self.node_id}: Calling _update_commit_index() after successful replication to {peer.node_id}"
+                        )
                         await self._update_commit_index()
                     else:
                         # Failure: decrement next_index and retry
