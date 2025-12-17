@@ -53,14 +53,8 @@ class CodeChunker:
 
             for node in ast.walk(tree):
                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    # Extract function
+                    # Extract function/method
                     chunk = self._extract_node_from_string(node, code, "function", node.name)
-                    if chunk:
-                        chunks.append(chunk)
-
-                elif isinstance(node, ast.ClassDef):
-                    # Extract class
-                    chunk = self._extract_node_from_string(node, code, "class", node.name)
                     if chunk:
                         chunks.append(chunk)
 
