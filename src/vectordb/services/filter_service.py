@@ -19,6 +19,7 @@ class FilterOperator:
         lte: Less than or equal
         in: Value in list
         contains: List contains value (for array fields)
+        substring: String contains substring (for string fields)
     """
 
     EQ = "eq"
@@ -29,8 +30,9 @@ class FilterOperator:
     LTE = "lte"
     IN = "in"
     CONTAINS = "contains"
+    SUBSTRING = "substring"
 
-    ALL_OPERATORS = {EQ, NE, GT, GTE, LT, LTE, IN, CONTAINS}
+    ALL_OPERATORS = {EQ, NE, GT, GTE, LT, LTE, IN, CONTAINS, SUBSTRING}
 
 
 class FilterService:
@@ -169,6 +171,11 @@ class FilterService:
 
                 case FilterOperator.CONTAINS if isinstance(actual_value, (list, tuple, set)):
                     return bool(expected_value in actual_value)
+
+                case FilterOperator.SUBSTRING if isinstance(actual_value, str) and isinstance(
+                    expected_value, str
+                ):
+                    return bool(expected_value.lower() in actual_value.lower())
 
                 case _:
                     return False

@@ -62,9 +62,9 @@ def chunk_service(chunk_repo, document_repo, library_repo, index_manager):
 
 
 @pytest.fixture
-def search_service(library_repo, chunk_repo, index_manager):
+def search_service(library_repo, chunk_repo, document_repo, index_manager):
     """Create a search service."""
-    return SearchService(library_repo, chunk_repo, index_manager)
+    return SearchService(library_repo, chunk_repo, document_repo, index_manager)
 
 
 @pytest.fixture

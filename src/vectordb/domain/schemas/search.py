@@ -27,6 +27,7 @@ class SearchRequest(BaseModel):
             - lte: Less than or equal
             - in: Value in list
             - contains: List contains value (for array fields)
+            - substring: String contains substring (for string fields, case-insensitive)
 
         Examples:
             {"year": {"gte": 2023}}  # Year >= 2023
@@ -34,6 +35,7 @@ class SearchRequest(BaseModel):
             {"status": {"ne": "archived"}}  # Status != "archived"
             {"category": {"in": ["tech", "science"]}}  # Category in list
             {"tags": {"contains": "python"}}  # Tags array contains "python"
+            {"full_path": {"substring": ".py"}}  # Filename contains ".py"
 
         Nested fields with dot notation:
             {"author.name": "John", "author.verified": True}
@@ -47,7 +49,7 @@ class SearchRequest(BaseModel):
         default_factory=dict,
         description=(
             "Optional metadata filters. Supports equality and operators: "
-            "eq, ne, gt, gte, lt, lte, in, contains. "
+            "eq, ne, gt, gte, lt, lte, in, contains, substring. "
             "Use dot notation for nested fields (e.g., 'author.name')."
         ),
     )

@@ -144,7 +144,7 @@
 
     <footer class="bg-white border-t border-gray-200 mt-auto">
         <x-container class="block max-w-7xl mx-auto px-6 py-4">
-            <p class="text-center text-sm text-gray-600">Vector Database API ©</p>
+            <p class="text-center text-sm text-gray-600">Vector Database API © 2024</p>
         </x-container>
     </footer>
 
@@ -173,97 +173,11 @@
             }
         });
 
-        // Retry configuration for handling leader changes
-        const RETRY_CONFIG = {
-            maxRetries: 5,
-            baseDelay: 1000, // 1 second
-            maxDelay: 8000,  // 8 seconds
-            exponentialBase: 2
-        };
-
-        // Track retry attempts per element
-        const retryAttempts = new Map();
-
-        // Calculate exponential backoff delay
-        function getRetryDelay(attempt) {
-            const delay = RETRY_CONFIG.baseDelay * Math.pow(RETRY_CONFIG.exponentialBase, attempt);
-            return Math.min(delay, RETRY_CONFIG.maxDelay);
-        }
-
-        // Handle HTMX errors with automatic retry for 503 (leader change)
+        // Handle HTMX errors
         document.body.addEventListener('htmx:responseError', (event) => {
-            const target = event.detail.target;
-            const xhr = event.detail.xhr;
-            const requestConfig = event.detail.requestConfig;
-
-            // Check if this is a 503 Service Unavailable (leader change)
-            const is503 = xhr && xhr.status === 503;
-            const isContentContainer = target && target.id === 'content-container';
-
-            if (isContentContainer) {
-                const elementId = 'content-container';
-                const currentAttempts = retryAttempts.get(elementId) || 0;
-
-                if (is503 && currentAttempts < RETRY_CONFIG.maxRetries) {
-                    // Increment retry counter
-                    retryAttempts.set(elementId, currentAttempts + 1);
-
-                    const delay = getRetryDelay(currentAttempts);
-                    const remainingRetries = RETRY_CONFIG.maxRetries - currentAttempts - 1;
-
-                    // Show retry message with countdown
-                    target.innerHTML = `
-                        <x-retry-state class="block text-center py-8">
-                            <div class="inline-flex items-center justify-center w-16 h-16 bg-yellow-100 rounded-full mb-4">
-                                <svg class="animate-spin h-8 w-8 text-yellow-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                </svg>
-                            </div>
-                            <p class="text-yellow-700 font-semibold mb-2">Leader Changed - Retrying...</p>
-                            <p class="text-sm text-gray-600">Attempt ${currentAttempts + 1} of ${RETRY_CONFIG.maxRetries}</p>
-                            <p class="text-xs text-gray-500 mt-2">Retrying in ${(delay / 1000).toFixed(1)}s... (${remainingRetries} retries left)</p>
-                        </x-retry-state>
-                    `;
-
-                    // Schedule retry with exponential backoff
-                    setTimeout(() => {
-                        htmx.trigger(target, 'load');
-                    }, delay);
-
-                    // Prevent default error handling
-                    event.preventDefault();
-                } else {
-                    // Max retries exceeded or non-503 error
-                    retryAttempts.delete(elementId);
-
-                    let errorMessage = 'Error loading documents';
-                    let errorDetails = '';
-
-                    if (is503 && currentAttempts >= RETRY_CONFIG.maxRetries) {
-                        errorMessage = 'Unable to Connect to Database';
-                        errorDetails = '<p class="text-sm text-red-500 mt-2">The cluster is experiencing connectivity issues. Please try refreshing the page in a moment.</p>';
-                    } else if (xhr) {
-                        errorDetails = `<p class="text-sm text-red-500 mt-2">Status: ${xhr.status} ${xhr.statusText}</p>`;
-                    }
-
-                    target.innerHTML = `
-                        <x-error-state class="block text-center py-8 text-red-600">
-                            <p class="font-semibold">${errorMessage}</p>
-                            ${errorDetails}
-                            <button onclick="location.reload()" class="mt-4 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition">
-                                Refresh Page
-                            </button>
-                        </x-error-state>
-                    `;
-                }
-            }
-        });
-
-        // Clear retry counter on successful load
-        document.body.addEventListener('htmx:afterSwap', (event) => {
-            if (event.detail.target.id === 'content-container') {
-                retryAttempts.delete('content-container');
+            const container = document.getElementById('content-container');
+            if (container) {
+                container.innerHTML = '<x-error-state class="block text-center py-8 text-red-600"><p>Error loading documents</p></x-error-state>';
             }
         });
 
@@ -345,76 +259,15 @@
             }
         });
 
-        // Handle upload errors with retry for 503
+        // Handle upload errors
         document.getElementById('upload-form').addEventListener('htmx:responseError', (event) => {
             const statusContainer = document.getElementById('upload-status');
-            const xhr = event.detail.xhr;
-            const is503 = xhr && xhr.status === 503;
-
-            const uploadForm = document.getElementById('upload-form');
-            const uploadFormId = 'upload-form';
-            const currentAttempts = retryAttempts.get(uploadFormId) || 0;
-
-            if (is503 && currentAttempts < RETRY_CONFIG.maxRetries) {
-                // Increment retry counter
-                retryAttempts.set(uploadFormId, currentAttempts + 1);
-
-                const delay = getRetryDelay(currentAttempts);
-                const remainingRetries = RETRY_CONFIG.maxRetries - currentAttempts - 1;
-
-                // Show retry message
-                statusContainer.innerHTML = `
-                    <x-retry-state class="block bg-yellow-50 border border-yellow-200 rounded-lg p-6 text-center mt-4">
-                        <div class="inline-flex items-center justify-center w-12 h-12 bg-yellow-100 rounded-full mb-3">
-                            <svg class="animate-spin h-6 w-6 text-yellow-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                            </svg>
-                        </div>
-                        <p class="text-yellow-700 font-semibold mb-1">Leader Changed - Retrying Upload...</p>
-                        <p class="text-sm text-gray-600">Attempt ${currentAttempts + 1} of ${RETRY_CONFIG.maxRetries}</p>
-                        <p class="text-xs text-gray-500 mt-2">Retrying in ${(delay / 1000).toFixed(1)}s...</p>
-                    </x-retry-state>
-                `;
-
-                // Schedule retry
-                setTimeout(() => {
-                    // Re-submit the form
-                    htmx.trigger(uploadForm, 'submit');
-                }, delay);
-
-                event.preventDefault();
-            } else {
-                // Max retries exceeded or non-503 error
-                retryAttempts.delete(uploadFormId);
-
-                let errorMessage = 'Upload Failed';
-                let errorDetail = event.detail.error || 'Unknown error occurred';
-
-                if (is503 && currentAttempts >= RETRY_CONFIG.maxRetries) {
-                    errorMessage = 'Upload Failed After Multiple Retries';
-                    errorDetail = 'The cluster is experiencing connectivity issues. Please wait a moment and try again.';
-                } else if (xhr) {
-                    errorDetail = `Server returned: ${xhr.status} ${xhr.statusText}`;
-                }
-
-                statusContainer.innerHTML = `
-                    <x-error-state class="block bg-red-50 border border-red-200 rounded-lg p-6 text-center mt-4">
-                        <p class="text-red-600 font-semibold">${errorMessage}</p>
-                        <p class="text-sm text-red-500 mt-2">${errorDetail}</p>
-                        <button onclick="document.getElementById('upload-status').innerHTML = ''" class="mt-3 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition text-sm">
-                            Dismiss
-                        </button>
-                    </x-error-state>
-                `;
-            }
-        });
-
-        // Clear upload retry counter on success
-        document.body.addEventListener('htmx:afterSwap', (event) => {
-            if (event.detail.target.id === 'upload-status') {
-                retryAttempts.delete('upload-form');
-            }
+            statusContainer.innerHTML = `
+                <x-error-state class="block bg-red-50 border border-red-200 rounded-lg p-6 text-center">
+                    <p class="text-red-600 font-semibold">Upload Failed</p>
+                    <p class="text-sm text-red-500 mt-2">${event.detail.error || 'Unknown error occurred'}</p>
+                </x-error-state>
+            `;
         });
     </script>
 </body>

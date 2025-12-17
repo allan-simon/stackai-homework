@@ -12,6 +12,7 @@ from ..domain.schemas.chunk import ChunkWithScore
 from ..domain.schemas.search import SearchRequest, SearchResponse
 from ..domain.types import LibraryId
 from ..repositories.chunk import ChunkRepository
+from ..repositories.document import DocumentRepository
 from ..repositories.library import LibraryRepository
 from .filter_service import FilterService
 from .index_manager import IndexManager
@@ -37,6 +38,7 @@ class SearchService:
         self,
         library_repository: LibraryRepository,
         chunk_repository: ChunkRepository,
+        document_repository: DocumentRepository,
         index_manager: IndexManager,
         filter_service: FilterService | None = None,
     ):
@@ -45,11 +47,13 @@ class SearchService:
         Args:
             library_repository: Repository for library metadata access
             chunk_repository: Repository for chunk data retrieval
+            document_repository: Repository for document metadata access
             index_manager: Manager for vector index access
             filter_service: Service for metadata filtering (optional, creates default if None)
         """
         self.library_repo = library_repository
         self.chunk_repo = chunk_repository
+        self.document_repo = document_repository
         self.index_manager = index_manager
         self.filter_service = filter_service or FilterService()
 
@@ -124,6 +128,17 @@ class SearchService:
         chunk_map = {chunk.chunk_id: chunk for chunk in chunks}
         score_map = {chunk_id: score for chunk_id, score in search_results}
 
+        # If filters are provided, fetch documents to filter by document metadata
+        document_map = {}
+        if search_request.filters:
+            # Get unique document IDs from chunks
+            unique_doc_ids = list(set(chunk.document_id for chunk in chunks))
+            # Fetch all documents
+            for doc_id in unique_doc_ids:
+                document = await self.document_repo.get_by_id(doc_id)
+                if document:
+                    document_map[doc_id] = document
+
         # Build results with scores, maintaining search order
         results = []
         for chunk_id in chunk_ids:
@@ -134,9 +149,20 @@ class SearchService:
             chunk = chunk_map[chunk_id]
             score = score_map[chunk_id]
 
-            # Apply metadata filters if provided
+            # Apply metadata filters if provided (check document metadata, not chunk metadata)
             if search_request.filters:
-                if not self.filter_service.matches_filters(chunk.metadata, search_request.filters):
+                document = document_map.get(chunk.document_id)
+                if document is None:
+                    logger.warning(f"Document {chunk.document_id} not found for chunk {chunk_id}")
+                    continue
+
+                # Combine document metadata with document-level fields (created_at)
+                filter_metadata = {
+                    **document.metadata,  # User-defined metadata
+                    "created_at": document.created_at.isoformat(),  # ISO format for comparison
+                }
+
+                if not self.filter_service.matches_filters(filter_metadata, search_request.filters):
                     continue
 
             # Create ChunkWithScore with conditional vector inclusion
