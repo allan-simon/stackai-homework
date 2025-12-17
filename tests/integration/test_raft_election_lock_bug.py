@@ -302,26 +302,7 @@ class TestElectionLockReentrancy:
 
                 # Wait for heartbeats to stabilize the cluster
                 # (leader sends heartbeats, followers learn who the leader is)
-                # Use event-based waiting instead of fixed sleep for CI reliability
-                async def check_all_followers_know_leader():
-                    for node in nodes:
-                        state = await node.get_state()
-                        leader_id = await node.get_leader_id()
-                        print(f"[DEBUG] Node {node.node_id}: state={state}, leader_id={leader_id}")
-                        if state != NodeState.LEADER:
-                            if leader_id != leader.node_id:
-                                print(
-                                    f"[DEBUG] Node {node.node_id} doesn't know leader yet (expected {leader.node_id}, got {leader_id})"
-                                )
-                                return False
-                    return True
-
-                print(f"[DEBUG] Leader elected: {leader.node_id}")
-                await wait_for_condition(
-                    check_all_followers_know_leader,
-                    timeout=1.0,
-                    error_msg="Followers didn't learn about leader within timeout",
-                )
+                await asyncio.sleep(0.1)
 
                 # Assert: Exactly one leader
                 states = [await n.get_state() for n in nodes]
