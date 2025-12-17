@@ -252,7 +252,7 @@
                                     ${metadataHtml}
                                     <div>
                                         <button
-                                            onclick="toggleDocContent('${cardId}')"
+                                            onclick="toggleContent('${cardId}')"
                                             class="text-blue-600 hover:text-blue-800 text-sm font-medium"
                                         >
                                             📖 View full document
@@ -305,17 +305,19 @@
         }
 
         // Helper function to toggle document content
-        function toggleDocContent(cardId) {
+        window.toggleContent = function(cardId) {
             const content = document.getElementById(cardId + '-content');
-            const button = document.querySelector('#' + cardId + ' button[onclick*="toggleDocContent"]');
-            if (content.classList.contains('hidden')) {
-                content.classList.remove('hidden');
-                button.textContent = '📕 Hide full document';
-            } else {
-                content.classList.add('hidden');
-                button.textContent = '📖 View full document';
+            const button = document.querySelector('#' + cardId + ' button[onclick*="toggleContent"]');
+            if (content && button) {
+                if (content.classList.contains('hidden')) {
+                    content.classList.remove('hidden');
+                    button.textContent = '📕 Hide full document';
+                } else {
+                    content.classList.add('hidden');
+                    button.textContent = '📖 View full document';
+                }
             }
-        }
+        };
     </script>
 </body>
 </html>

@@ -326,19 +326,6 @@ async def render_search_results(request: SearchResultsRequest) -> str:
     <div class="space-y-4">
         {''.join(result_cards)}
     </div>
-    <script>
-        function toggleContent(cardId) {{
-            const content = document.getElementById(cardId + '-content');
-            const button = document.querySelector('#' + cardId + ' button[onclick*="toggleContent"]');
-            if (content.classList.contains('hidden')) {{
-                content.classList.remove('hidden');
-                button.textContent = '📕 Hide full document';
-            }} else {{
-                content.classList.add('hidden');
-                button.textContent = '📖 View full document';
-            }}
-        }}
-    </script>
     """
 
 
