@@ -32,9 +32,9 @@ from .domain.exceptions import (
     ValidationError,
 )
 
-# Setup structured logging
+# Setup structured logging with DEBUG level to see asyncio internals
 logging.basicConfig(
-    level=logging.INFO,
+    level=logging.DEBUG,
     format='{"timestamp": "%(asctime)s", "level": "%(levelname)s", "module": "%(name)s", "message": "%(message)s"}',
     datefmt="%Y-%m-%d %H:%M:%S",
 )
@@ -52,9 +52,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     3. Run index recovery (rebuild indexes from SQLite)
     4. Mark system as ready
     """
+    # Configure asyncio debug mode with lower threshold for slow callbacks
+    import asyncio
+    loop = asyncio.get_running_loop()
+    loop.set_debug(True)
+    loop.slow_callback_duration = 0.01  # 10ms threshold to catch more slow operations
+
     logger.info("Starting Vector Database API")
     logger.info(f"Environment: {settings.environment}")
     logger.info(f"Debug mode: {settings.debug}")
+    logger.info("Asyncio debug mode enabled with 10ms slow callback threshold")
 
     # Initialize database
     from .storage.database import initialize_database
