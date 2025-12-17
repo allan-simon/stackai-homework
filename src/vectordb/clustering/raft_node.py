@@ -423,6 +423,8 @@ class RaftNode:
                 )
 
         # Step 2: Send ALL RPCs in parallel (outside lock)
+        rpc_client = RaftRPCClient(timeout_seconds=0.5)
+
         async def send_to_peer(peer_info: dict[str, Any]) -> tuple[RaftNodeConfig, Any]:
             """Send AppendEntries to a single peer and return (peer, response)."""
             peer = peer_info["peer"]
@@ -436,7 +438,6 @@ class RaftNode:
                 )
                 return (peer, None)
 
-        rpc_client = RaftRPCClient(timeout_seconds=0.5)
         try:
             # Send all requests in parallel
             tasks = [send_to_peer(pd) for pd in peer_data]
