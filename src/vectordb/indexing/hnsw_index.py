@@ -486,27 +486,29 @@ class HNSWIndex(VectorIndex):
         del self._vectors[chunk_id]
         del self._levels[chunk_id]
 
-        # Rebuild vector array (delete is expensive but less common)
+        # Optimize vector array deletion using swap-and-pop (O(1) instead of O(n*d))
         if chunk_id in self._chunk_id_to_idx:
-            # Rebuild the entire array structure from remaining vectors (vectorized)
-            if self._vectors:
-                chunk_ids = list(self._vectors.keys())
-                vectors = list(self._vectors.values())
+            deleted_idx = self._chunk_id_to_idx[chunk_id]
+            last_idx = self._current_size - 1
 
-                # Rebuild mappings
-                self._chunk_id_to_idx = {}
-                self._idx_to_chunk_id = {}
-                for idx, cid in enumerate(chunk_ids):
-                    self._chunk_id_to_idx[cid] = idx
-                    self._idx_to_chunk_id[idx] = cid
+            # If not deleting the last element, swap with last element
+            if deleted_idx != last_idx:
+                # Get the chunk_id at the last position
+                last_chunk_id = self._idx_to_chunk_id[last_idx]
 
-                # Single vstack operation (~10x faster than one-by-one)
-                self._vector_array = np.vstack([vec.reshape(1, -1) for vec in vectors])
-            else:
-                # No vectors left
-                self._chunk_id_to_idx = {}
-                self._idx_to_chunk_id = {}
-                self._vector_array = np.empty((0, self._dimension), dtype=np.float32)
+                # Move last vector to deleted position (O(1) array copy)
+                self._vector_array[deleted_idx] = self._vector_array[last_idx]
+
+                # Update mappings for the moved vector (O(1) dict operations)
+                self._chunk_id_to_idx[last_chunk_id] = deleted_idx
+                self._idx_to_chunk_id[deleted_idx] = last_chunk_id
+
+            # Clean up mappings for deleted chunk_id
+            del self._chunk_id_to_idx[chunk_id]
+            del self._idx_to_chunk_id[last_idx]
+
+            # Decrement size (O(1))
+            self._current_size -= 1
 
         # If this was the entry point, find a new one
         if chunk_id == self._entry_point:
