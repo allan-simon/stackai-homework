@@ -5,11 +5,12 @@ Supports N-node clusters with static membership (configured at startup).
 
 Design Decision - Fixed Cluster Membership:
     This implementation uses STATIC cluster membership (typically 3-5 nodes).
-    Nodes are configured at startup via RAFT_NODES environment variable and
+    Nodes are configured at startup via Pydantic Settings (raft_peers/raft_nodes) and
     cannot be added or removed dynamically during runtime.
 
     Configuration Format:
-        RAFT_NODES="node-1@localhost:9001,node-2@localhost:9002,node-3@localhost:9003"
+        RAFT_PEERS="node-1=localhost:9001,node-2=localhost:9002,node-3=localhost:9003"
+        (Legacy: RAFT_NODES="node-1@localhost:9001,node-2@localhost:9002,node-3@localhost:9003")
 
     Supports N nodes (odd numbers recommended: 3, 5, 7 for optimal fault tolerance).
 
@@ -30,9 +31,11 @@ Timeouts:
     - Network stability (avoid unnecessary elections)
 """
 
-import os
 from dataclasses import dataclass
-from typing import List
+from typing import TYPE_CHECKING, List
+
+if TYPE_CHECKING:
+    from ..config import Settings
 
 
 @dataclass
@@ -89,34 +92,45 @@ class RaftClusterConfig:
         return len(self.nodes) // 2 + 1
 
 
-def create_cluster_config_from_env() -> RaftClusterConfig:
-    """Create cluster configuration from environment variables.
+def create_cluster_config_from_env(settings: "Settings | None" = None) -> RaftClusterConfig:
+    """Create cluster configuration from Pydantic Settings.
 
-    Environment Variables:
-        RAFT_NODE_ID: This node's ID (required, must match one node in RAFT_NODES)
-        RAFT_NODES: Comma-separated list of nodes in format "node-id@host:port"
+    Uses Pydantic BaseSettings for configuration (consistent with rest of codebase).
+    Supports both RAFT_PEERS (Kubernetes format) and RAFT_NODES (legacy format).
+
+    Args:
+        settings: Optional Settings instance. If None, imports and uses global settings.
+
+    Configuration (via Pydantic Settings):
+        raft_node_id: This node's ID (required, must match one node in raft_peers/raft_nodes)
+        raft_peers: Comma-separated list of nodes in format "node-id=host:port" (preferred)
+                    Example: "node-1=localhost:9001,node-2=localhost:9002,node-3=localhost:9003"
+        raft_nodes: Legacy format "node-id@host:port"
                     Example: "node-1@localhost:9001,node-2@localhost:9002,node-3@localhost:9003"
                     Default: 3-node localhost cluster (ports 9001, 9002, 9003)
-        RAFT_ELECTION_TIMEOUT_MIN_MS: Min election timeout (default: 150)
-        RAFT_ELECTION_TIMEOUT_MAX_MS: Max election timeout (default: 300)
-        RAFT_HEARTBEAT_INTERVAL_MS: Heartbeat interval (default: 50)
+        raft_election_timeout_min_ms: Min election timeout (default: 150)
+        raft_election_timeout_max_ms: Max election timeout (default: 300)
+        raft_heartbeat_interval_ms: Heartbeat interval (default: 50)
 
     Returns:
         RaftClusterConfig with all nodes configured
 
     Raises:
-        ValueError: If RAFT_NODE_ID is not set or not found in RAFT_NODES
-        ValueError: If RAFT_NODES format is invalid
+        ValueError: If raft_node_id is not set or not found in raft_peers/raft_nodes
+        ValueError: If raft_peers/raft_nodes format is invalid
     """
-    node_id = os.getenv("RAFT_NODE_ID")
-    if not node_id:
-        raise ValueError("RAFT_NODE_ID environment variable is required")
+    # Import settings if not provided (avoid circular import)
+    if settings is None:
+        from ..config import settings as _settings
 
-    # Parse RAFT_NODES or use default 3-node cluster
-    nodes_str = os.getenv(
-        "RAFT_NODES",
-        "node-1@localhost:9001,node-2@localhost:9002,node-3@localhost:9003",
-    )
+        settings = _settings
+
+    node_id = settings.raft_node_id
+    if not node_id:
+        raise ValueError("raft_node_id is required (set RAFT_NODE_ID environment variable)")
+
+    # Use raft_peers (preferred) or raft_nodes (legacy)
+    nodes_str = settings.raft_peers or settings.raft_nodes
 
     # Parse node specifications
     nodes = []
@@ -126,16 +140,26 @@ def create_cluster_config_from_env() -> RaftClusterConfig:
             continue
 
         try:
-            # Format: node-id@host:port
-            node_part, address_part = node_spec.split("@")
+            # Support both formats:
+            # - RAFT_PEERS: node-id=host:port
+            # - RAFT_NODES: node-id@host:port (legacy)
+            if "=" in node_spec:
+                # RAFT_PEERS format
+                node_part, address_part = node_spec.split("=", 1)
+            elif "@" in node_spec:
+                # RAFT_NODES format (legacy)
+                node_part, address_part = node_spec.split("@", 1)
+            else:
+                raise ValueError("Missing separator (= or @)")
+
             host, port_str = address_part.rsplit(":", 1)
             port = int(port_str)
 
             nodes.append(RaftNodeConfig(node_id=node_part, host=host, port=port))
         except (ValueError, AttributeError) as e:
             raise ValueError(
-                f"Invalid RAFT_NODES format: '{node_spec}'. "
-                f"Expected format: 'node-id@host:port'. Error: {e}"
+                f"Invalid node format: '{node_spec}'. "
+                f"Expected format: 'node-id=host:port' or 'node-id@host:port'. Error: {e}"
             ) from e
 
     if not nodes:
@@ -145,14 +169,14 @@ def create_cluster_config_from_env() -> RaftClusterConfig:
     node_ids = {node.node_id for node in nodes}
     if node_id not in node_ids:
         raise ValueError(
-            f"RAFT_NODE_ID '{node_id}' not found in RAFT_NODES. "
+            f"raft_node_id '{node_id}' not found in cluster configuration. "
             f"Available nodes: {', '.join(node_ids)}"
         )
 
     return RaftClusterConfig(
         node_id=node_id,
         nodes=nodes,
-        election_timeout_min_ms=int(os.getenv("RAFT_ELECTION_TIMEOUT_MIN_MS", "150")),
-        election_timeout_max_ms=int(os.getenv("RAFT_ELECTION_TIMEOUT_MAX_MS", "300")),
-        heartbeat_interval_ms=int(os.getenv("RAFT_HEARTBEAT_INTERVAL_MS", "50")),
+        election_timeout_min_ms=settings.raft_election_timeout_min_ms,
+        election_timeout_max_ms=settings.raft_election_timeout_max_ms,
+        heartbeat_interval_ms=settings.raft_heartbeat_interval_ms,
     )

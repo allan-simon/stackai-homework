@@ -1,10 +1,9 @@
 """Unit tests for Raft cluster configuration."""
 
-import os
 import unittest
-from unittest.mock import patch
 
 from vectordb.clustering import RaftClusterConfig, RaftNodeConfig, create_cluster_config_from_env
+from vectordb.config import Settings
 
 
 class TestRaftNodeConfig(unittest.TestCase):
@@ -86,165 +85,181 @@ class TestCreateClusterConfigFromEnv(unittest.TestCase):
     """Test create_cluster_config_from_env function."""
 
     def test_requires_raft_node_id(self):
-        """Should raise ValueError if RAFT_NODE_ID is not set."""
-        with patch.dict(os.environ, {}, clear=True):
-            with self.assertRaises(ValueError) as context:
-                create_cluster_config_from_env()
+        """Should raise ValueError if raft_node_id is not set."""
+        settings = Settings(raft_node_id=None)
+        with self.assertRaises(ValueError) as context:
+            create_cluster_config_from_env(settings)
 
-            self.assertIn("RAFT_NODE_ID", str(context.exception))
-            self.assertIn("required", str(context.exception))
+        self.assertIn("raft_node_id", str(context.exception))
+        self.assertIn("required", str(context.exception))
 
     def test_uses_default_3_node_cluster(self):
-        """Should create default 3-node localhost cluster if RAFT_NODES not set."""
-        with patch.dict(os.environ, {"RAFT_NODE_ID": "node-1"}, clear=True):
-            config = create_cluster_config_from_env()
+        """Should create default 3-node localhost cluster if raft_peers/raft_nodes uses defaults."""
+        settings = Settings(raft_node_id="node-1")
+        config = create_cluster_config_from_env(settings)
 
-            self.assertEqual(config.node_id, "node-1")
-            self.assertEqual(len(config.nodes), 3)
+        self.assertEqual(config.node_id, "node-1")
+        self.assertEqual(len(config.nodes), 3)
 
-            # Check default nodes
-            node_map = {node.node_id: node for node in config.nodes}
-            self.assertIn("node-1", node_map)
-            self.assertIn("node-2", node_map)
-            self.assertIn("node-3", node_map)
+        # Check default nodes
+        node_map = {node.node_id: node for node in config.nodes}
+        self.assertIn("node-1", node_map)
+        self.assertIn("node-2", node_map)
+        self.assertIn("node-3", node_map)
 
-            self.assertEqual(node_map["node-1"].host, "localhost")
-            self.assertEqual(node_map["node-1"].port, 9001)
-            self.assertEqual(node_map["node-2"].port, 9002)
-            self.assertEqual(node_map["node-3"].port, 9003)
+        self.assertEqual(node_map["node-1"].host, "localhost")
+        self.assertEqual(node_map["node-1"].port, 9001)
+        self.assertEqual(node_map["node-2"].port, 9002)
+        self.assertEqual(node_map["node-3"].port, 9003)
 
     def test_parses_raft_nodes_correctly(self):
-        """Should parse RAFT_NODES environment variable correctly."""
-        with patch.dict(
-            os.environ,
-            {
-                "RAFT_NODE_ID": "node-2",
-                "RAFT_NODES": "node-1@host1:9001,node-2@host2:9002,node-3@host3:9003",
-            },
-            clear=True,
-        ):
-            config = create_cluster_config_from_env()
+        """Should parse raft_nodes setting correctly."""
+        settings = Settings(
+            raft_node_id="node-2",
+            raft_nodes="node-1@host1:9001,node-2@host2:9002,node-3@host3:9003",
+        )
+        config = create_cluster_config_from_env(settings)
 
-            self.assertEqual(config.node_id, "node-2")
-            self.assertEqual(len(config.nodes), 3)
+        self.assertEqual(config.node_id, "node-2")
+        self.assertEqual(len(config.nodes), 3)
 
-            node_map = {node.node_id: node for node in config.nodes}
-            self.assertEqual(node_map["node-1"].host, "host1")
-            self.assertEqual(node_map["node-1"].port, 9001)
-            self.assertEqual(node_map["node-2"].host, "host2")
-            self.assertEqual(node_map["node-2"].port, 9002)
-            self.assertEqual(node_map["node-3"].host, "host3")
-            self.assertEqual(node_map["node-3"].port, 9003)
+        node_map = {node.node_id: node for node in config.nodes}
+        self.assertEqual(node_map["node-1"].host, "host1")
+        self.assertEqual(node_map["node-1"].port, 9001)
+        self.assertEqual(node_map["node-2"].host, "host2")
+        self.assertEqual(node_map["node-2"].port, 9002)
+        self.assertEqual(node_map["node-3"].host, "host3")
+        self.assertEqual(node_map["node-3"].port, 9003)
 
     def test_parses_n_node_cluster(self):
         """Should support N nodes (not just 3)."""
-        with patch.dict(
-            os.environ,
-            {
-                "RAFT_NODE_ID": "node-5",
-                "RAFT_NODES": "node-1@h1:9001,node-2@h2:9002,node-3@h3:9003,node-4@h4:9004,node-5@h5:9005",
-            },
-            clear=True,
-        ):
-            config = create_cluster_config_from_env()
+        settings = Settings(
+            raft_node_id="node-5",
+            raft_nodes="node-1@h1:9001,node-2@h2:9002,node-3@h3:9003,node-4@h4:9004,node-5@h5:9005",
+        )
+        config = create_cluster_config_from_env(settings)
 
-            self.assertEqual(config.node_id, "node-5")
-            self.assertEqual(len(config.nodes), 5)
-            self.assertEqual(config.majority_size, 3)
+        self.assertEqual(config.node_id, "node-5")
+        self.assertEqual(len(config.nodes), 5)
+        self.assertEqual(config.majority_size, 3)
 
     def test_handles_whitespace_in_raft_nodes(self):
         """Should handle whitespace around node specifications."""
-        with patch.dict(
-            os.environ,
-            {
-                "RAFT_NODE_ID": "node-1",
-                "RAFT_NODES": " node-1@localhost:9001 , node-2@localhost:9002 , node-3@localhost:9003 ",
-            },
-            clear=True,
-        ):
-            config = create_cluster_config_from_env()
+        settings = Settings(
+            raft_node_id="node-1",
+            raft_nodes=" node-1@localhost:9001 , node-2@localhost:9002 , node-3@localhost:9003 ",
+        )
+        config = create_cluster_config_from_env(settings)
 
-            self.assertEqual(len(config.nodes), 3)
+        self.assertEqual(len(config.nodes), 3)
 
     def test_raises_if_node_id_not_in_cluster(self):
-        """Should raise ValueError if RAFT_NODE_ID not found in RAFT_NODES."""
-        with patch.dict(
-            os.environ,
-            {
-                "RAFT_NODE_ID": "node-999",
-                "RAFT_NODES": "node-1@localhost:9001,node-2@localhost:9002",
-            },
-            clear=True,
-        ):
-            with self.assertRaises(ValueError) as context:
-                create_cluster_config_from_env()
+        """Should raise ValueError if raft_node_id not found in raft_nodes."""
+        settings = Settings(
+            raft_node_id="node-999",
+            raft_nodes="node-1@localhost:9001,node-2@localhost:9002",
+        )
+        with self.assertRaises(ValueError) as context:
+            create_cluster_config_from_env(settings)
 
-            self.assertIn("node-999", str(context.exception))
-            self.assertIn("not found", str(context.exception))
+        self.assertIn("node-999", str(context.exception))
+        self.assertIn("not found", str(context.exception))
 
     def test_raises_on_invalid_format_missing_at(self):
-        """Should raise ValueError if node spec missing @ separator."""
-        with patch.dict(
-            os.environ,
-            {"RAFT_NODE_ID": "node-1", "RAFT_NODES": "node-1:localhost:9001"},
-            clear=True,
-        ):
-            with self.assertRaises(ValueError) as context:
-                create_cluster_config_from_env()
+        """Should raise ValueError if node spec missing @ or = separator."""
+        settings = Settings(raft_node_id="node-1", raft_nodes="node-1:localhost:9001")
+        with self.assertRaises(ValueError) as context:
+            create_cluster_config_from_env(settings)
 
-            self.assertIn("Invalid RAFT_NODES format", str(context.exception))
+        self.assertIn("Invalid node format", str(context.exception))
 
     def test_raises_on_invalid_format_missing_colon(self):
         """Should raise ValueError if node spec missing : separator."""
-        with patch.dict(
-            os.environ,
-            {"RAFT_NODE_ID": "node-1", "RAFT_NODES": "node-1@localhost9001"},
-            clear=True,
-        ):
-            with self.assertRaises(ValueError) as context:
-                create_cluster_config_from_env()
+        settings = Settings(raft_node_id="node-1", raft_nodes="node-1@localhost9001")
+        with self.assertRaises(ValueError) as context:
+            create_cluster_config_from_env(settings)
 
-            self.assertIn("Invalid RAFT_NODES format", str(context.exception))
+        self.assertIn("Invalid node format", str(context.exception))
 
     def test_raises_on_invalid_port(self):
         """Should raise ValueError if port is not a valid integer."""
-        with patch.dict(
-            os.environ,
-            {"RAFT_NODE_ID": "node-1", "RAFT_NODES": "node-1@localhost:abc"},
-            clear=True,
-        ):
-            with self.assertRaises(ValueError) as context:
-                create_cluster_config_from_env()
+        settings = Settings(raft_node_id="node-1", raft_nodes="node-1@localhost:abc")
+        with self.assertRaises(ValueError) as context:
+            create_cluster_config_from_env(settings)
 
-            self.assertIn("Invalid RAFT_NODES format", str(context.exception))
+        self.assertIn("Invalid node format", str(context.exception))
 
     def test_raises_on_empty_raft_nodes(self):
-        """Should raise ValueError if RAFT_NODES is empty or only whitespace."""
-        with patch.dict(
-            os.environ, {"RAFT_NODE_ID": "node-1", "RAFT_NODES": "  ,  ,  "}, clear=True
-        ):
-            with self.assertRaises(ValueError) as context:
-                create_cluster_config_from_env()
+        """Should raise ValueError if raft_nodes is empty or only whitespace."""
+        settings = Settings(raft_node_id="node-1", raft_nodes="  ,  ,  ")
+        with self.assertRaises(ValueError) as context:
+            create_cluster_config_from_env(settings)
 
-            self.assertIn("at least one node", str(context.exception))
+        self.assertIn("at least one node", str(context.exception))
 
     def test_uses_custom_timeout_values(self):
-        """Should use custom timeout values from environment variables."""
-        with patch.dict(
-            os.environ,
-            {
-                "RAFT_NODE_ID": "node-1",
-                "RAFT_ELECTION_TIMEOUT_MIN_MS": "200",
-                "RAFT_ELECTION_TIMEOUT_MAX_MS": "400",
-                "RAFT_HEARTBEAT_INTERVAL_MS": "75",
-            },
-            clear=True,
-        ):
-            config = create_cluster_config_from_env()
+        """Should use custom timeout values from settings."""
+        settings = Settings(
+            raft_node_id="node-1",
+            raft_election_timeout_min_ms=200,
+            raft_election_timeout_max_ms=400,
+            raft_heartbeat_interval_ms=75,
+        )
+        config = create_cluster_config_from_env(settings)
 
-            self.assertEqual(config.election_timeout_min_ms, 200)
-            self.assertEqual(config.election_timeout_max_ms, 400)
-            self.assertEqual(config.heartbeat_interval_ms, 75)
+        self.assertEqual(config.election_timeout_min_ms, 200)
+        self.assertEqual(config.election_timeout_max_ms, 400)
+        self.assertEqual(config.heartbeat_interval_ms, 75)
+
+    def test_parses_raft_peers_format(self):
+        """Should parse raft_peers with = separator (Kubernetes format)."""
+        settings = Settings(
+            raft_node_id="vectordb-raft-0",
+            raft_peers="vectordb-raft-0=vectordb-raft-0.headless:7000,vectordb-raft-1=vectordb-raft-1.headless:7000,vectordb-raft-2=vectordb-raft-2.headless:7000",
+        )
+        config = create_cluster_config_from_env(settings)
+
+        self.assertEqual(config.node_id, "vectordb-raft-0")
+        self.assertEqual(len(config.nodes), 3)
+
+        node_map = {node.node_id: node for node in config.nodes}
+        self.assertEqual(node_map["vectordb-raft-0"].host, "vectordb-raft-0.headless")
+        self.assertEqual(node_map["vectordb-raft-0"].port, 7000)
+        self.assertEqual(node_map["vectordb-raft-1"].host, "vectordb-raft-1.headless")
+        self.assertEqual(node_map["vectordb-raft-1"].port, 7000)
+        self.assertEqual(node_map["vectordb-raft-2"].host, "vectordb-raft-2.headless")
+        self.assertEqual(node_map["vectordb-raft-2"].port, 7000)
+
+    def test_raft_peers_takes_precedence_over_raft_nodes(self):
+        """raft_peers should be used if both raft_peers and raft_nodes are set."""
+        settings = Settings(
+            raft_node_id="new-node-1",
+            raft_peers="new-node-1=host1:8000,new-node-2=host2:8000",
+            raft_nodes="old-node-1@host1:9001,old-node-2@host2:9002",
+        )
+        config = create_cluster_config_from_env(settings)
+
+        # Should use raft_peers, not raft_nodes
+        self.assertEqual(len(config.nodes), 2)
+        node_map = {node.node_id: node for node in config.nodes}
+        self.assertIn("new-node-1", node_map)
+        self.assertIn("new-node-2", node_map)
+        self.assertNotIn("old-node-1", node_map)
+        self.assertNotIn("old-node-2", node_map)
+        self.assertEqual(node_map["new-node-1"].port, 8000)
+
+    def test_supports_mixed_separators_in_different_specs(self):
+        """Should support both = and @ separators in same raft_peers string."""
+        settings = Settings(
+            raft_node_id="node-1",
+            raft_peers="node-1=host1:8000,node-2@host2:9000",
+        )
+        config = create_cluster_config_from_env(settings)
+
+        self.assertEqual(len(config.nodes), 2)
+        node_map = {node.node_id: node for node in config.nodes}
+        self.assertEqual(node_map["node-1"].port, 8000)
+        self.assertEqual(node_map["node-2"].port, 9000)
 
 
 if __name__ == "__main__":

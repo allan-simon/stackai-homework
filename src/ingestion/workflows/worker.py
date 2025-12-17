@@ -10,11 +10,11 @@ Usage:
 
 import asyncio
 import logging
-import os
 
 from temporalio.client import Client
 from temporalio.worker import Worker
 
+from ..config import settings
 from .activities import (
     chunk_files,
     detect_content_types,
@@ -31,8 +31,8 @@ logger = logging.getLogger(__name__)
 
 async def main() -> None:
     """Main worker entry point"""
-    # Connect to Temporal server
-    temporal_host = os.getenv("TEMPORAL_HOST", "localhost:7233")
+    # Connect to Temporal server (use Pydantic Settings)
+    temporal_host = settings.temporal_host
     logger.info(f"Connecting to Temporal server at {temporal_host}")
 
     # Create custom data converter (MessagePack + Gzip)
