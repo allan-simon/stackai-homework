@@ -146,25 +146,72 @@ async def list_documents_html(library_id: str = Query(...)) -> str:
 async def search_library(request: TextSearchRequest) -> dict[str, Any]:
     """
     Perform text-based search using the SDK.
+    Groups results by document and includes matching chunk excerpts.
 
     Args:
         request: Text search request with library_id, query_text, k, filters
 
     Returns:
-        JSON response with search results
+        JSON response with document-level search results
     """
     client = get_vectordb_client()
 
     try:
         async with client:
-            results = await client.search_text(
+            # Get chunk-level search results
+            chunk_results = await client.search_text(
                 library_id=request.library_id,
                 query_text=request.query_text,
                 k=request.k,
                 filters=request.filters or {},
-                include_vectors=request.include_vectors,
+                include_vectors=False,
             )
-        return results
+
+            # Group chunks by document_id
+            doc_chunks_map: dict[str, list[dict[str, Any]]] = {}
+            for chunk in chunk_results.get("results", []):
+                doc_id = chunk.get("document_id")
+                if doc_id:
+                    if doc_id not in doc_chunks_map:
+                        doc_chunks_map[doc_id] = []
+                    doc_chunks_map[doc_id].append(chunk)
+
+            # Fetch document details and build results
+            document_results = []
+            for doc_id, chunks in doc_chunks_map.items():
+                try:
+                    # Get document details
+                    document = await client.get_document(doc_id)
+
+                    # Find best matching chunk
+                    best_chunk = max(chunks, key=lambda c: c.get("score", 0))
+
+                    # Build document result with excerpt
+                    document_results.append({
+                        "document_id": doc_id,
+                        "title": document.get("title", "Untitled"),
+                        "content": document.get("content", ""),
+                        "metadata": document.get("metadata", {}),
+                        "created_at": document.get("created_at"),
+                        "chunk_count": len(document.get("chunk_ids", [])),
+                        "matching_chunks": len(chunks),
+                        "best_score": best_chunk.get("score", 0),
+                        "excerpt": best_chunk.get("content", ""),
+                        "excerpt_chunk_id": best_chunk.get("chunk_id"),
+                    })
+                except Exception as e:
+                    # Skip documents that can't be fetched
+                    continue
+
+            # Sort by best score
+            document_results.sort(key=lambda d: d["best_score"], reverse=True)
+
+            return {
+                "results": document_results,
+                "total": len(document_results),
+                "query_text": request.query_text,
+            }
+
     except Exception as e:
         raise HTTPException(
             status_code=500,
@@ -176,12 +223,13 @@ async def search_library(request: TextSearchRequest) -> dict[str, Any]:
 async def render_search_results(request: SearchResultsRequest) -> str:
     """
     Render search results as HTML fragment.
+    Results are now document-level with excerpts.
 
     Args:
         request: Search results and query
 
     Returns:
-        HTML fragment with search result cards
+        HTML fragment with document result cards
     """
     results = request.results
 
@@ -196,68 +244,81 @@ async def render_search_results(request: SearchResultsRequest) -> str:
         </x-empty-state>
         """
 
-    # Group results by document
-    documents_map: dict[str, dict[str, Any]] = {}
-    for result in results:
-        doc_id = result.get("document_id")
-        if not doc_id:
-            continue
-        if doc_id not in documents_map:
-            documents_map[doc_id] = {
-                "document_id": doc_id,
-                "chunks": [],
-            }
-        documents_map[doc_id]["chunks"].append(result)
-
-    # Build search result cards
+    # Build document result cards
     result_cards = []
-    for doc_id, doc_data in documents_map.items():
-        chunks = doc_data["chunks"]
+    for doc in results:
+        doc_id = doc.get("document_id", "N/A")
+        title = doc.get("title", "Untitled")
+        excerpt = doc.get("excerpt", "")
+        content = doc.get("content", "")
+        best_score = doc.get("best_score", 0)
+        matching_chunks = doc.get("matching_chunks", 0)
+        chunk_count = doc.get("chunk_count", 0)
+        metadata = doc.get("metadata", {})
+        created_at = doc.get("created_at", "")
 
-        # Get the best matching chunk (highest score)
-        best_chunk = max(chunks, key=lambda x: x.get("score", 0))
-        score = best_chunk.get("score", 0)
+        # Create content preview (first 300 chars)
+        content_preview = content[:300] + "..." if len(content) > 300 else content
 
-        chunk_cards = []
-        for chunk in chunks[:3]:  # Show top 3 chunks per document
-            chunk_content = chunk.get("content", "")
-            chunk_score = chunk.get("score", 0)
+        # Format created_at
+        if created_at and "T" in created_at:
+            created_at = created_at.split("T")[0]
 
-            chunk_cards.append(
-                f"""
-                <div class="p-3 bg-gray-50 rounded border border-gray-200 mb-2">
-                    <div class="flex items-start justify-between mb-2">
-                        <span class="text-xs font-medium text-gray-600">Chunk ID: {chunk.get('chunk_id', 'N/A')}</span>
-                        <span class="text-xs font-semibold text-blue-600">Score: {chunk_score:.4f}</span>
-                    </div>
-                    <p class="text-sm text-gray-700 leading-relaxed">{chunk_content}</p>
-                </div>
-                """
-            )
+        # Format metadata
+        metadata_items = []
+        for key, value in metadata.items():
+            if key in ["author", "source_type", "language", "word_count"]:
+                metadata_items.append(
+                    f'<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-700 mr-2">{key}: {value}</span>'
+                )
 
-        if len(chunks) > 3:
-            chunk_cards.append(
-                f'<p class="text-xs text-gray-500 text-center">+ {len(chunks) - 3} more chunks</p>'
-            )
+        metadata_html = "".join(metadata_items) if metadata_items else ""
+
+        # Create unique ID for this document card
+        card_id = f"doc-{doc_id}"
 
         result_cards.append(
             f"""
-        <x-search-result-card class="block p-6 bg-white rounded-lg border-2 border-blue-200 hover:border-blue-400 transition mb-4">
-            <x-result-header class="block flex items-start justify-between mb-4">
-                <div>
-                    <h4 class="text-lg font-semibold text-gray-900 mb-1">Document: {doc_id}</h4>
-                    <p class="text-sm text-gray-600">{len(chunks)} matching chunks</p>
+        <x-document-result-card class="block p-6 bg-white rounded-lg border-2 border-blue-200 hover:border-blue-400 transition mb-4" id="{card_id}">
+            <x-result-header class="block mb-4">
+                <div class="flex items-start justify-between mb-2">
+                    <div class="flex-1">
+                        <h4 class="text-xl font-semibold text-gray-900 mb-1">{title}</h4>
+                        <div class="flex items-center gap-3 text-xs text-gray-500">
+                            <span>📄 {chunk_count} chunks</span>
+                            <span>✨ {matching_chunks} matches</span>
+                            {f'<span>📅 {created_at}</span>' if created_at else ''}
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <span class="inline-block px-3 py-1 bg-blue-100 text-blue-800 text-sm font-semibold rounded-full">
+                            {(best_score * 100):.1f}% match
+                        </span>
+                    </div>
                 </div>
-                <div class="text-right">
-                    <span class="inline-block px-3 py-1 bg-blue-100 text-blue-800 text-sm font-semibold rounded-full">
-                        Best: {score:.4f}
-                    </span>
+                <div class="text-xs text-gray-500 font-mono bg-gray-50 px-2 py-1 rounded">
+                    ID: {doc_id}
                 </div>
             </x-result-header>
-            <x-result-chunks class="block">
-                {''.join(chunk_cards)}
-            </x-result-chunks>
-        </x-search-result-card>
+            <x-result-excerpt class="block mb-3">
+                <div class="bg-blue-50 border-l-4 border-blue-400 p-4 rounded">
+                    <p class="text-xs text-blue-600 font-medium mb-2">📌 Best matching excerpt:</p>
+                    <p class="text-sm text-gray-800 leading-relaxed italic">"{excerpt}"</p>
+                </div>
+            </x-result-excerpt>
+            {f'<x-result-metadata class="block mb-3 flex flex-wrap gap-2">{metadata_html}</x-result-metadata>' if metadata_html else ''}
+            <x-result-actions class="block">
+                <button
+                    onclick="toggleContent('{card_id}')"
+                    class="text-blue-600 hover:text-blue-800 text-sm font-medium"
+                >
+                    📖 View full document
+                </button>
+            </x-result-actions>
+            <x-result-full-content class="hidden mt-4 pt-4 border-t border-gray-200" id="{card_id}-content">
+                <p class="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap">{content}</p>
+            </x-result-full-content>
+        </x-document-result-card>
         """
         )
 
@@ -265,6 +326,19 @@ async def render_search_results(request: SearchResultsRequest) -> str:
     <div class="space-y-4">
         {''.join(result_cards)}
     </div>
+    <script>
+        function toggleContent(cardId) {{
+            const content = document.getElementById(cardId + '-content');
+            const button = document.querySelector('#' + cardId + ' button[onclick*="toggleContent"]');
+            if (content.classList.contains('hidden')) {{
+                content.classList.remove('hidden');
+                button.textContent = '📕 Hide full document';
+            }} else {{
+                content.classList.add('hidden');
+                button.textContent = '📖 View full document';
+            }}
+        }}
+    </script>
     """
 
 

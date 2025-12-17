@@ -200,61 +200,67 @@
                     const html = await renderResponse.text();
                     resultsContainer.innerHTML = html;
                 } else {
-                    // Fallback: render results manually grouped by document
+                    // Fallback: render document-level results manually
                     if (searchResults.results && searchResults.results.length > 0) {
-                        // Group results by document
-                        const documentMap = {};
-                        searchResults.results.forEach(result => {
-                            const docId = result.document_id || 'unknown';
-                            if (!documentMap[docId]) {
-                                documentMap[docId] = {
-                                    document_id: docId,
-                                    chunks: []
-                                };
+                        const resultsHtml = searchResults.results.map((doc, index) => {
+                            const cardId = `doc-${doc.document_id}-${index}`;
+                            const createdAt = doc.created_at ? doc.created_at.split('T')[0] : '';
+
+                            // Format metadata
+                            let metadataHtml = '';
+                            if (doc.metadata && Object.keys(doc.metadata).length > 0) {
+                                const metadataItems = Object.entries(doc.metadata)
+                                    .filter(([key]) => ['author', 'source_type', 'language', 'word_count'].includes(key))
+                                    .map(([key, value]) => `
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-700 mr-2">
+                                            ${escapeHtml(key)}: ${escapeHtml(String(value))}
+                                        </span>
+                                    `).join('');
+                                if (metadataItems) {
+                                    metadataHtml = `<div class="flex flex-wrap gap-2 mb-3">${metadataItems}</div>`;
+                                }
                             }
-                            documentMap[docId].chunks.push(result);
-                        });
-
-                        // Render document cards
-                        const resultsHtml = Object.values(documentMap).map(doc => {
-                            const bestScore = Math.max(...doc.chunks.map(c => c.score));
-                            const chunkCards = doc.chunks.slice(0, 3).map(chunk => `
-                                <div class="p-3 bg-gray-50 rounded border border-gray-200 mb-2">
-                                    <div class="flex items-start justify-between mb-2">
-                                        <span class="text-xs font-medium text-gray-600">Chunk: ${escapeHtml(chunk.chunk_id.slice(-12))}</span>
-                                        <span class="text-xs font-semibold text-blue-600">Score: ${(chunk.score * 100).toFixed(1)}%</span>
-                                    </div>
-                                    <p class="text-sm text-gray-700 leading-relaxed">${escapeHtml(chunk.content)}</p>
-                                    ${chunk.metadata && Object.keys(chunk.metadata).length > 0 ? `
-                                    <div class="mt-2 flex flex-wrap gap-2">
-                                        ${Object.entries(chunk.metadata).map(([key, value]) => `
-                                            <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-700">
-                                                ${escapeHtml(key)}: ${escapeHtml(String(value))}
-                                            </span>
-                                        `).join('')}
-                                    </div>
-                                    ` : ''}
-                                </div>
-                            `).join('');
-
-                            const moreChunks = doc.chunks.length > 3 ?
-                                `<p class="text-xs text-gray-500 text-center">+ ${doc.chunks.length - 3} more chunks</p>` : '';
 
                             return `
-                                <div class="p-6 bg-white rounded-lg border-2 border-blue-200 hover:border-blue-400 transition mb-4">
-                                    <div class="flex items-start justify-between mb-4">
-                                        <div>
-                                            <h4 class="text-lg font-semibold text-gray-900 mb-1">Document: ${escapeHtml(doc.document_id)}</h4>
-                                            <p class="text-sm text-gray-600">${doc.chunks.length} matching ${doc.chunks.length === 1 ? 'chunk' : 'chunks'}</p>
+                                <div class="p-6 bg-white rounded-lg border-2 border-blue-200 hover:border-blue-400 transition mb-4" id="${cardId}">
+                                    <div class="mb-4">
+                                        <div class="flex items-start justify-between mb-2">
+                                            <div class="flex-1">
+                                                <h4 class="text-xl font-semibold text-gray-900 mb-1">${escapeHtml(doc.title || 'Untitled')}</h4>
+                                                <div class="flex items-center gap-3 text-xs text-gray-500">
+                                                    <span>📄 ${doc.chunk_count || 0} chunks</span>
+                                                    <span>✨ ${doc.matching_chunks || 0} matches</span>
+                                                    ${createdAt ? `<span>📅 ${createdAt}</span>` : ''}
+                                                </div>
+                                            </div>
+                                            <div class="text-right">
+                                                <span class="inline-block px-3 py-1 bg-blue-100 text-blue-800 text-sm font-semibold rounded-full">
+                                                    ${((doc.best_score || 0) * 100).toFixed(1)}% match
+                                                </span>
+                                            </div>
                                         </div>
-                                        <div class="text-right">
-                                            <span class="inline-block px-3 py-1 bg-blue-100 text-blue-800 text-sm font-semibold rounded-full">
-                                                Best: ${(bestScore * 100).toFixed(1)}%
-                                            </span>
+                                        <div class="text-xs text-gray-500 font-mono bg-gray-50 px-2 py-1 rounded">
+                                            ID: ${escapeHtml(doc.document_id)}
                                         </div>
                                     </div>
-                                    ${chunkCards}
-                                    ${moreChunks}
+                                    <div class="mb-3">
+                                        <div class="bg-blue-50 border-l-4 border-blue-400 p-4 rounded">
+                                            <p class="text-xs text-blue-600 font-medium mb-2">📌 Best matching excerpt:</p>
+                                            <p class="text-sm text-gray-800 leading-relaxed italic">"${escapeHtml(doc.excerpt || '')}"</p>
+                                        </div>
+                                    </div>
+                                    ${metadataHtml}
+                                    <div>
+                                        <button
+                                            onclick="toggleDocContent('${cardId}')"
+                                            class="text-blue-600 hover:text-blue-800 text-sm font-medium"
+                                        >
+                                            📖 View full document
+                                        </button>
+                                    </div>
+                                    <div class="hidden mt-4 pt-4 border-t border-gray-200" id="${cardId}-content">
+                                        <p class="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap">${escapeHtml(doc.content || '')}</p>
+                                    </div>
                                 </div>
                             `;
                         }).join('');
@@ -296,6 +302,19 @@
             const div = document.createElement('div');
             div.textContent = text;
             return div.innerHTML;
+        }
+
+        // Helper function to toggle document content
+        function toggleDocContent(cardId) {
+            const content = document.getElementById(cardId + '-content');
+            const button = document.querySelector('#' + cardId + ' button[onclick*="toggleDocContent"]');
+            if (content.classList.contains('hidden')) {
+                content.classList.remove('hidden');
+                button.textContent = '📕 Hide full document';
+            } else {
+                content.classList.add('hidden');
+                button.textContent = '📖 View full document';
+            }
         }
     </script>
 </body>
