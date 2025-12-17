@@ -303,7 +303,7 @@ async def render_search_results(request: SearchResultsRequest) -> str:
             <x-result-excerpt class="block mb-3">
                 <div class="bg-blue-50 border-l-4 border-blue-400 p-4 rounded">
                     <p class="text-xs text-blue-600 font-medium mb-2">📌 Best matching excerpt:</p>
-                    <p class="text-sm text-gray-800 leading-relaxed italic">"{excerpt}"</p>
+                    <pre class="text-sm text-gray-800 leading-relaxed italic whitespace-pre-wrap font-sans">"{excerpt}"</pre>
                 </div>
             </x-result-excerpt>
             {f'<x-result-metadata class="block mb-3 flex flex-wrap gap-2">{metadata_html}</x-result-metadata>' if metadata_html else ''}
