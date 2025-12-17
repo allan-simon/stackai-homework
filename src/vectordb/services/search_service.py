@@ -104,7 +104,7 @@ class SearchService:
 
         # Get the index and perform search
         index = await self.index_manager.get_index(library_id)
-        search_results = index.search(search_request.query_vector, k=search_request.k)
+        search_results = await index.search(search_request.query_vector, k=search_request.k)
 
         logger.info(
             f"Performed search in library {library_id}: "

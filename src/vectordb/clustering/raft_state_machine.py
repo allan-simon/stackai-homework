@@ -173,7 +173,7 @@ class RaftStateMachine:
         if self.index_manager and "library_id" in command:
             try:
                 index = await self.index_manager.get_index(command["library_id"])
-                index.insert(chunk_id, chunk.vector)
+                await index.insert(chunk_id, chunk.vector)
                 logger.info(
                     f"Created chunk {chunk_id} and added to index for library {command['library_id']}"
                 )
@@ -270,7 +270,7 @@ class RaftStateMachine:
                 try:
                     index = await self.index_manager.get_index(library_id)
                     for chunk_id in existing_chunk_ids:
-                        index.delete(chunk_id)
+                        await index.delete(chunk_id)
                     logger.info(f"Removed {len(existing_chunk_ids)} vectors from index")
                 except Exception as e:
                     logger.error(f"Failed to remove vectors from index: {e}")
@@ -312,7 +312,7 @@ class RaftStateMachine:
             try:
                 index = await self.index_manager.get_index(library_id)
                 for chunk in new_chunks:
-                    index.insert(chunk.chunk_id, chunk.vector)
+                    await index.insert(chunk.chunk_id, chunk.vector)
                 logger.info(
                     f"Created {len(new_chunks)} chunks and added to index for library {library_id}"
                 )

@@ -139,7 +139,7 @@ class ChunkService:
 
             # Add vector to index
             index = await self.index_manager.get_index(document.library_id)
-            index.insert(created.chunk_id, created.vector)
+            await index.insert(created.chunk_id, created.vector)
 
             logger.info(
                 f"Created chunk: {created.chunk_id} for document {created.document_id} "
@@ -266,7 +266,7 @@ class ChunkService:
             if existing_chunk_ids:
                 index = await self.index_manager.get_index(document.library_id)
                 for chunk_id in existing_chunk_ids:
-                    index.delete(chunk_id)
+                    await index.delete(chunk_id)
                 logger.info(f"Removed {len(existing_chunk_ids)} vectors from index")
 
             # Clear document's chunk_ids list
@@ -288,7 +288,7 @@ class ChunkService:
             # Add all new vectors to index
             index = await self.index_manager.get_index(document.library_id)
             for chunk in created_chunks:
-                index.insert(chunk.chunk_id, chunk.vector)
+                await index.insert(chunk.chunk_id, chunk.vector)
 
             logger.info(
                 f"Replaced all chunks for document {document_id}: "
@@ -420,8 +420,8 @@ class ChunkService:
         if vector_changed and library_id:
             index = await self.index_manager.get_index(library_id)
             # Delete old vector and insert new one
-            index.delete(updated.chunk_id)
-            index.insert(updated.chunk_id, updated.vector)
+            await index.delete(updated.chunk_id)
+            await index.insert(updated.chunk_id, updated.vector)
             logger.info(f"Updated chunk: {updated.chunk_id} and refreshed in index")
         else:
             logger.info(f"Updated chunk: {updated.chunk_id}")
@@ -448,7 +448,7 @@ class ChunkService:
 
         # Remove from index
         index = await self.index_manager.get_index(document.library_id)
-        index.delete(chunk.chunk_id)
+        await index.delete(chunk.chunk_id)
 
         logger.info(f"Deleted chunk: {chunk_id} from database and index")
 

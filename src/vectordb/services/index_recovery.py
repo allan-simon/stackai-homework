@@ -146,7 +146,7 @@ class IndexRecoveryService:
 
         # Insert each vector into the index
         for i, chunk in enumerate(chunks):
-            index.insert(chunk.chunk_id, chunk.vector)
+            await index.insert(chunk.chunk_id, chunk.vector)
 
             # Update progress every 1000 vectors
             if (i + 1) % 1000 == 0:

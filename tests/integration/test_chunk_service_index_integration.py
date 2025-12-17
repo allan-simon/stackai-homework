@@ -102,7 +102,7 @@ class TestChunkServiceIndexIntegration:
 
         # Get the index and search for the vector
         index = await index_manager.get_index(test_library.library_id)
-        search_results = index.search(vector, k=1)
+        search_results = await index.search(vector, k=1)
 
         # Verify the chunk is found
         assert len(search_results) == 1
@@ -137,11 +137,11 @@ class TestChunkServiceIndexIntegration:
         index = await index_manager.get_index(test_library.library_id)
 
         # Verify all chunks are in the index
-        assert index.size() == 3
+        assert await index.size() == 3
 
         # Search for each vector and verify it finds the right chunk
         for i, vector in enumerate(vectors):
-            search_results = index.search(vector, k=1)
+            search_results = await index.search(vector, k=1)
             assert len(search_results) == 1
             found_chunk_id, similarity = search_results[0]
             assert found_chunk_id == chunk_ids[i]
@@ -166,16 +166,16 @@ class TestChunkServiceIndexIntegration:
         index = await index_manager.get_index(test_library.library_id)
 
         # Verify index still has exactly one entry
-        assert index.size() == 1
+        assert await index.size() == 1
 
         # Search for the new vector - should find the chunk
-        new_results = index.search(new_vector, k=1)
+        new_results = await index.search(new_vector, k=1)
         assert len(new_results) == 1
         assert new_results[0][0] == chunk.chunk_id
         assert new_results[0][1] > 0.99
 
         # Search for old vector - should not find it (or low similarity)
-        old_results = index.search(initial_vector, k=1)
+        old_results = await index.search(initial_vector, k=1)
         if old_results:
             # If found, similarity should be low
             assert old_results[0][1] < 0.1
@@ -192,17 +192,17 @@ class TestChunkServiceIndexIntegration:
 
         # Get index size before update
         index = await index_manager.get_index(test_library.library_id)
-        size_before = index.size()
+        size_before = await index.size()
 
         # Update only content (not vector)
         update_data = ChunkUpdate(content="Updated content")
         await chunk_service.update_chunk(chunk.chunk_id, update_data)
 
         # Verify index size unchanged
-        assert index.size() == size_before
+        assert await index.size() == size_before
 
         # Verify original vector still finds the chunk
-        search_results = index.search(vector, k=1)
+        search_results = await index.search(vector, k=1)
         assert len(search_results) == 1
         assert search_results[0][0] == chunk.chunk_id
 
@@ -218,16 +218,16 @@ class TestChunkServiceIndexIntegration:
 
         # Verify it's in the index
         index = await index_manager.get_index(test_library.library_id)
-        assert index.size() == 1
+        assert await index.size() == 1
 
         # Delete the chunk
         await chunk_service.delete_chunk(chunk.chunk_id)
 
         # Verify it's removed from the index
-        assert index.size() == 0
+        assert await index.size() == 0
 
         # Verify searching doesn't find it
-        search_results = index.search(vector, k=1)
+        search_results = await index.search(vector, k=1)
         assert len(search_results) == 0
 
     @pytest.mark.asyncio
@@ -258,20 +258,20 @@ class TestChunkServiceIndexIntegration:
         index = await index_manager.get_index(test_library.library_id)
 
         # Verify index has 2 chunks
-        assert index.size() == 2
+        assert await index.size() == 2
 
         # Verify first and third chunks are still searchable
-        first_results = index.search(vectors[0], k=1)
+        first_results = await index.search(vectors[0], k=1)
         assert len(first_results) == 1
         assert first_results[0][0] == chunk_ids[0]
 
-        third_results = index.search(vectors[2], k=1)
+        third_results = await index.search(vectors[2], k=1)
         assert len(third_results) == 1
         assert third_results[0][0] == chunk_ids[2]
 
         # Verify deleted chunk is not found
         # Search for deleted vector - should not find exact match
-        deleted_results = index.search(vectors[1], k=1)
+        deleted_results = await index.search(vectors[1], k=1)
         if deleted_results:
             assert deleted_results[0][0] != chunk_ids[1]
 
@@ -295,7 +295,7 @@ class TestChunkServiceIndexIntegration:
 
         # Get index (should have 1 entry)
         index = await index_manager.get_index(test_library.library_id)
-        assert index.size() == 1
+        assert await index.size() == 1
 
         # Create another chunk
         vector2 = [0.0, 1.0, 0.0]
@@ -303,15 +303,15 @@ class TestChunkServiceIndexIntegration:
         chunk2 = await chunk_service.create_chunk(test_document.document_id, chunk_data2)
 
         # Index should now have 2 entries
-        assert index.size() == 2
+        assert await index.size() == 2
 
         # Delete first chunk
         await chunk_service.delete_chunk(chunk1.chunk_id)
 
         # Index should have 1 entry
-        assert index.size() == 1
+        assert await index.size() == 1
 
         # Verify second chunk is still searchable
-        results = index.search(vector2, k=1)
+        results = await index.search(vector2, k=1)
         assert len(results) == 1
         assert results[0][0] == chunk2.chunk_id

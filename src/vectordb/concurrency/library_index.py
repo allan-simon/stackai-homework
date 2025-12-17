@@ -96,10 +96,12 @@ class LibraryIndex:
             f"dimension={self._dimension}, type={type(index).__name__}"
         )
 
-    def search(self, query: list[float], k: int, **kwargs: Any) -> list[tuple[ChunkId, float]]:
+    async def search(
+        self, query: list[float], k: int, **kwargs: Any
+    ) -> list[tuple[ChunkId, float]]:
         """Search for k nearest neighbors (concurrent reads allowed).
 
-        Multiple threads can call this method simultaneously without blocking
+        Multiple coroutines can call this method simultaneously without blocking
         each other. The read lock ensures consistency if a write is in progress.
 
         Args:
@@ -116,18 +118,19 @@ class LibraryIndex:
             TimeoutError: If read lock cannot be acquired (unlikely)
 
         Example:
-            >>> # Multiple threads can execute this concurrently
-            >>> results = library_index.search([0.1, 0.2, 0.3], k=5)
+            >>> # Multiple coroutines can execute this concurrently
+            >>> results = await library_index.search([0.1, 0.2, 0.3], k=5)
             >>> for chunk_id, score in results:
             ...     print(f"{chunk_id}: {score:.4f}")
 
-        Thread Safety:
+        Async Safety:
             Multiple concurrent calls are safe and will execute in parallel.
+            Does not block the event loop.
         """
-        with self._lock.read_lock():
+        async with self._lock.read_lock():
             return self._index.search(query, k, **kwargs)
 
-    def insert(self, chunk_id: ChunkId, vector: list[float]) -> None:
+    async def insert(self, chunk_id: ChunkId, vector: list[float]) -> None:
         """Insert a vector into the index (exclusive write access).
 
         This method acquires an exclusive write lock, blocking all other
@@ -142,18 +145,18 @@ class LibraryIndex:
             TimeoutError: If write lock cannot be acquired (unlikely)
 
         Example:
-            >>> # Only one thread can execute this at a time
-            >>> library_index.insert("chunk-123", [0.1, 0.2, 0.3])
+            >>> # Only one coroutine can execute this at a time
+            >>> await library_index.insert("chunk-123", [0.1, 0.2, 0.3])
 
-        Thread Safety:
+        Async Safety:
             Serialized execution. Only one insert can run at a time, and it
-            blocks all searches and other inserts.
+            blocks all searches and other inserts. Does not block the event loop.
         """
-        with self._lock.write_lock():
+        async with self._lock.write_lock():
             self._index.insert(chunk_id, vector)
             logger.debug(f"Inserted vector for chunk {chunk_id} in library {self._library_id}")
 
-    def delete(self, chunk_id: ChunkId) -> bool:
+    async def delete(self, chunk_id: ChunkId) -> bool:
         """Remove a vector from the index (exclusive write access).
 
         This method acquires an exclusive write lock, blocking all other
@@ -169,21 +172,21 @@ class LibraryIndex:
             TimeoutError: If write lock cannot be acquired (unlikely)
 
         Example:
-            >>> deleted = library_index.delete("chunk-123")
+            >>> deleted = await library_index.delete("chunk-123")
             >>> if deleted:
             ...     print("Chunk removed from index")
 
-        Thread Safety:
+        Async Safety:
             Serialized execution. Only one delete can run at a time, and it
-            blocks all searches and other operations.
+            blocks all searches and other operations. Does not block the event loop.
         """
-        with self._lock.write_lock():
+        async with self._lock.write_lock():
             result = self._index.delete(chunk_id)
             if result:
                 logger.debug(f"Deleted vector for chunk {chunk_id} from library {self._library_id}")
             return result
 
-    def size(self) -> int:
+    async def size(self) -> int:
         """Get the number of vectors in the index (consistent read).
 
         Uses read lock to ensure consistent count even if writes are happening.
@@ -192,14 +195,14 @@ class LibraryIndex:
             Number of vectors currently in the index
 
         Example:
-            >>> count = library_index.size()
+            >>> count = await library_index.size()
             >>> print(f"Index contains {count} vectors")
 
-        Thread Safety:
+        Async Safety:
             Safe to call concurrently with other reads. May wait if a write
-            is in progress.
+            is in progress. Does not block the event loop.
         """
-        with self._lock.read_lock():
+        async with self._lock.read_lock():
             return self._index.size()
 
     def dimension(self) -> int:
@@ -219,7 +222,7 @@ class LibraryIndex:
         """
         return self._dimension
 
-    def get_state(self) -> dict[str, Any]:
+    async def get_state(self) -> dict[str, Any]:
         """Serialize the index state for persistence (consistent snapshot).
 
         Takes a read lock to ensure a consistent snapshot of the index state,
@@ -229,17 +232,17 @@ class LibraryIndex:
             Dictionary with index state that can be serialized to SQLite
 
         Example:
-            >>> state = library_index.get_state()
+            >>> state = await library_index.get_state()
             >>> # Save state to SQLite...
 
-        Thread Safety:
+        Async Safety:
             Safe to call concurrently with other reads. The snapshot is
-            guaranteed to be consistent.
+            guaranteed to be consistent. Does not block the event loop.
         """
-        with self._lock.read_lock():
+        async with self._lock.read_lock():
             return self._index.get_state()
 
-    def rebuild_from_index(self, new_index: VectorIndex) -> None:
+    async def rebuild_from_index(self, new_index: VectorIndex) -> None:
         """Rebuild the index by swapping to a pre-built new index (atomic swap).
 
         This method implements the snapshot pattern for index rebuilding:
@@ -263,11 +266,11 @@ class LibraryIndex:
             ...     new_index.insert(chunk_id, vector)
             >>>
             >>> # Fast atomic swap (< 1ms with write lock)
-            >>> library_index.rebuild_from_index(new_index)
+            >>> await library_index.rebuild_from_index(new_index)
 
-        Thread Safety:
+        Async Safety:
             The atomic swap is protected by write lock. Searches continue on
-            the old index until the swap completes.
+            the old index until the swap completes. Does not block the event loop.
         """
         # Validate dimension matches
         if new_index.dimension() != self._dimension:
@@ -277,7 +280,7 @@ class LibraryIndex:
             )
 
         # Fast atomic swap under write lock (< 1ms)
-        with self._lock.write_lock():
+        async with self._lock.write_lock():
             old_size = self._index.size()
             self._index = new_index
             new_size = self._index.size()
@@ -287,7 +290,9 @@ class LibraryIndex:
                 f"type={type(new_index).__name__}"
             )
 
-    def rebuild_from_state(self, state: dict[str, Any], index_class: type[VectorIndex]) -> None:
+    async def rebuild_from_state(
+        self, state: dict[str, Any], index_class: type[VectorIndex]
+    ) -> None:
         """Rebuild the index from serialized state (used for recovery).
 
         This method reconstructs the index from a saved state, typically during
@@ -305,11 +310,11 @@ class LibraryIndex:
         Example:
             >>> # During recovery
             >>> state = load_from_sqlite(library_id)
-            >>> library_index.rebuild_from_state(state, FlatIndex)
+            >>> await library_index.rebuild_from_state(state, FlatIndex)
 
-        Thread Safety:
+        Async Safety:
             Protected by write lock. If searches are happening during recovery,
-            they will wait for the rebuild to complete.
+            they will wait for the rebuild to complete. Does not block the event loop.
         """
         # Build new index from state WITHOUT lock (deserialization can be slow)
         new_index = index_class.from_state(state)
@@ -322,34 +327,35 @@ class LibraryIndex:
             )
 
         # Fast atomic swap under write lock
-        with self._lock.write_lock():
+        async with self._lock.write_lock():
             self._index = new_index
             logger.info(
                 f"Rebuilt index from state for library {self._library_id}: "
                 f"size={self._index.size()}, type={type(new_index).__name__}"
             )
 
-    def get_lock_status(self) -> dict[str, int]:
+    async def get_lock_status(self) -> dict[str, int]:
         """Get the current lock status for debugging.
 
         Returns:
             Dictionary with reader count, writer count, and waiting writer count
 
         Example:
-            >>> status = library_index.get_lock_status()
+            >>> status = await library_index.get_lock_status()
             >>> print(f"Active readers: {status['readers']}")
 
-        Thread Safety:
-            Safe to call at any time for debugging purposes.
+        Async Safety:
+            Safe to call at any time for debugging purposes. Does not block the event loop.
         """
-        return self._lock.get_status()
+        return await self._lock.get_status()
 
     def __repr__(self) -> str:
         """String representation for debugging."""
+        # Note: Accessing _index.size() directly without lock for debugging
         return (
             f"LibraryIndex(library_id={self._library_id}, "
             f"dimension={self._dimension}, "
-            f"size={self.size()}, "
+            f"size={self._index.size()}, "
             f"type={type(self._index).__name__})"
         )
 
