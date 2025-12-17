@@ -478,7 +478,9 @@ async def chunk_files(
             # Use modification time as it's more reliable than creation time on Unix systems
             file_mtime = file_stat.st_mtime
             # Extract extension from filename
-            file_extension = os.path.splitext(file_path)[1] if "." in os.path.basename(file_path) else ""
+            file_extension = (
+                os.path.splitext(file_path)[1] if "." in os.path.basename(file_path) else ""
+            )
 
             # Create document FIRST - content is stored in DB
             async with VectorDBClient(vectordb_url, timeout=30.0) as client:
