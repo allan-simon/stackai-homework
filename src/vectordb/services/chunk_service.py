@@ -1,14 +1,16 @@
 """Chunk service for business logic operations."""
 
 import logging
-from typing import Optional
+from typing import Any, Optional, cast
+
+import numpy as np
 
 from ..clustering.raft_write_coordinator import RaftWriteCoordinator
 from ..domain.exceptions import ResourceNotFoundError, ValidationError
 from ..domain.models.chunk import Chunk
 from ..domain.schemas.chunk import ChunkBatchReplace, ChunkCreate, ChunkResponse, ChunkUpdate
 from ..domain.schemas.common import PaginatedResponse, PaginationMetadata
-from ..domain.types import DocumentId, LibraryId
+from ..domain.types import ChunkId, DocumentId, LibraryId
 from ..indexing.ivf_index import IVFIndex
 from ..repositories.chunk import ChunkRepository
 from ..repositories.document import DocumentRepository
@@ -84,7 +86,10 @@ class ChunkService:
 
             if all_chunks:
                 # Prepare training vectors: list of (chunk_id, vector) tuples
-                training_vectors = [(chunk.chunk_id, chunk.vector) for chunk in all_chunks]
+                training_vectors = cast(
+                    list[tuple[ChunkId, list[float] | np.ndarray]],
+                    [(chunk.chunk_id, chunk.vector) for chunk in all_chunks],
+                )
 
                 # Train the index with existing vectors
                 underlying_index.train(training_vectors)
@@ -205,7 +210,12 @@ class ChunkService:
                     f"Training IVF index with first vector (chunk {created.chunk_id}) "
                     f"for library {document.library_id}"
                 )
-                underlying_index.train([(created.chunk_id, created.vector)])
+                underlying_index.train(
+                    cast(
+                        list[tuple[ChunkId, list[float] | np.ndarray]],
+                        [(created.chunk_id, created.vector)],
+                    )
+                )
                 # Training already inserts the vector, so we're done
             elif (
                 isinstance(underlying_index, IVFIndex)
@@ -377,7 +387,10 @@ class ChunkService:
                     f"Training IVF index with {len(created_chunks)} new vectors "
                     f"for library {document.library_id}"
                 )
-                training_vectors = [(chunk.chunk_id, chunk.vector) for chunk in created_chunks]
+                training_vectors = cast(
+                    list[tuple[ChunkId, list[float] | np.ndarray]],
+                    [(chunk.chunk_id, chunk.vector) for chunk in created_chunks],
+                )
                 underlying_index.train(training_vectors)
                 # Note: train() already inserts the vectors into the index, so we don't need to insert them again
             else:

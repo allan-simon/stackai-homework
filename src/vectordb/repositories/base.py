@@ -1,14 +1,16 @@
 """Base repository class with generic type support."""
 
 from abc import ABC, abstractmethod
-from typing import Any
+from typing import Any, Generic, TypeVar
 
 import aiosqlite
 
 from ..storage.database import Database
 
+T = TypeVar("T")
 
-class BaseRepository[T](ABC):
+
+class BaseRepository(ABC, Generic[T]):
     """Generic base repository for database operations.
 
     Type parameter T represents the domain model type.

@@ -7,13 +7,15 @@ repositories (chunks, documents, libraries).
 
 import logging
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any, Optional, cast
+
+import numpy as np
 
 from vectordb.clustering.raft_state import LogEntry
 from vectordb.domain.models.chunk import Chunk
 from vectordb.domain.models.document import Document
 from vectordb.domain.models.library import Library
-from vectordb.domain.types import DocumentId, LibraryId
+from vectordb.domain.types import ChunkId, DocumentId, LibraryId
 from vectordb.indexing.ivf_index import IVFIndex
 from vectordb.repositories.chunk import ChunkRepository
 from vectordb.repositories.document import DocumentRepository
@@ -114,7 +116,10 @@ class RaftStateMachine:
 
             if all_chunks:
                 # Prepare training vectors: list of (chunk_id, vector) tuples
-                training_vectors = [(chunk.chunk_id, chunk.vector) for chunk in all_chunks]
+                training_vectors = cast(
+                    list[tuple[ChunkId, list[float] | np.ndarray]],
+                    [(chunk.chunk_id, chunk.vector) for chunk in all_chunks],
+                )
 
                 # Train the index with existing vectors
                 underlying_index.train(training_vectors)
@@ -236,7 +241,12 @@ class RaftStateMachine:
                         f"Training IVF index with first vector (chunk {chunk_id}) "
                         f"for library {library_id}"
                     )
-                    underlying_index.train([(chunk_id, chunk.vector)])
+                    underlying_index.train(
+                        cast(
+                            list[tuple[ChunkId, list[float] | np.ndarray]],
+                            [(chunk_id, chunk.vector)],
+                        )
+                    )
                     # Training already inserts the vector, so we're done
                 elif (
                     isinstance(underlying_index, IVFIndex)
@@ -398,7 +408,10 @@ class RaftStateMachine:
                         f"Training IVF index with {len(new_chunks)} new vectors "
                         f"for library {lib_id}"
                     )
-                    training_vectors = [(chunk.chunk_id, chunk.vector) for chunk in new_chunks]
+                    training_vectors = cast(
+                        list[tuple[ChunkId, list[float] | np.ndarray]],
+                        [(chunk.chunk_id, chunk.vector) for chunk in new_chunks],
+                    )
                     underlying_index.train(training_vectors)
                     # Note: train() already inserts the vectors into the index, so we don't need to insert them again
                 else:
