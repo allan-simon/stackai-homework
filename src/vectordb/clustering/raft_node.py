@@ -358,11 +358,13 @@ class RaftNode:
                 f"(term={self.persistent.current_term})"
             )
 
-            # Reset timer for next heartbeat
-            self._reset_heartbeat_timer()
-
         # Send heartbeats outside the lock to avoid blocking
         await self._send_heartbeats()
+
+        # Reset timer for next heartbeat AFTER sending completes
+        # Bug fix: was calling this before _send_heartbeats(), which cancelled
+        # the current task since self._heartbeat_timer IS this running task!
+        self._reset_heartbeat_timer()
 
     async def _send_heartbeats(self) -> None:
         """Send AppendEntries (heartbeat or log replication) to all followers IN PARALLEL.
