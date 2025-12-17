@@ -316,7 +316,7 @@ async def render_search_results(request: SearchResultsRequest) -> str:
                 </button>
             </x-result-actions>
             <x-result-full-content class="hidden mt-4 pt-4 border-t border-gray-200" id="{card_id}-content">
-                <p class="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap">{content}</p>
+                <pre class="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap font-sans">{content}</pre>
             </x-result-full-content>
         </x-document-result-card>
         """
