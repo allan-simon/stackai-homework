@@ -179,63 +179,99 @@ class TestSearchService:
 
     @pytest.mark.asyncio
     async def test_search_with_metadata_filters(
-        self, search_service, chunk_service, test_library, test_document
+        self, search_service, chunk_service, test_library, document_repo
     ):
-        """Test that metadata filters are applied correctly."""
-        # Create chunks with different metadata
-        chunks_data = [
-            ([1.0, 0.0, 0.0], 77, 89, {"language": "python", "year": 2024}),  # "Python chunk"
-            ([0.9, 0.1, 0.0], 89, 99, {"language": "python", "year": 2020}),  # "Python old"
-            (
-                [0.8, 0.2, 0.0],
-                99,
-                115,
-                {"language": "javascript", "year": 2024},
-            ),  # "JavaScript chunk"
-        ]
+        """Test that metadata filters are applied correctly (filters by document metadata)."""
+        # Create documents with different metadata
+        # Note: Metadata filtering now happens at document level, not chunk level
+        doc1 = Document.create(
+            library_id=test_library.library_id,
+            title="Python 2024",
+            content="Python chunk",
+            metadata={"language": "python", "year": 2024},
+        )
+        doc2 = Document.create(
+            library_id=test_library.library_id,
+            title="Python 2020",
+            content="Python old",
+            metadata={"language": "python", "year": 2020},
+        )
+        doc3 = Document.create(
+            library_id=test_library.library_id,
+            title="JavaScript 2024",
+            content="JavaScript chunk",
+            metadata={"language": "javascript", "year": 2024},
+        )
 
-        for vector, start, end, metadata in chunks_data:
-            chunk_data = ChunkCreate(
-                start_offset=start, end_offset=end, vector=vector, metadata=metadata
-            )
-            await chunk_service.create_chunk(test_document.document_id, chunk_data)
+        doc1 = await document_repo.create(doc1)
+        doc2 = await document_repo.create(doc2)
+        doc3 = await document_repo.create(doc3)
 
-        # Search with filter for Python chunks from 2024
+        # Create chunks for each document
+        await chunk_service.create_chunk(
+            doc1.document_id,
+            ChunkCreate(start_offset=0, end_offset=12, vector=[1.0, 0.0, 0.0], metadata={}),
+        )
+        await chunk_service.create_chunk(
+            doc2.document_id,
+            ChunkCreate(start_offset=0, end_offset=10, vector=[0.9, 0.1, 0.0], metadata={}),
+        )
+        await chunk_service.create_chunk(
+            doc3.document_id,
+            ChunkCreate(start_offset=0, end_offset=16, vector=[0.8, 0.2, 0.0], metadata={}),
+        )
+
+        # Search with filter for Python documents from 2024
         request = SearchRequest(
             query_vector=[1.0, 0.0, 0.0], k=10, filters={"language": "python", "year": 2024}
         )
         response = await search_service.search(test_library.library_id, request)
 
-        # Should only return the one matching chunk
+        # Should only return chunks from the matching document
         assert response.total == 1
         assert response.results[0].content == "Python chunk"
-        assert response.results[0].metadata["language"] == "python"
-        assert response.results[0].metadata["year"] == 2024
+        assert response.results[0].document_id == doc1.document_id
 
     @pytest.mark.asyncio
     async def test_search_with_nested_metadata_filters(
-        self, search_service, chunk_service, test_library, test_document
+        self, search_service, chunk_service, test_library, document_repo
     ):
-        """Test that nested metadata filters work with dot notation."""
-        # Create chunks with nested metadata
-        chunks_data = [
-            ([1.0, 0.0, 0.0], 115, 127, {"author": {"name": "John", "age": 30}}),  # "John's chunk"
-            ([0.9, 0.1, 0.0], 127, 139, {"author": {"name": "Jane", "age": 25}}),  # "Jane's chunk"
-        ]
+        """Test that nested metadata filters work with dot notation (filters by document metadata)."""
+        # Create documents with nested metadata
+        doc1 = Document.create(
+            library_id=test_library.library_id,
+            title="John's document",
+            content="John's chunk",
+            metadata={"author": {"name": "John", "age": 30}},
+        )
+        doc2 = Document.create(
+            library_id=test_library.library_id,
+            title="Jane's document",
+            content="Jane's chunk",
+            metadata={"author": {"name": "Jane", "age": 25}},
+        )
 
-        for vector, start, end, metadata in chunks_data:
-            chunk_data = ChunkCreate(
-                start_offset=start, end_offset=end, vector=vector, metadata=metadata
-            )
-            await chunk_service.create_chunk(test_document.document_id, chunk_data)
+        doc1 = await document_repo.create(doc1)
+        doc2 = await document_repo.create(doc2)
+
+        # Create chunks for each document
+        await chunk_service.create_chunk(
+            doc1.document_id,
+            ChunkCreate(start_offset=0, end_offset=12, vector=[1.0, 0.0, 0.0], metadata={}),
+        )
+        await chunk_service.create_chunk(
+            doc2.document_id,
+            ChunkCreate(start_offset=0, end_offset=12, vector=[0.9, 0.1, 0.0], metadata={}),
+        )
 
         # Search with nested filter
         request = SearchRequest(query_vector=[1.0, 0.0, 0.0], k=10, filters={"author.name": "John"})
         response = await search_service.search(test_library.library_id, request)
 
-        # Should only return John's chunk
+        # Should only return chunks from John's document
         assert response.total == 1
         assert response.results[0].content == "John's chunk"
+        assert response.results[0].document_id == doc1.document_id
 
     @pytest.mark.asyncio
     async def test_search_exclude_vectors_in_response(
@@ -336,26 +372,39 @@ class TestSearchService:
 
     @pytest.mark.asyncio
     async def test_search_filters_reduce_result_count(
-        self, search_service, chunk_service, test_library, test_document
+        self, search_service, chunk_service, test_library, document_repo
     ):
-        """Test that filters reduce the number of results."""
-        # Create chunks with different tags (offsets: 139-146, 146-153, 153-160, 160-167, 167-174)
+        """Test that filters reduce the number of results (filters by document metadata)."""
+        # Create documents with different tags
+        # 2 important documents and 3 normal documents
+        docs = []
         for i in range(5):
             tag = "important" if i < 2 else "normal"
-            start = 139 + i * 7
-            end = start + 7
-            chunk_data = ChunkCreate(
-                start_offset=start,
-                end_offset=end,
-                vector=[1.0 - i * 0.1, i * 0.1, 0.0],
+            doc = Document.create(
+                library_id=test_library.library_id,
+                title=f"Document {i}",
+                content=f"Content for document {i}",
                 metadata={"tag": tag},
             )
-            await chunk_service.create_chunk(test_document.document_id, chunk_data)
+            doc = await document_repo.create(doc)
+            docs.append(doc)
 
-        # Search with filter
+            # Create chunk for this document
+            chunk_data = ChunkCreate(
+                start_offset=0,
+                end_offset=len(doc.content),
+                vector=[1.0 - i * 0.1, i * 0.1, 0.0],
+                metadata={},
+            )
+            await chunk_service.create_chunk(doc.document_id, chunk_data)
+
+        # Search with filter for important documents
         request = SearchRequest(query_vector=[1.0, 0.0, 0.0], k=10, filters={"tag": "important"})
         response = await search_service.search(test_library.library_id, request)
 
-        # Should only return 2 chunks
+        # Should only return 2 chunks (from 2 important documents)
         assert response.total == 2
-        assert all(result.metadata["tag"] == "important" for result in response.results)
+        # Verify the results are from important documents
+        returned_doc_ids = {result.document_id for result in response.results}
+        important_doc_ids = {docs[0].document_id, docs[1].document_id}
+        assert returned_doc_ids == important_doc_ids

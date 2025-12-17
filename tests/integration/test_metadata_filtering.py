@@ -106,10 +106,14 @@ async def test_document(document_repo, test_library):
 
 
 @pytest.fixture
-async def populated_library(chunk_service, test_library, test_document):
-    """Create a library with diverse metadata for testing."""
-    # Create chunks with rich metadata - offsets calculated based on document content
-    chunks_data = [
+async def populated_library(chunk_service, test_library, document_repo):
+    """Create a library with diverse metadata for testing.
+
+    Note: Metadata filtering now happens at document level, so each chunk
+    needs to be in a separate document with its own metadata.
+    """
+    # Create documents with rich metadata - one document per article
+    documents_data = [
         # Python articles from different years
         (
             [1.0, 0.0, 0.0],
@@ -188,21 +192,25 @@ async def populated_library(chunk_service, test_library, test_document):
         ),
     ]
 
-    # Calculate offsets for each chunk based on cumulative content length
-    current_offset = 0
-    for vector, content, metadata in chunks_data:
-        start_offset = current_offset
-        end_offset = current_offset + len(content)
-
-        chunk_data = ChunkCreate(
-            start_offset=start_offset,
-            end_offset=end_offset,
-            vector=vector,
+    # Create one document per article with metadata at document level
+    for vector, title, metadata in documents_data:
+        # Create document with metadata
+        document = Document.create(
+            library_id=test_library.library_id,
+            title=title,
+            content=title,  # Use title as content for simplicity
             metadata=metadata,
         )
-        await chunk_service.create_chunk(test_document.document_id, chunk_data)
+        document = await document_repo.create(document)
 
-        current_offset = end_offset
+        # Create single chunk for this document (no chunk metadata needed)
+        chunk_data = ChunkCreate(
+            start_offset=0,
+            end_offset=len(title),
+            vector=vector,
+            metadata={},  # Chunk metadata is empty, document metadata is what matters
+        )
+        await chunk_service.create_chunk(document.document_id, chunk_data)
 
     return test_library
 
