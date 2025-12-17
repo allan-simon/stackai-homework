@@ -238,16 +238,17 @@ class RaftStateMachine:
                     )
                     underlying_index.train([(chunk_id, chunk.vector)])
                     # Training already inserts the vector, so we're done
-                elif isinstance(underlying_index, IVFIndex) and chunk_id in underlying_index._chunk_to_cluster:
+                elif (
+                    isinstance(underlying_index, IVFIndex)
+                    and chunk_id in underlying_index._chunk_to_cluster
+                ):
                     # Already inserted during training, skip
                     pass
                 else:
                     # For non-IVF indexes or IVF that needs manual insert
                     await index.insert(chunk_id, chunk.vector)
 
-                logger.info(
-                    f"Created chunk {chunk_id} and added to index for library {library_id}"
-                )
+                logger.info(f"Created chunk {chunk_id} and added to index for library {library_id}")
             except Exception as e:
                 logger.error(f"Failed to add chunk {chunk_id} to index: {e}")
                 # Don't fail the entire operation if index update fails
@@ -388,7 +389,11 @@ class RaftStateMachine:
                 # Note: After deleting all old chunks, _ensure_ivf_trained won't find any existing vectors
                 # So we need to train with the new chunks if IVF is not trained
                 underlying_index = index._index
-                if isinstance(underlying_index, IVFIndex) and not underlying_index.is_trained() and new_chunks:
+                if (
+                    isinstance(underlying_index, IVFIndex)
+                    and not underlying_index.is_trained()
+                    and new_chunks
+                ):
                     logger.info(
                         f"Training IVF index with {len(new_chunks)} new vectors "
                         f"for library {lib_id}"

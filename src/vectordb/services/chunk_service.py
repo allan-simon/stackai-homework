@@ -207,7 +207,10 @@ class ChunkService:
                 )
                 underlying_index.train([(created.chunk_id, created.vector)])
                 # Training already inserts the vector, so we're done
-            elif isinstance(underlying_index, IVFIndex) and created.chunk_id in underlying_index._chunk_to_cluster:
+            elif (
+                isinstance(underlying_index, IVFIndex)
+                and created.chunk_id in underlying_index._chunk_to_cluster
+            ):
                 # Already inserted during training, skip
                 pass
             else:
@@ -365,7 +368,11 @@ class ChunkService:
             # Note: After deleting all old chunks, _ensure_ivf_trained won't find any existing vectors
             # So we need to train with the new chunks if IVF is not trained
             underlying_index = index._index
-            if isinstance(underlying_index, IVFIndex) and not underlying_index.is_trained() and created_chunks:
+            if (
+                isinstance(underlying_index, IVFIndex)
+                and not underlying_index.is_trained()
+                and created_chunks
+            ):
                 logger.info(
                     f"Training IVF index with {len(created_chunks)} new vectors "
                     f"for library {document.library_id}"
