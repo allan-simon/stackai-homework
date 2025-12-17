@@ -48,9 +48,8 @@ spec:
 
       containers:
       - name: vectordb
-        # Image is replaced by CD pipeline via kubectl set image
-        # See .github/workflows/cd-staging.yml and cd-production.yml
-        image: PLACEHOLDER_IMAGE_REPLACED_BY_CD_PIPELINE
+        # REPLACED_BY_GITHUB_ACTIONS: See .github/workflows/cd-staging.yml and cd-production.yml
+        image: REPLACED_BY_GITHUB_ACTIONS
         imagePullPolicy: IfNotPresent
 
         ports:
