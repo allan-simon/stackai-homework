@@ -31,9 +31,9 @@ class IngestionSettings(BaseSettings):
     )
 
     # Cohere API for embeddings
-    cohere_api_key: str = Field(
-        ...,
-        description="Cohere API key for embedding generation (required)",
+    cohere_api_key: str | None = Field(
+        default=None,
+        description="Cohere API key for embedding generation (optional, embeddings will be skipped if not provided)",
     )
 
     # AWS S3 Configuration

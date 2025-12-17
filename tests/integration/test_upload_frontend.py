@@ -178,7 +178,7 @@ class TestUploadEndpoint:
             assert "ingest-test-123" in html
 
             # Check HTMX polling is set up
-            assert 'hx-trigger="load, every 2s"' in html
+            assert 'hx-trigger="load, every 5s"' in html
 
     async def test_upload_invalid_file_type(self, web_client):
         """Test uploading non-ZIP file returns error."""

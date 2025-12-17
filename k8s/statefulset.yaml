@@ -48,7 +48,8 @@ spec:
 
       containers:
       - name: vectordb
-        image: vectordb:latest
+        # REPLACED_BY_GITHUB_ACTIONS: See .github/workflows/cd-staging.yml and cd-production.yml
+        image: REPLACED_BY_GITHUB_ACTIONS
         imagePullPolicy: IfNotPresent
 
         ports:
