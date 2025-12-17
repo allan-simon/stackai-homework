@@ -132,6 +132,42 @@ class TestFilterService:
         filters = {"tags": {"contains": "fastapi"}, "categories": {"contains": "tech"}}
         assert filter_service.matches_filters(metadata, filters) is True
 
+    def test_substring_operator(self, filter_service):
+        """Test substring operator for string fields (case-insensitive)."""
+        metadata = {
+            "filename": "/path/to/my_file.py",
+            "title": "Python Tutorial",
+            "extension": ".txt",
+        }
+
+        # Substring match (case-insensitive)
+        filters = {"filename": {"substring": ".py"}}
+        assert filter_service.matches_filters(metadata, filters) is True
+
+        # Substring match (case-insensitive, different case)
+        filters = {"filename": {"substring": "MY_FILE"}}
+        assert filter_service.matches_filters(metadata, filters) is True
+
+        # Substring match at beginning
+        filters = {"filename": {"substring": "/path"}}
+        assert filter_service.matches_filters(metadata, filters) is True
+
+        # No substring match
+        filters = {"filename": {"substring": ".js"}}
+        assert filter_service.matches_filters(metadata, filters) is False
+
+        # Substring on title
+        filters = {"title": {"substring": "python"}}
+        assert filter_service.matches_filters(metadata, filters) is True
+
+        # Substring on extension
+        filters = {"extension": {"substring": "txt"}}
+        assert filter_service.matches_filters(metadata, filters) is True
+
+        # Multiple substring checks
+        filters = {"filename": {"substring": ".py"}, "title": {"substring": "tutorial"}}
+        assert filter_service.matches_filters(metadata, filters) is True
+
     def test_nested_metadata_dot_notation(self, filter_service):
         """Test nested metadata access with dot notation."""
         metadata = {
@@ -322,8 +358,9 @@ class TestFilterOperator:
         assert FilterOperator.LTE == "lte"
         assert FilterOperator.IN == "in"
         assert FilterOperator.CONTAINS == "contains"
+        assert FilterOperator.SUBSTRING == "substring"
 
     def test_all_operators_set(self):
         """Test that ALL_OPERATORS contains all operators."""
-        expected = {"eq", "ne", "gt", "gte", "lt", "lte", "in", "contains"}
+        expected = {"eq", "ne", "gt", "gte", "lt", "lte", "in", "contains", "substring"}
         assert FilterOperator.ALL_OPERATORS == expected
