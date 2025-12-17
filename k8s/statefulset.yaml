@@ -92,7 +92,12 @@ spec:
         # Raft cluster peers for discovery
         # Format: node-id=host:port
         - name: RAFT_PEERS
-          value: "vectordb-raft-0=vectordb-raft-0.vectordb-raft-headless:7000,vectordb-raft-1=vectordb-raft-1.vectordb-raft-headless:7000,vectordb-raft-2=vectordb-raft-2.vectordb-raft-headless:7000"
+          value: "vectordb-raft-0=vectordb-raft-0.vectordb-raft-headless:8000,vectordb-raft-1=vectordb-raft-1.vectordb-raft-headless:8000,vectordb-raft-2=vectordb-raft-2.vectordb-raft-headless:8000"
+        # Raft election timeouts - higher for cloud networking
+        - name: RAFT_ELECTION_TIMEOUT_MIN_MS
+          value: "3000"
+        - name: RAFT_ELECTION_TIMEOUT_MAX_MS
+          value: "5000"
 
         # Resource limits and requests
         resources:
