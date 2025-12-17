@@ -1,6 +1,6 @@
-"""Comprehensive tests for LibraryIndex thread-safe wrapper.
+"""Comprehensive tests for LibraryIndex async-safe wrapper.
 
-This test suite verifies that LibraryIndex provides thread-safe access to
+This test suite verifies that LibraryIndex provides async-safe access to
 vector indexes using Reader-Writer locks:
 
 1. Basic functionality (search, insert, delete)
@@ -11,6 +11,7 @@ vector indexes using Reader-Writer locks:
 6. Integration with real index implementations (Flat, IVF, HNSW)
 """
 
+import asyncio
 import threading
 import time
 
@@ -23,72 +24,78 @@ from src.vectordb.indexing import FlatIndex
 class TestLibraryIndexBasic:
     """Test basic LibraryIndex functionality."""
 
-    def test_wraps_vector_index(self):
+    @pytest.mark.asyncio
+    async def test_wraps_vector_index(self):
         """Test that LibraryIndex properly wraps a VectorIndex."""
         flat_index = FlatIndex(dimension=3)
         library_index = LibraryIndex(flat_index, library_id="test-lib")
 
         assert library_index.dimension() == 3
-        assert library_index.size() == 0
+        assert await library_index.size() == 0
 
-    def test_insert_and_search(self):
+    @pytest.mark.asyncio
+    async def test_insert_and_search(self):
         """Test basic insert and search operations."""
         flat_index = FlatIndex(dimension=3)
         library_index = LibraryIndex(flat_index, library_id="test-lib")
 
         # Insert vector
         vector = [1.0, 0.0, 0.0]
-        library_index.insert("chunk-1", vector)
+        await library_index.insert("chunk-1", vector)
 
-        assert library_index.size() == 1
+        assert await library_index.size() == 1
 
         # Search
         query = [1.0, 0.0, 0.0]
-        results = library_index.search(query, k=1)
+        results = await library_index.search(query, k=1)
 
         assert len(results) == 1
         assert results[0][0] == "chunk-1"
 
-    def test_delete(self):
+    @pytest.mark.asyncio
+    async def test_delete(self):
         """Test delete operation."""
         flat_index = FlatIndex(dimension=3)
         library_index = LibraryIndex(flat_index, library_id="test-lib")
 
         # Insert and then delete
-        library_index.insert("chunk-1", [1.0, 0.0, 0.0])
-        assert library_index.size() == 1
+        await library_index.insert("chunk-1", [1.0, 0.0, 0.0])
+        assert await library_index.size() == 1
 
-        deleted = library_index.delete("chunk-1")
+        deleted = await library_index.delete("chunk-1")
         assert deleted is True
-        assert library_index.size() == 0
+        assert await library_index.size() == 0
 
-    def test_delete_nonexistent(self):
+    @pytest.mark.asyncio
+    async def test_delete_nonexistent(self):
         """Test deleting a non-existent vector."""
         flat_index = FlatIndex(dimension=3)
         library_index = LibraryIndex(flat_index, library_id="test-lib")
 
-        deleted = library_index.delete("nonexistent")
+        deleted = await library_index.delete("nonexistent")
         assert deleted is False
 
-    def test_get_state(self):
+    @pytest.mark.asyncio
+    async def test_get_state(self):
         """Test getting index state for serialization."""
         flat_index = FlatIndex(dimension=3)
         library_index = LibraryIndex(flat_index, library_id="test-lib")
 
-        library_index.insert("chunk-1", [1.0, 0.0, 0.0])
-        library_index.insert("chunk-2", [0.0, 1.0, 0.0])
+        await library_index.insert("chunk-1", [1.0, 0.0, 0.0])
+        await library_index.insert("chunk-2", [0.0, 1.0, 0.0])
 
-        state = library_index.get_state()
+        state = await library_index.get_state()
         assert "vectors" in state
         assert "chunk_ids" in state
         assert len(state["chunk_ids"]) == 2
 
-    def test_get_lock_status(self):
+    @pytest.mark.asyncio
+    async def test_get_lock_status(self):
         """Test getting lock status for monitoring."""
         flat_index = FlatIndex(dimension=3)
         library_index = LibraryIndex(flat_index, library_id="test-lib")
 
-        status = library_index.get_lock_status()
+        status = await library_index.get_lock_status()
         assert "readers" in status
         assert "writers" in status
         assert status["readers"] == 0

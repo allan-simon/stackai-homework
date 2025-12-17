@@ -142,7 +142,7 @@ async def test_recovery_service_recovers_all_libraries(
 
     # Verify the index was populated
     index = await index_manager.get_index(library.library_id)
-    assert index.size() == 4
+    assert await index.size() == 4
     assert index.dimension() == 3
 
 
@@ -244,7 +244,7 @@ async def test_recovery_handles_multiple_libraries(db, library_repo, chunk_repo)
     # Verify each index
     for library, _ in libraries_data:
         index = await index_manager.get_index(library.library_id)
-        assert index.size() == 3
+        assert await index.size() == 3
 
 
 @pytest.mark.asyncio
