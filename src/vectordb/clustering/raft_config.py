@@ -116,10 +116,9 @@ def create_cluster_config_from_env() -> RaftClusterConfig:
         raise ValueError("RAFT_NODE_ID environment variable is required")
 
     # Parse RAFT_PEERS (preferred) or RAFT_NODES (legacy) or use default
-    nodes_str = os.getenv("RAFT_PEERS") or os.getenv(
-        "RAFT_NODES",
-        "node-1@localhost:9001,node-2@localhost:9002,node-3@localhost:9003",
-    )
+    # Default to 3-node localhost cluster if neither is set
+    default_nodes = "node-1@localhost:9001,node-2@localhost:9002,node-3@localhost:9003"
+    nodes_str = os.getenv("RAFT_PEERS") or os.getenv("RAFT_NODES") or default_nodes
 
     # Parse node specifications
     nodes = []
