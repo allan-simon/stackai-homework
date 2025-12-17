@@ -17,9 +17,10 @@ Usage in K8s:
     4. Set up alerts on high wait times or timeouts
 """
 
+import asyncio
 import time
-from collections.abc import Iterator
-from contextlib import contextmanager
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 from typing import cast
@@ -201,8 +202,8 @@ class RWLockWithStats:
             "total_write_wait_time_seconds": 0.0,
         }
 
-    @contextmanager
-    def read_lock(self, timeout: float | None = None) -> Iterator[None]:
+    @asynccontextmanager
+    async def read_lock(self, timeout: float | None = None) -> AsyncIterator[None]:
         """Acquire read lock with statistics tracking.
 
         Args:
@@ -223,7 +224,7 @@ class RWLockWithStats:
         start_time = time.perf_counter()
 
         try:
-            with self._lock.read_lock(timeout=timeout):
+            async with self._lock.read_lock(timeout=timeout):
                 # Successfully acquired - record metrics
                 wait_time = time.perf_counter() - start_time
                 read_acquisitions_total.labels(lock_name=self.name).inc()
@@ -245,8 +246,8 @@ class RWLockWithStats:
             self._stats["read_timeouts"] += 1
             raise
 
-    @contextmanager
-    def write_lock(self, timeout: float | None = None) -> Iterator[None]:
+    @asynccontextmanager
+    async def write_lock(self, timeout: float | None = None) -> AsyncIterator[None]:
         """Acquire write lock with statistics tracking.
 
         Args:
@@ -267,7 +268,7 @@ class RWLockWithStats:
         start_time = time.perf_counter()
 
         try:
-            with self._lock.write_lock(timeout=timeout):
+            async with self._lock.write_lock(timeout=timeout):
                 # Successfully acquired - record metrics
                 wait_time = time.perf_counter() - start_time
                 write_acquisitions_total.labels(lock_name=self.name).inc()
@@ -289,7 +290,7 @@ class RWLockWithStats:
             self._stats["write_timeouts"] += 1
             raise
 
-    def get_stats(self) -> dict[str, Any]:
+    async def get_stats(self) -> dict[str, Any]:
         """Get in-memory statistics for this lock.
 
         Returns dictionary with current statistics including acquisition counts,
@@ -312,7 +313,7 @@ class RWLockWithStats:
             all pods, query Prometheus metrics instead.
 
         Example:
-            >>> stats = lock.get_stats()
+            >>> stats = await lock.get_stats()
             >>> print(f"Reads: {stats['read_acquisitions']}")
             >>> print(f"Avg wait: {stats['avg_read_wait_time_seconds']}s")
         """
@@ -332,7 +333,7 @@ class RWLockWithStats:
             **self._stats,
             "avg_read_wait_time_seconds": avg_read_wait,
             "avg_write_wait_time_seconds": avg_write_wait,
-            "lock_status": self._lock.get_status(),
+            "lock_status": await self._lock.get_status(),
         }
 
     def reset_stats(self) -> None:
