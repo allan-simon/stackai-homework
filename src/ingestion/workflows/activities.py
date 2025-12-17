@@ -472,6 +472,14 @@ async def chunk_files(
                 files_processed += 1
                 continue
 
+            # Extract file metadata
+            file_stat = os.stat(full_path)
+            file_size = file_stat.st_size
+            # Use modification time as it's more reliable than creation time on Unix systems
+            file_mtime = file_stat.st_mtime
+            # Extract extension from filename
+            file_extension = os.path.splitext(file_path)[1] if "." in os.path.basename(file_path) else ""
+
             # Create document FIRST - content is stored in DB
             async with VectorDBClient(vectordb_url, timeout=30.0) as client:
                 # Use full path as title to ensure uniqueness within library
@@ -480,7 +488,14 @@ async def chunk_files(
                     library_id=library_id,
                     title=file_path,  # Use full path for uniqueness
                     content=content,  # Full file content
-                    metadata={"source_path": file_path, "content_type": content_type},
+                    metadata={
+                        "source_path": file_path,
+                        "content_type": content_type,
+                        "size": file_size,
+                        "extension": file_extension,
+                        "modification_time": file_mtime,
+                        "full_path": file_path,
+                    },
                 )
                 document_id = doc["document_id"]
 
