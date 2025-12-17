@@ -17,7 +17,6 @@ Usage in K8s:
     4. Set up alerts on high wait times or timeouts
 """
 
-import asyncio
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager

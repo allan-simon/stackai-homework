@@ -96,7 +96,9 @@ class LibraryIndex:
             f"dimension={self._dimension}, type={type(index).__name__}"
         )
 
-    async def search(self, query: list[float], k: int, **kwargs: Any) -> list[tuple[ChunkId, float]]:
+    async def search(
+        self, query: list[float], k: int, **kwargs: Any
+    ) -> list[tuple[ChunkId, float]]:
         """Search for k nearest neighbors (concurrent reads allowed).
 
         Multiple coroutines can call this method simultaneously without blocking
@@ -288,7 +290,9 @@ class LibraryIndex:
                 f"type={type(new_index).__name__}"
             )
 
-    async def rebuild_from_state(self, state: dict[str, Any], index_class: type[VectorIndex]) -> None:
+    async def rebuild_from_state(
+        self, state: dict[str, Any], index_class: type[VectorIndex]
+    ) -> None:
         """Rebuild the index from serialized state (used for recovery).
 
         This method reconstructs the index from a saved state, typically during
