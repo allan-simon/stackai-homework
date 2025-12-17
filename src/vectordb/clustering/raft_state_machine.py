@@ -13,7 +13,8 @@ from vectordb.clustering.raft_state import LogEntry
 from vectordb.domain.models.chunk import Chunk
 from vectordb.domain.models.document import Document
 from vectordb.domain.models.library import Library
-from vectordb.domain.types import DocumentId
+from vectordb.domain.types import DocumentId, LibraryId
+from vectordb.indexing.ivf_index import IVFIndex
 from vectordb.repositories.chunk import ChunkRepository
 from vectordb.repositories.document import DocumentRepository
 from vectordb.repositories.idempotency import IdempotencyRepository
@@ -77,6 +78,55 @@ class RaftStateMachine:
         self.library_repo = library_repo
         self.idempotency_repo = idempotency_repo
         self.index_manager = index_manager
+
+    async def _ensure_ivf_trained(self, library_id: LibraryId) -> None:
+        """Ensure IVF index is trained before insert operations.
+
+        IVF indexes require training with a batch of vectors before they can be used.
+        This method checks if the index is an untrained IVF index and trains it with
+        all existing vectors in the library if needed.
+
+        Args:
+            library_id: Library ID to check and train if needed
+
+        Note:
+            This is a no-op for non-IVF indexes or if index_manager is not available.
+        """
+        if not self.index_manager:
+            return
+
+        # Get the index
+        index = await self.index_manager.get_index(library_id)
+
+        # Access the underlying index (unwrap from LibraryIndex wrapper)
+        underlying_index = index._index
+
+        # Check if it's an IVF index that needs training
+        if isinstance(underlying_index, IVFIndex) and not underlying_index.is_trained():
+            logger.info(f"IVF index for library {library_id} is not trained. Auto-training now...")
+
+            # Fetch all existing chunks for this library to use as training data
+            documents = await self.document_repo.list_by_library(library_id)
+            all_chunks = []
+            for doc in documents:
+                chunks = await self.chunk_repo.list_by_document(DocumentId(doc.document_id))
+                all_chunks.extend(chunks)
+
+            if all_chunks:
+                # Prepare training vectors: list of (chunk_id, vector) tuples
+                training_vectors = [(chunk.chunk_id, chunk.vector) for chunk in all_chunks]
+
+                # Train the index with existing vectors
+                underlying_index.train(training_vectors)
+                logger.info(
+                    f"IVF index trained with {len(training_vectors)} existing vectors "
+                    f"for library {library_id}"
+                )
+            else:
+                logger.debug(
+                    f"No existing vectors to train IVF index for library {library_id}. "
+                    f"Will train with first insert."
+                )
 
     async def apply_log_entry(self, entry: LogEntry) -> None:
         """Apply a committed log entry to the database.
@@ -172,10 +222,31 @@ class RaftStateMachine:
         # Add to vector index if IndexManager is available
         if self.index_manager and "library_id" in command:
             try:
-                index = await self.index_manager.get_index(command["library_id"])
-                await index.insert(chunk_id, chunk.vector)
+                library_id = LibraryId(command["library_id"])
+                index = await self.index_manager.get_index(library_id)
+
+                # Ensure IVF index is trained (if applicable)
+                await self._ensure_ivf_trained(library_id)
+
+                # Check if this is an untrained IVF index with no existing vectors
+                # In this case, train with just this one vector
+                underlying_index = index._index
+                if isinstance(underlying_index, IVFIndex) and not underlying_index.is_trained():
+                    logger.info(
+                        f"Training IVF index with first vector (chunk {chunk_id}) "
+                        f"for library {library_id}"
+                    )
+                    underlying_index.train([(chunk_id, chunk.vector)])
+                    # Training already inserts the vector, so we're done
+                elif isinstance(underlying_index, IVFIndex) and chunk_id in underlying_index._chunk_to_cluster:
+                    # Already inserted during training, skip
+                    pass
+                else:
+                    # For non-IVF indexes or IVF that needs manual insert
+                    await index.insert(chunk_id, chunk.vector)
+
                 logger.info(
-                    f"Created chunk {chunk_id} and added to index for library {command['library_id']}"
+                    f"Created chunk {chunk_id} and added to index for library {library_id}"
                 )
             except Exception as e:
                 logger.error(f"Failed to add chunk {chunk_id} to index: {e}")
@@ -310,11 +381,28 @@ class RaftStateMachine:
         # Add all new vectors to index
         if self.index_manager and library_id:
             try:
-                index = await self.index_manager.get_index(library_id)
-                for chunk in new_chunks:
-                    await index.insert(chunk.chunk_id, chunk.vector)
+                lib_id = LibraryId(library_id)
+                index = await self.index_manager.get_index(lib_id)
+
+                # Ensure IVF index is trained (if applicable)
+                # Note: After deleting all old chunks, _ensure_ivf_trained won't find any existing vectors
+                # So we need to train with the new chunks if IVF is not trained
+                underlying_index = index._index
+                if isinstance(underlying_index, IVFIndex) and not underlying_index.is_trained() and new_chunks:
+                    logger.info(
+                        f"Training IVF index with {len(new_chunks)} new vectors "
+                        f"for library {lib_id}"
+                    )
+                    training_vectors = [(chunk.chunk_id, chunk.vector) for chunk in new_chunks]
+                    underlying_index.train(training_vectors)
+                    # Note: train() already inserts the vectors into the index, so we don't need to insert them again
+                else:
+                    # For non-IVF indexes or already-trained IVF, insert normally
+                    for chunk in new_chunks:
+                        await index.insert(chunk.chunk_id, chunk.vector)
+
                 logger.info(
-                    f"Created {len(new_chunks)} chunks and added to index for library {library_id}"
+                    f"Created {len(new_chunks)} chunks and added to index for library {lib_id}"
                 )
             except Exception as e:
                 logger.error(f"Failed to add vectors to index: {e}")
