@@ -60,7 +60,7 @@
                     </div>
                     <div id="cluster-status-content"
                          hx-get="/web/html/dashboard/cluster-status"
-                         hx-trigger="load"
+                         hx-trigger="load, every 10s"
                          hx-swap="innerHTML transition:true"
                          class="transition-opacity duration-200">
                         <div class="flex items-center justify-center py-4">
@@ -161,11 +161,6 @@
         setInterval(function() {
             htmx.trigger('#dashboard-stats', 'load');
         }, 30000);
-
-        // Auto-refresh cluster status every 10 seconds
-        setInterval(function() {
-            htmx.trigger('#cluster-status-content', 'load');
-        }, 10000);
     </script>
 </body>
 </html>
