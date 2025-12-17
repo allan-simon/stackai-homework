@@ -4,10 +4,10 @@ Cluster status API endpoints for web service.
 Provides cluster information by querying the VectorDB backend via SDK.
 """
 
-from typing import Any, cast
+from typing import Any
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 
 from ..config import settings
 
@@ -42,23 +42,27 @@ async def get_cluster_status() -> dict[str, Any]:
                 response = await client.get(f"{node_url}/raft/status")
                 response.raise_for_status()
                 node_data = response.json()
-                nodes_status.append({
-                    "url": node_url,
-                    "status": "online",
-                    "node_id": node_data.get("node_id"),
-                    "state": node_data.get("state"),
-                    "term": node_data.get("term"),
-                    "leader_id": node_data.get("leader_id"),
-                    "is_leader": node_data.get("is_leader", False),
-                })
+                nodes_status.append(
+                    {
+                        "url": node_url,
+                        "status": "online",
+                        "node_id": node_data.get("node_id"),
+                        "state": node_data.get("state"),
+                        "term": node_data.get("term"),
+                        "leader_id": node_data.get("leader_id"),
+                        "is_leader": node_data.get("is_leader", False),
+                    }
+                )
                 online_count += 1
             except Exception as e:
                 # Node is offline or unreachable
-                nodes_status.append({
-                    "url": node_url,
-                    "status": "offline",
-                    "error": str(e),
-                })
+                nodes_status.append(
+                    {
+                        "url": node_url,
+                        "status": "offline",
+                        "error": str(e),
+                    }
+                )
 
     total_nodes = len(node_urls)
     majority = (total_nodes // 2) + 1

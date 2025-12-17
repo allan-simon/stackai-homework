@@ -101,7 +101,6 @@ async def cluster_status_html(request: Request) -> str:
 
             if status == "online":
                 state = node.get("state", "unknown")
-                is_leader = node.get("is_leader", False)
                 term = node.get("term", 0)
                 leader_id = node.get("leader_id")
 
