@@ -66,11 +66,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Initialize repositories
     from .repositories.chunk import ChunkRepository
     from .repositories.document import DocumentRepository
+    from .repositories.idempotency import IdempotencyRepository
     from .repositories.library import LibraryRepository
 
     library_repo = LibraryRepository(db)
     document_repo = DocumentRepository(db)
     chunk_repo = ChunkRepository(db)
+    idempotency_repo = IdempotencyRepository(db)
 
     # Initialize IndexManager (application-scoped singleton)
     from .services.index_manager import IndexManager
@@ -123,6 +125,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
                 chunk_repo=chunk_repo,
                 document_repo=document_repo,
                 library_repo=library_repo,
+                idempotency_repo=idempotency_repo,
                 index_manager=index_manager,
             )
             raft_node.set_state_machine_callback(state_machine.apply_log_entry)

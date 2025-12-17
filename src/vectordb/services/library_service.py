@@ -40,8 +40,14 @@ class LibraryService:
         self.repository = repository
         self.write_coordinator = write_coordinator
 
-    async def create_library(self, create_data: LibraryCreate) -> LibraryResponse:
+    async def create_library(
+        self, create_data: LibraryCreate, idempotency_key: str | None = None
+    ) -> LibraryResponse:
         """Create a new library with validation.
+
+        Args:
+            create_data: Library creation data
+            idempotency_key: Optional idempotency key to prevent duplicate operations on retry
 
         Raises:
             InvalidIndexTypeError: If index type is not valid
@@ -86,6 +92,7 @@ class LibraryService:
                 "index_config": library.index_config,
                 "metadata": library.metadata,
                 "created_at": library.created_at.isoformat(),
+                "idempotency_key": idempotency_key,
             }
 
             # Replicate through Raft consensus
