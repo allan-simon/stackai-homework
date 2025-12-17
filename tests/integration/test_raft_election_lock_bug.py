@@ -300,9 +300,22 @@ class TestElectionLockReentrancy:
                     "This likely indicates the lock re-entrancy bug is present."
                 )
 
-                # Wait a bit for heartbeats to stabilize the cluster
-                # (leader sends heartbeats, candidates step down to followers)
-                await asyncio.sleep(0.1)
+                # Wait for heartbeats to stabilize the cluster
+                # (leader sends heartbeats, followers learn who the leader is)
+                # Use event-based waiting instead of fixed sleep for CI reliability
+                async def check_all_followers_know_leader():
+                    for node in nodes:
+                        if await node.get_state() != NodeState.LEADER:
+                            leader_id = await node.get_leader_id()
+                            if leader_id != leader.node_id:
+                                return False
+                    return True
+
+                await wait_for_condition(
+                    check_all_followers_know_leader,
+                    timeout=1.0,
+                    error_msg="Followers didn't learn about leader within timeout",
+                )
 
                 # Assert: Exactly one leader
                 states = [await n.get_state() for n in nodes]
