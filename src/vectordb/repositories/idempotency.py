@@ -164,10 +164,14 @@ class IdempotencyRepository(BaseRepository[IdempotencyKey]):
             Number of keys deleted
         """
         now = datetime.now(UTC).isoformat()
+        # SQLite DELETE with LIMIT requires compile-time option, use subquery instead
         sql = """
             DELETE FROM idempotency_keys
-            WHERE expires_at < ?
-            LIMIT ?
+            WHERE idempotency_key IN (
+                SELECT idempotency_key FROM idempotency_keys
+                WHERE expires_at < ?
+                LIMIT ?
+            )
         """
 
         async with self.db.connection() as conn:
