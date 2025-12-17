@@ -190,39 +190,74 @@
                     headers: {
                         'Content-Type': 'application/json',
                     },
-                    body: JSON.stringify(searchResults)
+                    body: JSON.stringify({
+                        results: searchResults.results,
+                        query: query
+                    })
                 });
 
                 if (renderResponse.ok) {
                     const html = await renderResponse.text();
                     resultsContainer.innerHTML = html;
                 } else {
-                    // Fallback: render results manually
+                    // Fallback: render results manually grouped by document
                     if (searchResults.results && searchResults.results.length > 0) {
-                        const resultsHtml = searchResults.results.map((result, index) => `
-                            <div class="border-b border-gray-200 last:border-0 py-4 ${index > 0 ? '' : 'pt-0'}">
-                                <div class="flex items-start justify-between mb-2">
-                                    <div class="flex-1">
-                                        <div class="flex items-center gap-2 mb-1">
-                                            <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800">
-                                                Score: ${(result.score * 100).toFixed(1)}%
-                                            </span>
-                                            <span class="text-xs text-gray-500">Chunk ${result.chunk_id.slice(-8)}</span>
-                                        </div>
-                                        <p class="text-gray-800 leading-relaxed">${escapeHtml(result.content)}</p>
+                        // Group results by document
+                        const documentMap = {};
+                        searchResults.results.forEach(result => {
+                            const docId = result.document_id || 'unknown';
+                            if (!documentMap[docId]) {
+                                documentMap[docId] = {
+                                    document_id: docId,
+                                    chunks: []
+                                };
+                            }
+                            documentMap[docId].chunks.push(result);
+                        });
+
+                        // Render document cards
+                        const resultsHtml = Object.values(documentMap).map(doc => {
+                            const bestScore = Math.max(...doc.chunks.map(c => c.score));
+                            const chunkCards = doc.chunks.slice(0, 3).map(chunk => `
+                                <div class="p-3 bg-gray-50 rounded border border-gray-200 mb-2">
+                                    <div class="flex items-start justify-between mb-2">
+                                        <span class="text-xs font-medium text-gray-600">Chunk: ${escapeHtml(chunk.chunk_id.slice(-12))}</span>
+                                        <span class="text-xs font-semibold text-blue-600">Score: ${(chunk.score * 100).toFixed(1)}%</span>
                                     </div>
+                                    <p class="text-sm text-gray-700 leading-relaxed">${escapeHtml(chunk.content)}</p>
+                                    ${chunk.metadata && Object.keys(chunk.metadata).length > 0 ? `
+                                    <div class="mt-2 flex flex-wrap gap-2">
+                                        ${Object.entries(chunk.metadata).map(([key, value]) => `
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-700">
+                                                ${escapeHtml(key)}: ${escapeHtml(String(value))}
+                                            </span>
+                                        `).join('')}
+                                    </div>
+                                    ` : ''}
                                 </div>
-                                ${result.metadata && Object.keys(result.metadata).length > 0 ? `
-                                <div class="mt-2 flex flex-wrap gap-2">
-                                    ${Object.entries(result.metadata).map(([key, value]) => `
-                                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-700">
-                                            ${escapeHtml(key)}: ${escapeHtml(String(value))}
-                                        </span>
-                                    `).join('')}
+                            `).join('');
+
+                            const moreChunks = doc.chunks.length > 3 ?
+                                `<p class="text-xs text-gray-500 text-center">+ ${doc.chunks.length - 3} more chunks</p>` : '';
+
+                            return `
+                                <div class="p-6 bg-white rounded-lg border-2 border-blue-200 hover:border-blue-400 transition mb-4">
+                                    <div class="flex items-start justify-between mb-4">
+                                        <div>
+                                            <h4 class="text-lg font-semibold text-gray-900 mb-1">Document: ${escapeHtml(doc.document_id)}</h4>
+                                            <p class="text-sm text-gray-600">${doc.chunks.length} matching ${doc.chunks.length === 1 ? 'chunk' : 'chunks'}</p>
+                                        </div>
+                                        <div class="text-right">
+                                            <span class="inline-block px-3 py-1 bg-blue-100 text-blue-800 text-sm font-semibold rounded-full">
+                                                Best: ${(bestScore * 100).toFixed(1)}%
+                                            </span>
+                                        </div>
+                                    </div>
+                                    ${chunkCards}
+                                    ${moreChunks}
                                 </div>
-                                ` : ''}
-                            </div>
-                        `).join('');
+                            `;
+                        }).join('');
                         resultsContainer.innerHTML = resultsHtml;
                     } else {
                         resultsContainer.innerHTML = '<x-empty-state class="block text-center py-8 text-gray-500"><p>No results found</p></x-empty-state>';
