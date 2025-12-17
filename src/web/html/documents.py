@@ -187,19 +187,21 @@ async def search_library(request: TextSearchRequest) -> dict[str, Any]:
                     best_chunk = max(chunks, key=lambda c: c.get("score", 0))
 
                     # Build document result with excerpt
-                    document_results.append({
-                        "document_id": doc_id,
-                        "title": document.get("title", "Untitled"),
-                        "content": document.get("content", ""),
-                        "metadata": document.get("metadata", {}),
-                        "created_at": document.get("created_at"),
-                        "chunk_count": len(document.get("chunk_ids", [])),
-                        "matching_chunks": len(chunks),
-                        "best_score": best_chunk.get("score", 0),
-                        "excerpt": best_chunk.get("content", ""),
-                        "excerpt_chunk_id": best_chunk.get("chunk_id"),
-                    })
-                except Exception as e:
+                    document_results.append(
+                        {
+                            "document_id": doc_id,
+                            "title": document.get("title", "Untitled"),
+                            "content": document.get("content", ""),
+                            "metadata": document.get("metadata", {}),
+                            "created_at": document.get("created_at"),
+                            "chunk_count": len(document.get("chunk_ids", [])),
+                            "matching_chunks": len(chunks),
+                            "best_score": best_chunk.get("score", 0),
+                            "excerpt": best_chunk.get("content", ""),
+                            "excerpt_chunk_id": best_chunk.get("chunk_id"),
+                        }
+                    )
+                except Exception:
                     # Skip documents that can't be fetched
                     continue
 
@@ -256,9 +258,6 @@ async def render_search_results(request: SearchResultsRequest) -> str:
         chunk_count = doc.get("chunk_count", 0)
         metadata = doc.get("metadata", {})
         created_at = doc.get("created_at", "")
-
-        # Create content preview (first 300 chars)
-        content_preview = content[:300] + "..." if len(content) > 300 else content
 
         # Format created_at
         if created_at and "T" in created_at:
