@@ -3,7 +3,6 @@ HTML fragment endpoints for dashboard
 Returns formatted HTML for HTMX consumption
 """
 
-import httpx
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
@@ -34,16 +33,28 @@ async def dashboard_stats_html(request: Request) -> str:
         total_libraries = len(libraries)
         total_documents = sum(lib.get("document_count", 0) for lib in libraries)
 
-        # Fetch cluster status
-        try:
-            async with httpx.AsyncClient() as http_client:
-                # Use the app's base URL to call the raft status endpoint
-                base_url = str(request.base_url).rstrip("/")
-                raft_response = await http_client.get(f"{base_url}/raft/status", timeout=5.0)
-                raft_status = raft_response.json()
-                cluster_state = raft_status.get("state", "unknown")
-                node_id = raft_status.get("node_id", "unknown")
-                term = raft_status.get("term", 0)
+        # Fetch cluster status from app.state
+        raft_node = getattr(request.app.state, "raft_node", None)
+
+        if raft_node is None:
+            # Single-node mode (Raft not configured)
+            cluster_html = """
+            <div class="bg-white rounded-lg shadow p-6">
+                <h3 class="text-lg font-semibold text-gray-900 mb-4">Cluster Status</h3>
+                <div class="text-center py-4">
+                    <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-gray-100 text-gray-800">
+                        ⚙️ Single-node mode
+                    </span>
+                    <p class="text-xs text-gray-500 mt-2">Raft consensus not configured</p>
+                </div>
+            </div>
+            """
+        else:
+            try:
+                # Get status directly from Raft node
+                cluster_state = (await raft_node.get_state()).value
+                node_id = raft_node.node_id
+                term = await raft_node.get_term()
 
                 # Determine cluster health badge
                 if cluster_state == "leader":
@@ -74,19 +85,19 @@ async def dashboard_stats_html(request: Request) -> str:
                     </div>
                 </div>
                 """
-        except Exception:
-            # If cluster status fails, show degraded state
-            cluster_html = """
-            <div class="bg-white rounded-lg shadow p-6">
-                <h3 class="text-lg font-semibold text-gray-900 mb-4">Cluster Status</h3>
-                <div class="text-center py-4">
-                    <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-red-100 text-red-800">
-                        ⚠️ Unavailable
-                    </span>
-                    <p class="text-xs text-gray-500 mt-2">Could not fetch cluster status</p>
+            except Exception:
+                # If accessing Raft status fails, show error state
+                cluster_html = """
+                <div class="bg-white rounded-lg shadow p-6">
+                    <h3 class="text-lg font-semibold text-gray-900 mb-4">Cluster Status</h3>
+                    <div class="text-center py-4">
+                        <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-red-100 text-red-800">
+                            ⚠️ Error
+                        </span>
+                        <p class="text-xs text-gray-500 mt-2">Could not fetch cluster status</p>
+                    </div>
                 </div>
-            </div>
-            """
+                """
 
         # Build stats cards
         return f"""
