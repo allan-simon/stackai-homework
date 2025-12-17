@@ -175,7 +175,7 @@ async def upload_file_html(
                 id="progress-container"
                 data-test-id="progress-container"
                 hx-get="/web/html/upload-status/{workflow_id}"
-                hx-trigger="load, every 2s"
+                hx-trigger="load, every 5s"
                 hx-swap="innerHTML"
             >
                 <x-loading class="block text-center py-4 text-gray-500">
