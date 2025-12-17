@@ -153,8 +153,11 @@ async def unzip_file(file_key: str) -> UnzipResult:
             activity.logger.error(f"Zip bomb detected: {e.message}")
             raise
 
-        # Step 3: Extract to temporary directory
-        extract_dir = tempfile.mkdtemp(prefix="ingestion_")
+        # Step 3: Extract to shared directory (accessible by all worker pods)
+        # Use /app/data/temp instead of /tmp since it's mounted from shared PVC
+        shared_temp_base = os.environ.get("SHARED_TEMP_DIR", "/app/data/temp")
+        os.makedirs(shared_temp_base, exist_ok=True)
+        extract_dir = tempfile.mkdtemp(prefix="ingestion_", dir=shared_temp_base)
         activity.logger.info(f"Extracting to: {extract_dir}")
 
         with zipfile.ZipFile(str(zip_file_path), "r") as zip_file:
