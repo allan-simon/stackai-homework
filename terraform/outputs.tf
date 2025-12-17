@@ -189,7 +189,5 @@ output "kubectl_apply_ingestion_sa_command" {
   value       = "sed -i 's|PLACEHOLDER_IAM_ROLE_ARN|${aws_iam_role.ingestion_service_account.arn}|g' k8s/serviceaccount-ingestion.yaml && kubectl apply -f k8s/serviceaccount-ingestion.yaml"
 }
 
-output "kubectl_update_configmap_command" {
-  description = "Command to update ConfigMap with S3 bucket name"
-  value       = "sed -i 's|PLACEHOLDER_S3_BUCKET_NAME|${aws_s3_bucket.ingestion_uploads.bucket}|g' k8s/configmap.yaml && kubectl apply -f k8s/configmap.yaml"
-}
+# ConfigMap is now managed entirely by Terraform via terraform/k8s_ingestion_s3.tf
+# No manual kubectl apply needed - Terraform handles it automatically
