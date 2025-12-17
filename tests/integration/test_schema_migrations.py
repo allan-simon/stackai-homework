@@ -3,7 +3,15 @@
 import aiosqlite
 
 from vectordb.storage.database import Database
-from vectordb.storage.migrations import apply_migrations
+from vectordb.storage.migrations import MIGRATIONS, apply_migrations
+
+
+def get_latest_migration_timestamp() -> str:
+    """Get the latest migration timestamp dynamically.
+
+    This prevents test brittleness - tests don't need updating when new migrations are added.
+    """
+    return max(MIGRATIONS.keys())
 
 
 class TestSchemaMigrations:
@@ -144,7 +152,7 @@ class TestSchemaMigrations:
                 "SELECT value FROM _schema_metadata WHERE key = 'schema_version'"
             )
             row = await cursor.fetchone()
-            assert row[0] == "2025-12-17-02-00-00"  # Latest migration timestamp
+            assert row[0] == get_latest_migration_timestamp()
 
             # Verify count columns are gone
             cursor = await conn.execute("PRAGMA table_info(libraries)")
@@ -167,7 +175,7 @@ class TestSchemaMigrations:
                 "SELECT value FROM _schema_metadata WHERE key = 'schema_version'"
             )
             row = await cursor.fetchone()
-            assert row[0] == "2025-12-17-02-00-00"  # Latest migration timestamp
+            assert row[0] == get_latest_migration_timestamp()
 
             # Verify count columns don't exist (fresh v2 schema)
             cursor = await conn.execute("PRAGMA table_info(libraries)")

@@ -32,6 +32,7 @@ from vectordb.clustering.raft_state import (
     RequestVoteRequest,
     RequestVoteResponse,
 )
+from vectordb.repositories.raft_persistence import RaftPersistenceRepository
 
 logger = logging.getLogger(__name__)
 
@@ -57,11 +58,17 @@ class RaftNode:
         leader: Leader-specific state (next_index, match_index) - only when Leader
     """
 
-    def __init__(self, config: RaftClusterConfig):
+    def __init__(
+        self,
+        config: RaftClusterConfig,
+        persistence_repo: Optional[RaftPersistenceRepository] = None,
+    ):
         """Initialize Raft node.
 
         Args:
             config: Cluster configuration with node ID, peers, and timeouts
+            persistence_repo: Optional repository for persisting Raft state to disk.
+                            If None, state is kept in memory only (not recommended for production).
         """
         self.config = config
         self.node_id = config.node_id
@@ -74,6 +81,9 @@ class RaftNode:
 
         # Current leader tracking
         self.current_leader_id: Optional[str] = None
+
+        # Persistence repository (optional)
+        self._persistence_repo = persistence_repo
 
         # Async concurrency safety
         self._lock = asyncio.Lock()
@@ -94,17 +104,35 @@ class RaftNode:
 
         logger.info(
             f"Raft node {self.node_id} initialized in {self.state.value} state, "
-            f"term={self.persistent.current_term}"
+            f"term={self.persistent.current_term}, "
+            f"persistence={'enabled' if persistence_repo else 'disabled'}"
         )
 
     async def start(self) -> None:
         """Start the Raft node.
 
-        Initializes the node as a follower and starts the election timer.
+        Loads persisted state from disk (if persistence is enabled),
+        initializes the node as a follower, and starts the election timer.
         This method should be called after the node is created and before
         it begins processing RPCs.
         """
         async with self._lock:
+            # Load persisted state if persistence is enabled
+            if self._persistence_repo:
+                logger.info(f"Node {self.node_id}: Loading persisted state from disk")
+                current_term, voted_for = await self._persistence_repo.load_state()
+                log_entries = await self._persistence_repo.load_log()
+
+                # Restore persistent state
+                self.persistent.current_term = current_term
+                self.persistent.voted_for = voted_for
+                self.persistent.log = log_entries
+
+                logger.info(
+                    f"Node {self.node_id}: Restored state - "
+                    f"term={current_term}, voted_for={voted_for}, log_entries={len(log_entries)}"
+                )
+
             await self._become_follower(self.persistent.current_term)
             logger.info(f"Raft node {self.node_id} started")
 
@@ -158,10 +186,19 @@ class RaftNode:
         )
 
         self.state = NodeState.FOLLOWER
+        # Only reset voted_for when moving to a NEW term (Raft requirement)
+        # When restarting in the same term, preserve voted_for from disk
+        if term > self.persistent.current_term:
+            self.persistent.voted_for = None
         self.persistent.current_term = term
-        self.persistent.voted_for = None
         self.leader = None
         self.current_leader_id = None
+
+        # Persist state to disk before responding to RPCs
+        if self._persistence_repo:
+            await self._persistence_repo.save_state(
+                self.persistent.current_term, self.persistent.voted_for
+            )
 
         # Reset election timer
         await self._reset_election_timer()
@@ -187,6 +224,12 @@ class RaftNode:
             f"Node {self.node_id}: Transitioning to CANDIDATE "
             f"(term={self.persistent.current_term})"
         )
+
+        # Persist state to disk before sending RequestVote RPCs
+        if self._persistence_repo:
+            await self._persistence_repo.save_state(
+                self.persistent.current_term, self.persistent.voted_for
+            )
 
         # Reset election timer with new random timeout
         await self._reset_election_timer()
@@ -729,6 +772,13 @@ class RaftNode:
 
             # Grant vote
             self.persistent.voted_for = candidate_id
+
+            # Persist state to disk before responding to RequestVote RPC
+            if self._persistence_repo:
+                await self._persistence_repo.save_state(
+                    self.persistent.current_term, self.persistent.voted_for
+                )
+
             await self._reset_election_timer()  # Reset timer when granting vote
 
             logger.info(f"Node {self.node_id}: Granting vote to {candidate_id} for term {term}")
@@ -886,6 +936,10 @@ class RaftNode:
             # Then append any new entries not already in the log.
             from vectordb.clustering.raft_state import LogEntry
 
+            # Track new entries to persist as a batch
+            new_entries_to_persist = []
+            conflict_detected = False
+
             log_index = prev_log_index
             for i, entry_dict in enumerate(entries):
                 log_index += 1
@@ -912,18 +966,30 @@ class RaftNode:
                             f"deleting from index {log_index} onwards "
                             f"(existing term={existing_entry.term}, new term={entry.term})"
                         )
-                        # Delete this entry and all that follow
+                        # Delete this entry and all that follow (in memory)
                         self.persistent.log = self.persistent.log[: log_index - 1]
+
+                        # Persist truncation to disk before appending new entries
+                        if self._persistence_repo and not conflict_detected:
+                            await self._persistence_repo.truncate_log(log_index)
+                            conflict_detected = True
+
                         # Append the new entry
                         self.persistent.log.append(entry)
+                        new_entries_to_persist.append(entry)
                     # else: entry matches, no need to append again
                 else:
                     # Append new entry
                     self.persistent.log.append(entry)
+                    new_entries_to_persist.append(entry)
                     logger.debug(
                         f"Node {self.node_id}: Appended entry at index {log_index} "
                         f"(term={entry.term}, command_type={entry.command_type})"
                     )
+
+            # Persist all new entries to disk in a single transaction
+            if self._persistence_repo and new_entries_to_persist:
+                await self._persistence_repo.append_log_entries(new_entries_to_persist)
 
             # Rule 5: If leaderCommit > commitIndex, set commitIndex =
             # min(leaderCommit, index of last new entry)
@@ -1202,6 +1268,10 @@ class RaftNode:
 
             # Append to our log
             self.persistent.log.append(entry)
+
+            # Persist log entry to disk before responding
+            if self._persistence_repo:
+                await self._persistence_repo.append_log_entry(entry)
 
             logger.info(
                 f"Node {self.node_id}: Appended entry at index {new_index} "

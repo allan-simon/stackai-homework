@@ -123,10 +123,20 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             from .clustering import RaftNode, create_cluster_config_from_env
             from .clustering.raft_state_machine import RaftStateMachine
             from .clustering.raft_write_coordinator import RaftWriteCoordinator
+            from .repositories.raft_persistence import RaftPersistenceRepository
 
             # Create Raft configuration
             raft_config = create_cluster_config_from_env()
-            raft_node = RaftNode(raft_config)
+
+            # Create Raft persistence repository for durable log storage
+            raft_persistence_repo = RaftPersistenceRepository(db, raft_config.node_id)
+            logger.info(
+                f"RaftPersistenceRepository initialized for node {raft_config.node_id} "
+                f"(database: {settings.database_path})"
+            )
+
+            # Create Raft node with persistence
+            raft_node = RaftNode(raft_config, raft_persistence_repo)
 
             # Create and wire up state machine with IndexManager for index updates
             state_machine = RaftStateMachine(

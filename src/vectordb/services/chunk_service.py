@@ -1,7 +1,7 @@
 """Chunk service for business logic operations."""
 
 import logging
-from typing import Any, Optional, cast
+from typing import Optional, cast
 
 import numpy as np
 
