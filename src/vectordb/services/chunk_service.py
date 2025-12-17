@@ -1,14 +1,17 @@
 """Chunk service for business logic operations."""
 
 import logging
-from typing import Optional
+from typing import Any, Optional, cast
+
+import numpy as np
 
 from ..clustering.raft_write_coordinator import RaftWriteCoordinator
 from ..domain.exceptions import ResourceNotFoundError, ValidationError
 from ..domain.models.chunk import Chunk
 from ..domain.schemas.chunk import ChunkBatchReplace, ChunkCreate, ChunkResponse, ChunkUpdate
 from ..domain.schemas.common import PaginatedResponse, PaginationMetadata
-from ..domain.types import DocumentId
+from ..domain.types import ChunkId, DocumentId, LibraryId
+from ..indexing.ivf_index import IVFIndex
 from ..repositories.chunk import ChunkRepository
 from ..repositories.document import DocumentRepository
 from ..repositories.library import LibraryRepository
@@ -46,6 +49,62 @@ class ChunkService:
         self.library_repo = library_repository
         self.index_manager = index_manager
         self.write_coordinator = write_coordinator
+
+    async def _ensure_ivf_trained(self, library_id: LibraryId) -> None:
+        """Ensure IVF index is trained before insert operations.
+
+        IVF indexes require training with a batch of vectors before they can be used.
+        This method checks if the index is an untrained IVF index and trains it with
+        all existing vectors in the library if needed.
+
+        The IVF index can adapt to any number of training vectors (even 1), so this
+        method works regardless of how many vectors are already in the library.
+
+        Args:
+            library_id: Library ID to check and train if needed
+
+        Note:
+            This is a no-op for non-IVF indexes (flat, hnsw) which don't require training.
+        """
+        # Get the index
+        index = await self.index_manager.get_index(library_id)
+
+        # Access the underlying index (unwrap from LibraryIndex wrapper)
+        underlying_index = index._index
+
+        # Check if it's an IVF index that needs training
+        if isinstance(underlying_index, IVFIndex) and not underlying_index.is_trained():
+            logger.info(f"IVF index for library {library_id} is not trained. Auto-training now...")
+
+            # Fetch all existing chunks for this library to use as training data
+            # We need to get all documents first, then all chunks
+            documents = await self.document_repo.list_by_library(library_id)
+            all_chunks = []
+            for doc in documents:
+                chunks = await self.chunk_repo.list_by_document(DocumentId(doc.document_id))
+                all_chunks.extend(chunks)
+
+            if all_chunks:
+                # Prepare training vectors: list of (chunk_id, vector) tuples
+                training_vectors = cast(
+                    list[tuple[ChunkId, list[float] | np.ndarray]],
+                    [(chunk.chunk_id, chunk.vector) for chunk in all_chunks],
+                )
+
+                # Train the index with existing vectors
+                underlying_index.train(training_vectors)
+                logger.info(
+                    f"IVF index trained with {len(training_vectors)} existing vectors "
+                    f"for library {library_id}"
+                )
+            else:
+                # No existing vectors - we'll train with the first vector when it's inserted
+                logger.debug(
+                    f"No existing vectors to train IVF index for library {library_id}. "
+                    f"Will train with first insert."
+                )
+                # Note: We don't train here because we need at least 1 vector to train
+                # The insert logic will handle training with the first vector
 
     async def create_chunk(
         self, document_id: str, create_data: ChunkCreate, idempotency_key: str | None = None
@@ -139,7 +198,34 @@ class ChunkService:
 
             # Add vector to index
             index = await self.index_manager.get_index(document.library_id)
-            await index.insert(created.chunk_id, created.vector)
+
+            # Ensure IVF index is trained (if applicable)
+            await self._ensure_ivf_trained(document.library_id)
+
+            # Check if this is an untrained IVF index with no existing vectors
+            # In this case, train with just this one vector
+            underlying_index = index._index
+            if isinstance(underlying_index, IVFIndex) and not underlying_index.is_trained():
+                logger.info(
+                    f"Training IVF index with first vector (chunk {created.chunk_id}) "
+                    f"for library {document.library_id}"
+                )
+                underlying_index.train(
+                    cast(
+                        list[tuple[ChunkId, list[float] | np.ndarray]],
+                        [(created.chunk_id, created.vector)],
+                    )
+                )
+                # Training already inserts the vector, so we're done
+            elif (
+                isinstance(underlying_index, IVFIndex)
+                and created.chunk_id in underlying_index._chunk_to_cluster
+            ):
+                # Already inserted during training, skip
+                pass
+            else:
+                # For non-IVF indexes or IVF that needs manual insert
+                await index.insert(created.chunk_id, created.vector)
 
             logger.info(
                 f"Created chunk: {created.chunk_id} for document {created.document_id} "
@@ -287,8 +373,30 @@ class ChunkService:
 
             # Add all new vectors to index
             index = await self.index_manager.get_index(document.library_id)
-            for chunk in created_chunks:
-                await index.insert(chunk.chunk_id, chunk.vector)
+
+            # Ensure IVF index is trained (if applicable)
+            # Note: After deleting all old chunks, _ensure_ivf_trained won't find any existing vectors
+            # So we need to train with the new chunks if IVF is not trained
+            underlying_index = index._index
+            if (
+                isinstance(underlying_index, IVFIndex)
+                and not underlying_index.is_trained()
+                and created_chunks
+            ):
+                logger.info(
+                    f"Training IVF index with {len(created_chunks)} new vectors "
+                    f"for library {document.library_id}"
+                )
+                training_vectors = cast(
+                    list[tuple[ChunkId, list[float] | np.ndarray]],
+                    [(chunk.chunk_id, chunk.vector) for chunk in created_chunks],
+                )
+                underlying_index.train(training_vectors)
+                # Note: train() already inserts the vectors into the index, so we don't need to insert them again
+            else:
+                # For non-IVF indexes or already-trained IVF, insert normally
+                for chunk in created_chunks:
+                    await index.insert(chunk.chunk_id, chunk.vector)
 
             logger.info(
                 f"Replaced all chunks for document {document_id}: "
