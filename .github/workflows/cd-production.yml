@@ -171,12 +171,13 @@ jobs:
 
       - name: Create or update secrets
         run: |
-          # Create or update the Cohere API key secret
+          # Create or update secrets for both Cohere and LLM API keys
           kubectl create secret generic vectordb-secrets \
             --from-literal=cohere-api-key="${{ secrets.COHERE_API_KEY }}" \
+            --from-literal=llm-api-key="${{ secrets.LLM_API_KEY }}" \
             --dry-run=client -o yaml | kubectl apply -f -
 
-          echo "✅ Secret vectordb-secrets updated successfully"
+          echo "✅ Secret vectordb-secrets updated successfully (cohere-api-key, llm-api-key)"
 
       - name: Apply ConfigMap
         run: |

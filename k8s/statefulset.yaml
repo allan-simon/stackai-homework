@@ -72,6 +72,11 @@ spec:
             secretKeyRef:
               name: vectordb-secrets
               key: cohere-api-key
+        - name: LLM_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: vectordb-secrets
+              key: llm-api-key
         - name: POD_NAME
           valueFrom:
             fieldRef:
