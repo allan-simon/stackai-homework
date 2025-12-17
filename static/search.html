@@ -190,39 +190,80 @@
                     headers: {
                         'Content-Type': 'application/json',
                     },
-                    body: JSON.stringify(searchResults)
+                    body: JSON.stringify({
+                        results: searchResults.results,
+                        query: query
+                    })
                 });
 
                 if (renderResponse.ok) {
                     const html = await renderResponse.text();
                     resultsContainer.innerHTML = html;
                 } else {
-                    // Fallback: render results manually
+                    // Fallback: render document-level results manually
                     if (searchResults.results && searchResults.results.length > 0) {
-                        const resultsHtml = searchResults.results.map((result, index) => `
-                            <div class="border-b border-gray-200 last:border-0 py-4 ${index > 0 ? '' : 'pt-0'}">
-                                <div class="flex items-start justify-between mb-2">
-                                    <div class="flex-1">
-                                        <div class="flex items-center gap-2 mb-1">
-                                            <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800">
-                                                Score: ${(result.score * 100).toFixed(1)}%
-                                            </span>
-                                            <span class="text-xs text-gray-500">Chunk ${result.chunk_id.slice(-8)}</span>
-                                        </div>
-                                        <p class="text-gray-800 leading-relaxed">${escapeHtml(result.content)}</p>
-                                    </div>
-                                </div>
-                                ${result.metadata && Object.keys(result.metadata).length > 0 ? `
-                                <div class="mt-2 flex flex-wrap gap-2">
-                                    ${Object.entries(result.metadata).map(([key, value]) => `
-                                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-700">
+                        const resultsHtml = searchResults.results.map((doc, index) => {
+                            const cardId = `doc-${doc.document_id}-${index}`;
+                            const createdAt = doc.created_at ? doc.created_at.split('T')[0] : '';
+
+                            // Format metadata
+                            let metadataHtml = '';
+                            if (doc.metadata && Object.keys(doc.metadata).length > 0) {
+                                const metadataItems = Object.entries(doc.metadata)
+                                    .filter(([key]) => ['author', 'source_type', 'language', 'word_count'].includes(key))
+                                    .map(([key, value]) => `
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-700 mr-2">
                                             ${escapeHtml(key)}: ${escapeHtml(String(value))}
                                         </span>
-                                    `).join('')}
+                                    `).join('');
+                                if (metadataItems) {
+                                    metadataHtml = `<div class="flex flex-wrap gap-2 mb-3">${metadataItems}</div>`;
+                                }
+                            }
+
+                            return `
+                                <div class="p-6 bg-white rounded-lg border-2 border-blue-200 hover:border-blue-400 transition mb-4" id="${cardId}">
+                                    <div class="mb-4">
+                                        <div class="flex items-start justify-between mb-2">
+                                            <div class="flex-1">
+                                                <h4 class="text-xl font-semibold text-gray-900 mb-1">${escapeHtml(doc.title || 'Untitled')}</h4>
+                                                <div class="flex items-center gap-3 text-xs text-gray-500">
+                                                    <span>📄 ${doc.chunk_count || 0} chunks</span>
+                                                    <span>✨ ${doc.matching_chunks || 0} matches</span>
+                                                    ${createdAt ? `<span>📅 ${createdAt}</span>` : ''}
+                                                </div>
+                                            </div>
+                                            <div class="text-right">
+                                                <span class="inline-block px-3 py-1 bg-blue-100 text-blue-800 text-sm font-semibold rounded-full">
+                                                    ${((doc.best_score || 0) * 100).toFixed(1)}% match
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <div class="text-xs text-gray-500 font-mono bg-gray-50 px-2 py-1 rounded">
+                                            ID: ${escapeHtml(doc.document_id)}
+                                        </div>
+                                    </div>
+                                    <div class="mb-3">
+                                        <div class="bg-blue-50 border-l-4 border-blue-400 p-4 rounded">
+                                            <p class="text-xs text-blue-600 font-medium mb-2">📌 Best matching excerpt:</p>
+                                            <pre class="text-sm text-gray-800 leading-relaxed italic whitespace-pre-wrap font-sans">"${escapeHtml(doc.excerpt || '')}"</pre>
+                                        </div>
+                                    </div>
+                                    ${metadataHtml}
+                                    <div>
+                                        <button
+                                            onclick="toggleContent('${cardId}')"
+                                            class="text-blue-600 hover:text-blue-800 text-sm font-medium"
+                                        >
+                                            📖 View full document
+                                        </button>
+                                    </div>
+                                    <div class="hidden mt-4 pt-4 border-t border-gray-200" id="${cardId}-content">
+                                        <pre class="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap font-sans">${escapeHtml(doc.content || '')}</pre>
+                                    </div>
                                 </div>
-                                ` : ''}
-                            </div>
-                        `).join('');
+                            `;
+                        }).join('');
                         resultsContainer.innerHTML = resultsHtml;
                     } else {
                         resultsContainer.innerHTML = '<x-empty-state class="block text-center py-8 text-gray-500"><p>No results found</p></x-empty-state>';
@@ -262,6 +303,21 @@
             div.textContent = text;
             return div.innerHTML;
         }
+
+        // Helper function to toggle document content
+        window.toggleContent = function(cardId) {
+            const content = document.getElementById(cardId + '-content');
+            const button = document.querySelector('#' + cardId + ' button[onclick*="toggleContent"]');
+            if (content && button) {
+                if (content.classList.contains('hidden')) {
+                    content.classList.remove('hidden');
+                    button.textContent = '📕 Hide full document';
+                } else {
+                    content.classList.add('hidden');
+                    button.textContent = '📖 View full document';
+                }
+            }
+        };
     </script>
 </body>
 </html>
