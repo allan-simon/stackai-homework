@@ -365,12 +365,16 @@ class RaftNode:
         await self._send_heartbeats()
 
     async def _send_heartbeats(self) -> None:
-        """Send AppendEntries (heartbeat or log replication) to all followers.
+        """Send AppendEntries (heartbeat or log replication) to all followers IN PARALLEL.
 
         This is called periodically by the leader to:
         1. Maintain leadership (heartbeats)
         2. Replicate log entries to followers
         3. Update followers' commit index
+
+        CRITICAL: Sends RPCs in parallel to prevent slow/down nodes from blocking
+        heartbeats to healthy nodes. This prevents followers from timing out and
+        starting unnecessary elections.
         """
         # Get current state under lock
         async with self._lock:
@@ -380,48 +384,68 @@ class RaftNode:
             current_term = self.persistent.current_term
             leader_commit = self.volatile.commit_index
 
-        # Send AppendEntries to all peers (outside lock)
+        # Send AppendEntries to all peers IN PARALLEL (outside lock)
         rpc_client = RaftRPCClient(timeout_seconds=0.5)
-        try:
-            for peer in self.config.get_peer_nodes():
-                async with self._lock:
-                    # Check we're still leader
-                    if self.state != NodeState.LEADER or self.leader is None:
-                        break
+        peers = self.config.get_peer_nodes()
 
-                    # Get next_index for this follower
-                    next_index = self.leader.next_index[peer.node_id]
+        # Helper function to send AppendEntries to a single peer
+        async def send_append_entries_to_peer(
+            peer: "RaftNodeConfig",
+        ) -> tuple["RaftNodeConfig", Any]:
+            """Send AppendEntries RPC to a single peer and return (peer, response)."""
+            # Prepare request for this peer (need lock to read leader state)
+            async with self._lock:
+                if self.state != NodeState.LEADER or self.leader is None:
+                    return (peer, None)
 
-                    # Determine prev_log_index and prev_log_term
-                    prev_log_index = next_index - 1
-                    if prev_log_index > 0 and prev_log_index <= len(self.persistent.log):
-                        prev_log_term = self.persistent.log[prev_log_index - 1].term
-                    else:
-                        prev_log_term = 0
+                next_index = self.leader.next_index[peer.node_id]
 
-                    # Determine entries to send
-                    if next_index <= len(self.persistent.log):
-                        # Send entries from next_index onwards
-                        entries_to_send = self.persistent.log[next_index - 1 :]
-                        logger.debug(
-                            f"Node {self.node_id}: Sending {len(entries_to_send)} entries "
-                            f"to {peer.node_id} (next_index={next_index})"
-                        )
-                    else:
-                        # No new entries, send heartbeat
-                        entries_to_send = []
+                # Determine prev_log_index and prev_log_term
+                prev_log_index = next_index - 1
+                if prev_log_index > 0 and prev_log_index <= len(self.persistent.log):
+                    prev_log_term = self.persistent.log[prev_log_index - 1].term
+                else:
+                    prev_log_term = 0
 
-                # Create AppendEntries request
-                request = AppendEntriesRequest(
-                    term=current_term,
-                    leader_id=self.node_id,
-                    prev_log_index=prev_log_index,
-                    prev_log_term=prev_log_term,
-                    entries=entries_to_send,
-                    leader_commit=leader_commit,
-                )
+                # Determine entries to send
+                if next_index <= len(self.persistent.log):
+                    entries_to_send = self.persistent.log[next_index - 1 :]
+                else:
+                    entries_to_send = []
 
+            # Create request (outside lock)
+            request = AppendEntriesRequest(
+                term=current_term,
+                leader_id=self.node_id,
+                prev_log_index=prev_log_index,
+                prev_log_term=prev_log_term,
+                entries=entries_to_send,
+                leader_commit=leader_commit,
+            )
+
+            # Send RPC (outside lock)
+            try:
                 response = await rpc_client.send_append_entries(peer.get_url(), request)
+                return (peer, response)
+            except Exception as e:
+                logger.warning(
+                    f"Node {self.node_id}: Exception sending AppendEntries to {peer.node_id}: {e}"
+                )
+                return (peer, None)
+
+        try:
+            # Send all AppendEntries RPCs in parallel
+            tasks = [send_append_entries_to_peer(peer) for peer in peers]
+            responses: list[Any] = await asyncio.gather(*tasks, return_exceptions=True)
+
+            # Process responses
+            for result in responses:
+                # Handle exceptions from gather
+                if isinstance(result, Exception):
+                    logger.warning(f"Node {self.node_id}: Exception during AppendEntries: {result}")
+                    continue
+
+                peer, response = result
 
                 if response is None:
                     logger.warning(
@@ -429,7 +453,7 @@ class RaftNode:
                     )
                     continue
 
-                # Process response
+                # Process response with lock
                 async with self._lock:
                     # Check if we're still leader in the same term
                     if (
