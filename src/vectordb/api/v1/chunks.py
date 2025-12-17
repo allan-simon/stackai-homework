@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Query, status
 
-from ...domain.schemas.chunk import ChunkCreate, ChunkResponse, ChunkUpdate
+from ...domain.schemas.chunk import ChunkBatchReplace, ChunkCreate, ChunkResponse, ChunkUpdate
 from ...domain.schemas.common import PaginatedResponse
 from ...services.chunk_service import ChunkService
 from ..dependencies import get_chunk_service
@@ -47,6 +47,33 @@ async def list_chunks(
     page: Annotated[int, Query(ge=1, description="Page number (1-indexed)")] = 1,
 ) -> PaginatedResponse[ChunkResponse]:
     return await service.list_chunks_by_document(document_id, page=page, page_size=100)
+
+
+@router.put(
+    "/documents/{document_id}/chunks",
+    response_model=list[ChunkResponse],
+    summary="Replace all chunks in a document",
+    description="""
+    Replace all existing chunks in a document with a new set of chunks.
+
+    This is an atomic operation:
+    - All chunks are validated first
+    - If any validation fails, no changes are made
+    - All existing chunks are deleted
+    - All new chunks are created
+    - Vectors are updated in the index
+
+    Passing an empty chunks array will delete all chunks from the document.
+
+    This endpoint is idempotent by nature (PUT semantics).
+    """,
+)
+async def replace_all_chunks(
+    document_id: str,
+    batch_data: ChunkBatchReplace,
+    service: Annotated[ChunkService, Depends(get_chunk_service)],
+) -> list[ChunkResponse]:
+    return await service.replace_all_chunks(document_id, batch_data)
 
 
 @router.get(

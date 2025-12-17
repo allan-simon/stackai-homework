@@ -53,6 +53,46 @@ class ChunkRepository(BaseRepository[Chunk]):
 
         return chunk
 
+    async def create_many(self, chunks: list[Chunk]) -> list[Chunk]:
+        """Create multiple chunks in a single transaction.
+
+        Args:
+            chunks: List of chunk entities to create
+
+        Returns:
+            List of created chunks
+
+        Raises:
+            Exception: If creation fails (all-or-nothing)
+        """
+        if not chunks:
+            return []
+
+        sql = """
+            INSERT INTO chunks (
+                chunk_id, document_id, start_offset, end_offset,
+                content, vector, metadata, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """
+
+        async with self.db.connection() as conn:
+            for chunk in chunks:
+                params = (
+                    chunk.chunk_id,
+                    chunk.document_id,
+                    chunk.start_offset,
+                    chunk.end_offset,
+                    chunk.content if chunk.content else None,
+                    self._pack_vector(chunk.vector),
+                    json.dumps(chunk.metadata),
+                    chunk.created_at.isoformat(),
+                )
+                await conn.execute(sql, params)
+
+            await conn.commit()
+
+        return chunks
+
     @override
     async def get_by_id(self, chunk_id: str) -> Chunk | None:
         """Retrieve a chunk by its ID.

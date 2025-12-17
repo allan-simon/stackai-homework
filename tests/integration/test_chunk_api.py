@@ -380,3 +380,262 @@ class TestChunkAPI:
         # Content is not stored in chunks (extracted on-demand), verify offsets instead
         assert all_chunks_after[0].start_offset == 0
         assert all_chunks_after[0].end_offset == 6
+
+    async def test_replace_all_chunks_success(self, client, library, document):
+        """Test replacing all chunks in a document."""
+        # Document content is "Document for chunk testing" (26 chars)
+
+        # Create initial chunks
+        chunk1 = {
+            "start_offset": 0,
+            "end_offset": 8,
+            "vector": [0.1, 0.2, 0.3],
+        }
+        chunk2 = {
+            "start_offset": 9,
+            "end_offset": 17,
+            "vector": [0.4, 0.5, 0.6],
+        }
+        await client.post(
+            f"/api/v1/documents/{document['document_id']}/chunks",
+            json=chunk1,
+        )
+        await client.post(
+            f"/api/v1/documents/{document['document_id']}/chunks",
+            json=chunk2,
+        )
+
+        # Verify we have 2 chunks
+        list_response = await client.get(f"/api/v1/documents/{document['document_id']}/chunks")
+        assert len(list_response.json()["data"]) == 2
+
+        # Replace with new chunks
+        replace_data = {
+            "chunks": [
+                {
+                    "start_offset": 0,
+                    "end_offset": 12,
+                    "vector": [0.7, 0.8, 0.9],
+                    "metadata": {"chunk_index": 0},
+                },
+                {
+                    "start_offset": 13,
+                    "end_offset": 20,
+                    "vector": [1.0, 1.1, 1.2],
+                    "metadata": {"chunk_index": 1},
+                },
+                {
+                    "start_offset": 21,
+                    "end_offset": 26,
+                    "vector": [1.3, 1.4, 1.5],
+                    "metadata": {"chunk_index": 2},
+                },
+            ]
+        }
+
+        response = await client.put(
+            f"/api/v1/documents/{document['document_id']}/chunks",
+            json=replace_data,
+        )
+
+        assert response.status_code == 200
+        data = response.json()
+        assert isinstance(data, list)
+        assert len(data) == 3
+
+        # Verify new chunks
+        assert data[0]["start_offset"] == 0
+        assert data[0]["end_offset"] == 12
+        assert data[0]["content"] == "Document for"
+        assert data[0]["vector"] == [0.7, 0.8, 0.9]
+        assert data[0]["metadata"]["chunk_index"] == 0
+
+        assert data[1]["start_offset"] == 13
+        assert data[1]["end_offset"] == 20
+        assert data[1]["content"] == "chunk t"
+        assert data[1]["vector"] == [1.0, 1.1, 1.2]
+
+        assert data[2]["start_offset"] == 21
+        assert data[2]["end_offset"] == 26
+        assert data[2]["content"] == "sting"  # "Document for chunk testing"[21:26]
+        assert data[2]["vector"] == [1.3, 1.4, 1.5]
+
+        # Verify old chunks are gone by listing
+        list_response = await client.get(f"/api/v1/documents/{document['document_id']}/chunks")
+        list_data = list_response.json()["data"]
+        assert len(list_data) == 3
+        # Verify none of the old vectors are present
+        old_vectors = [[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]]
+        for chunk in list_data:
+            assert chunk["vector"] not in old_vectors
+
+    async def test_replace_all_chunks_with_empty_list(self, client, library, document):
+        """Test replacing all chunks with empty list deletes all chunks."""
+        # Create initial chunks
+        chunk1 = {
+            "start_offset": 0,
+            "end_offset": 8,
+            "vector": [0.1, 0.2, 0.3],
+        }
+        await client.post(
+            f"/api/v1/documents/{document['document_id']}/chunks",
+            json=chunk1,
+        )
+
+        # Verify we have 1 chunk
+        list_response = await client.get(f"/api/v1/documents/{document['document_id']}/chunks")
+        assert len(list_response.json()["data"]) == 1
+
+        # Replace with empty list
+        replace_data = {"chunks": []}
+
+        response = await client.put(
+            f"/api/v1/documents/{document['document_id']}/chunks",
+            json=replace_data,
+        )
+
+        assert response.status_code == 200
+        data = response.json()
+        assert isinstance(data, list)
+        assert len(data) == 0
+
+        # Verify no chunks remain
+        list_response = await client.get(f"/api/v1/documents/{document['document_id']}/chunks")
+        assert len(list_response.json()["data"]) == 0
+
+    async def test_replace_all_chunks_validation_fails(self, client, library, document):
+        """Test that if any chunk validation fails, no changes are made."""
+        # Create initial chunks
+        chunk1 = {
+            "start_offset": 0,
+            "end_offset": 8,
+            "vector": [0.1, 0.2, 0.3],
+        }
+        await client.post(
+            f"/api/v1/documents/{document['document_id']}/chunks",
+            json=chunk1,
+        )
+
+        # Verify we have 1 chunk
+        list_response = await client.get(f"/api/v1/documents/{document['document_id']}/chunks")
+        original_chunks = list_response.json()["data"]
+        assert len(original_chunks) == 1
+
+        # Try to replace with invalid chunks (wrong vector dimension)
+        replace_data = {
+            "chunks": [
+                {
+                    "start_offset": 0,
+                    "end_offset": 8,
+                    "vector": [0.7, 0.8, 0.9],  # Valid
+                    "metadata": {"chunk_index": 0},
+                },
+                {
+                    "start_offset": 9,
+                    "end_offset": 17,
+                    "vector": [1.0, 1.1],  # Invalid - wrong dimension
+                    "metadata": {"chunk_index": 1},
+                },
+            ]
+        }
+
+        response = await client.put(
+            f"/api/v1/documents/{document['document_id']}/chunks",
+            json=replace_data,
+        )
+
+        # Should fail validation
+        assert response.status_code == 400
+
+        # Verify original chunk is still there (no changes made)
+        list_response = await client.get(f"/api/v1/documents/{document['document_id']}/chunks")
+        chunks_after = list_response.json()["data"]
+        assert len(chunks_after) == 1
+        assert chunks_after[0]["chunk_id"] == original_chunks[0]["chunk_id"]
+        # Float32 storage precision
+        assert abs(chunks_after[0]["vector"][0] - 0.1) < 0.0001
+        assert abs(chunks_after[0]["vector"][1] - 0.2) < 0.0001
+        assert abs(chunks_after[0]["vector"][2] - 0.3) < 0.0001
+
+    async def test_replace_all_chunks_invalid_offsets(self, client, library, document):
+        """Test that invalid offsets are rejected."""
+        replace_data = {
+            "chunks": [
+                {
+                    "start_offset": 10,
+                    "end_offset": 5,  # Invalid: end < start
+                    "vector": [0.1, 0.2, 0.3],
+                }
+            ]
+        }
+
+        response = await client.put(
+            f"/api/v1/documents/{document['document_id']}/chunks",
+            json=replace_data,
+        )
+
+        # Should fail validation (422 from Pydantic or 400 from service)
+        assert response.status_code in [400, 422]
+
+    async def test_replace_all_chunks_nonexistent_document(self, client, library):
+        """Test replacing chunks for non-existent document returns 404."""
+        replace_data = {
+            "chunks": [
+                {
+                    "start_offset": 0,
+                    "end_offset": 10,
+                    "vector": [0.1, 0.2, 0.3],
+                }
+            ]
+        }
+
+        response = await client.put(
+            "/api/v1/documents/non-existent-document/chunks",
+            json=replace_data,
+        )
+
+        assert response.status_code == 404
+
+    async def test_replace_all_chunks_idempotent(self, client, library, document):
+        """Test that PUT endpoint is idempotent - same request gives same result."""
+        replace_data = {
+            "chunks": [
+                {
+                    "start_offset": 0,
+                    "end_offset": 8,
+                    "vector": [0.1, 0.2, 0.3],
+                    "metadata": {"chunk_index": 0},
+                },
+                {
+                    "start_offset": 9,
+                    "end_offset": 17,
+                    "vector": [0.4, 0.5, 0.6],
+                    "metadata": {"chunk_index": 1},
+                },
+            ]
+        }
+
+        # First replace
+        response1 = await client.put(
+            f"/api/v1/documents/{document['document_id']}/chunks",
+            json=replace_data,
+        )
+        assert response1.status_code == 200
+        data1 = response1.json()
+
+        # Second replace with same data
+        response2 = await client.put(
+            f"/api/v1/documents/{document['document_id']}/chunks",
+            json=replace_data,
+        )
+        assert response2.status_code == 200
+        data2 = response2.json()
+
+        # Should have same number of chunks
+        assert len(data1) == len(data2) == 2
+
+        # Content and vectors should be the same
+        assert data1[0]["content"] == data2[0]["content"]
+        assert data1[1]["content"] == data2[1]["content"]
+        assert data1[0]["vector"] == data2[0]["vector"]
+        assert data1[1]["vector"] == data2[1]["vector"]
