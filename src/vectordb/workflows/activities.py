@@ -8,24 +8,18 @@ Design principles:
 - Activities are idempotent where possible
 - Activities have clear error handling
 - Activities can be retried automatically by Temporal on failures
+- Activities use the VectorDB SDK to interact with the cluster via API
 """
 
 import logging
+import os
 from typing import Any, List
 
 from temporalio import activity
+from vectordb_sdk import VectorDBClient
 
-from ..domain.exceptions import ResourceNotFoundError
-from ..domain.schemas.search import SearchRequest
-from ..domain.types import LibraryId
-from ..repositories.chunk import ChunkRepository
-from ..repositories.document import DocumentRepository
-from ..repositories.library import LibraryRepository
 from ..services.embedding_service import EmbeddingService
-from ..services.index_manager import IndexManager
 from ..services.llm_service import LLMService
-from ..services.search_service import SearchService
-from ..storage.database import get_database
 
 logger = logging.getLogger(__name__)
 
@@ -76,9 +70,11 @@ async def vector_search_activity(
     k: int,
     filters: dict[str, Any] | None = None,
 ) -> List[dict[str, Any]]:
-    """Perform k-NN vector search in a library.
+    """Perform k-NN vector search in a library via VectorDB API.
 
-    This activity wraps the SearchService and performs vector similarity search.
+    This activity uses the VectorDB SDK to perform vector similarity search.
+    The SDK automatically handles Raft leader discovery and failover.
+
     It's idempotent - calling it multiple times with the same parameters
     returns the same results.
 
@@ -92,57 +88,36 @@ async def vector_search_activity(
         List of search results (chunks with scores) as dictionaries
 
     Raises:
-        ResourceNotFoundError: If library does not exist
         Exception: If search fails
 
     Temporal Configuration:
         - Idempotent: Safe to retry
         - Timeout: 10 seconds (configured in workflow)
-        - No external API calls (fast operation)
+        - Uses VectorDB API for cluster-aware operations
     """
     activity.logger.info(f"Performing vector search in library {library_id} with k={k}")
 
     try:
-        # Initialize dependencies
-        database = get_database()
-        library_repo = LibraryRepository(database)
-        chunk_repo = ChunkRepository(database)
-        document_repo = DocumentRepository(database)
-        index_manager = IndexManager(library_repo)
-        search_service = SearchService(library_repo, chunk_repo, document_repo, index_manager)
+        # Get VectorDB URL from environment (supports Raft cluster)
+        vectordb_url = os.environ.get("VECTORDB_API_URL", "http://localhost:8000")
 
-        # Convert string to LibraryId type
-        lib_id = LibraryId(library_id)
+        # Use SDK to perform search via API
+        async with VectorDBClient(vectordb_url, timeout=30.0) as client:
+            search_response = await client.search(
+                library_id=library_id,
+                query_vector=query_vector,
+                k=k,
+                filters=filters or {},
+                include_vectors=False,  # Don't include vectors in response (save space)
+            )
 
-        # Perform search
-        search_request = SearchRequest(
-            query_vector=query_vector,
-            k=k,
-            filters=filters or {},
-            include_vectors=False,  # Don't include vectors in response (save space)
-        )
-
-        search_response = await search_service.search(lib_id, search_request)
-
-        # Convert results to dictionaries for Temporal serialization
-        results = [
-            {
-                "chunk_id": result.chunk_id,
-                "document_id": result.document_id,
-                "content": result.content,
-                "metadata": result.metadata,
-                "score": result.score,
-            }
-            for result in search_response.results
-        ]
+        # Extract results from response
+        results: List[dict[str, Any]] = search_response.get("results", [])
 
         activity.logger.info(f"Vector search completed: found {len(results)} results")
 
         return results
 
-    except ResourceNotFoundError as e:
-        activity.logger.error(f"Library not found: {e}")
-        raise
     except Exception as e:
         activity.logger.error(f"Vector search failed: {e}")
         raise

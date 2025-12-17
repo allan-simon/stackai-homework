@@ -38,6 +38,9 @@
                     <a href="#" id="search-page-link" class="bg-blue-600 hover:bg-blue-700 text-white font-medium px-4 py-2 rounded-md transition">
                         🔍 Search Library
                     </a>
+                    <a href="#" id="ask-page-link" class="bg-purple-600 hover:bg-purple-700 text-white font-medium px-4 py-2 rounded-md transition">
+                        🤔 Ask Questions
+                    </a>
                     <a href="/web/static/libraries.html" class="text-blue-600 hover:text-blue-800 font-medium">
                         ← Back to Libraries
                     </a>
@@ -165,6 +168,9 @@
 
         // Set search page link
         document.getElementById('search-page-link').href = `/web/static/search.html?library_id=${libraryId}&library_name=${encodeURIComponent(libraryName)}`;
+
+        // Set ask page link
+        document.getElementById('ask-page-link').href = `/web/static/ask.html?library_id=${libraryId}&library_name=${encodeURIComponent(libraryName)}`;
 
         // Add library_id to HTMX request
         document.body.addEventListener('htmx:configRequest', (event) => {

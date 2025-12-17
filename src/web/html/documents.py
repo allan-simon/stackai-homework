@@ -33,6 +33,15 @@ class TextSearchRequest(BaseModel):
     include_vectors: bool = False
 
 
+class AskRequest(BaseModel):
+    """Request body for RAG question answering."""
+
+    library_id: str
+    query_text: str
+    k: int = 5
+    filters: dict[str, Any] | None = None
+
+
 @router.get("/documents", response_class=HTMLResponse)
 async def list_documents_html(library_id: str = Query(...)) -> str:
     """
@@ -220,6 +229,46 @@ async def search_library(request: TextSearchRequest) -> dict[str, Any]:
         raise HTTPException(
             status_code=500,
             detail=f"Search failed: {str(e)}",
+        )
+
+
+@router.post("/ask", response_class=JSONResponse)
+async def ask_question(request: AskRequest) -> dict[str, Any]:
+    """
+    Perform RAG (Retrieval-Augmented Generation) query using Temporal workflow.
+    This generates an AI answer to the question using document context.
+
+    Args:
+        request: Ask request with library_id, query_text, k, filters
+
+    Returns:
+        JSON response with generated answer and sources
+    """
+    client = get_vectordb_client()
+
+    try:
+        async with client:
+            # Call RAG endpoint which uses Temporal workflow with re-ranking
+            result = await client.rag_query(
+                library_id=request.library_id,
+                query_text=request.query_text,
+                k=request.k,
+                filters=request.filters or {},
+            )
+
+            return {
+                "answer": result.get("answer", ""),
+                "sources": result.get("sources", []),
+                "query_text": result.get("query_text", request.query_text),
+                "library_id": result.get("library_id", request.library_id),
+                "workflow_id": result.get("workflow_id", ""),
+                "total_sources": result.get("total_sources", 0),
+            }
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"RAG query failed: {str(e)}",
         )
 
 

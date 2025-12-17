@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ask a Question - Vector Database</title>
+    <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 min-h-screen flex flex-col">
+    <header class="bg-white shadow-sm">
+        <x-container class="block max-w-7xl mx-auto px-6 py-4">
+            <x-header-content class="block flex items-center justify-between">
+                <x-branding class="block">
+                    <a href="/web/static/index.html" class="block">
+                        <h1 class="text-2xl font-bold text-gray-900 hover:text-blue-600 transition">Vector Database</h1>
+                        <p class="text-sm text-gray-600" id="library-subtitle">Ask Questions</p>
+                    </a>
+                </x-branding>
+                <nav class="flex space-x-4">
+                    <a href="/web/static/index.html" class="text-gray-600 hover:text-gray-900">Home</a>
+                    <a href="/web/static/libraries.html" class="text-gray-600 hover:text-gray-900">Libraries</a>
+                    <a href="/web/static/upload.html" class="text-gray-600 hover:text-gray-900">Upload</a>
+                    <a href="/docs" class="text-gray-600 hover:text-gray-900">API Docs</a>
+                </nav>
+            </x-header-content>
+        </x-container>
+    </header>
+
+    <main class="flex-1 max-w-7xl mx-auto px-6 py-8 w-full">
+        <!-- Page Header -->
+        <x-page-header class="block mb-8">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h2 class="text-3xl font-bold text-gray-900 mb-2" id="library-name-header">Ask a Question</h2>
+                    <p class="text-gray-600" id="library-description">Get AI-generated answers from your documents</p>
+                </div>
+                <div class="flex gap-4">
+                    <a href="#" id="back-to-documents" class="text-blue-600 hover:text-blue-800 font-medium">
+                        ← Back to Documents
+                    </a>
+                    <a href="#" id="search-link" class="text-blue-600 hover:text-blue-800 font-medium">
+                        🔍 Search Instead
+                    </a>
+                    <a href="/web/static/libraries.html" class="text-gray-600 hover:text-gray-900 font-medium">
+                        ← Libraries
+                    </a>
+                </div>
+            </div>
+        </x-page-header>
+
+        <!-- Info Banner -->
+        <x-info-banner class="block bg-blue-50 border-l-4 border-blue-400 p-4 mb-6 rounded">
+            <div class="flex">
+                <div class="flex-shrink-0">
+                    <svg class="h-5 w-5 text-blue-400" fill="currentColor" viewBox="0 0 20 20">
+                        <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd"/>
+                    </svg>
+                </div>
+                <div class="ml-3 flex-1">
+                    <p class="text-sm text-blue-700">
+                        <strong>How it works:</strong> Your question is analyzed using AI to search your documents,
+                        re-rank results for relevance, and generate a comprehensive answer with sources.
+                    </p>
+                </div>
+            </div>
+        </x-info-banner>
+
+        <!-- Question Input Section -->
+        <x-question-section class="block bg-white rounded-lg shadow p-6 mb-8">
+            <h3 class="text-xl font-semibold text-gray-900 mb-4">Your Question</h3>
+            <form id="question-form" class="space-y-4">
+                <div>
+                    <textarea
+                        id="question-input"
+                        name="question"
+                        rows="4"
+                        placeholder="Ask a question about your documents (e.g., 'What are the key principles of quantum mechanics?' or 'Summarize the main findings from the research papers')..."
+                        class="w-full px-4 py-3 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none"
+                        autofocus
+                    ></textarea>
+                </div>
+
+                <div class="flex items-center gap-4 flex-wrap">
+                    <label class="flex items-center text-sm text-gray-600">
+                        <span class="mr-2">Number of sources:</span>
+                        <input
+                            type="number"
+                            id="question-k"
+                            name="k"
+                            value="5"
+                            min="1"
+                            max="20"
+                            class="w-20 px-2 py-1 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        />
+                    </label>
+
+                    <div class="flex gap-3">
+                        <button
+                            type="submit"
+                            class="bg-blue-600 hover:bg-blue-700 text-white font-medium px-6 py-2 rounded-md transition disabled:bg-gray-400 disabled:cursor-not-allowed"
+                            id="ask-button"
+                        >
+                            🤔 Ask Question
+                        </button>
+                        <button
+                            type="button"
+                            id="clear-question"
+                            class="bg-gray-500 hover:bg-gray-600 text-white font-medium px-6 py-2 rounded-md transition hidden"
+                        >
+                            Clear
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Example Questions -->
+                <div class="pt-4 border-t border-gray-200">
+                    <p class="text-xs text-gray-500 mb-2">Example questions:</p>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" class="example-question text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-1 rounded-full transition">
+                            What are the main topics covered in these documents?
+                        </button>
+                        <button type="button" class="example-question text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-1 rounded-full transition">
+                            Summarize the key findings
+                        </button>
+                        <button type="button" class="example-question text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-1 rounded-full transition">
+                            What methodology was used?
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </x-question-section>
+
+        <!-- Progress Section (hidden by default) -->
+        <x-progress-section class="hidden bg-white rounded-lg shadow p-6 mb-8" id="progress-section">
+            <h3 class="text-xl font-semibold text-gray-900 mb-4">Processing...</h3>
+            <div class="space-y-4">
+                <div class="relative pt-1">
+                    <div class="flex mb-2 items-center justify-between">
+                        <div>
+                            <span class="text-xs font-semibold inline-block py-1 px-2 uppercase rounded-full text-blue-600 bg-blue-200" id="progress-step">
+                                Starting...
+                            </span>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-xs font-semibold inline-block text-blue-600" id="progress-percentage">
+                                0%
+                            </span>
+                        </div>
+                    </div>
+                    <div class="overflow-hidden h-2 mb-4 text-xs flex rounded bg-blue-200">
+                        <div id="progress-bar" style="width:0%" class="shadow-none flex flex-col text-center whitespace-nowrap text-white justify-center bg-blue-500 transition-all duration-500"></div>
+                    </div>
+                </div>
+
+                <!-- Progress Steps -->
+                <div class="grid grid-cols-4 gap-4 text-center">
+                    <div id="step-embed" class="progress-step opacity-50">
+                        <div class="w-10 h-10 mx-auto mb-2 rounded-full bg-gray-200 flex items-center justify-center">
+                            <span class="text-lg">📝</span>
+                        </div>
+                        <p class="text-xs text-gray-600">Analyzing Question</p>
+                    </div>
+                    <div id="step-search" class="progress-step opacity-50">
+                        <div class="w-10 h-10 mx-auto mb-2 rounded-full bg-gray-200 flex items-center justify-center">
+                            <span class="text-lg">🔍</span>
+                        </div>
+                        <p class="text-xs text-gray-600">Searching Documents</p>
+                    </div>
+                    <div id="step-rerank" class="progress-step opacity-50">
+                        <div class="w-10 h-10 mx-auto mb-2 rounded-full bg-gray-200 flex items-center justify-center">
+                            <span class="text-lg">⚡</span>
+                        </div>
+                        <p class="text-xs text-gray-600">Re-ranking Results</p>
+                    </div>
+                    <div id="step-answer" class="progress-step opacity-50">
+                        <div class="w-10 h-10 mx-auto mb-2 rounded-full bg-gray-200 flex items-center justify-center">
+                            <span class="text-lg">🤖</span>
+                        </div>
+                        <p class="text-xs text-gray-600">Generating Answer</p>
+                    </div>
+                </div>
+            </div>
+        </x-progress-section>
+
+        <!-- Answer Section -->
+        <x-answer-section class="block" id="answer-section">
+            <div id="answer-container" class="bg-white rounded-lg shadow p-6 min-h-[300px]">
+                <x-empty-state class="block text-center py-12 text-gray-500">
+                    <svg class="mx-auto h-12 w-12 text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                    <p class="text-lg">Ask a question above to get an AI-generated answer</p>
+                </x-empty-state>
+            </div>
+        </x-answer-section>
+    </main>
+
+    <footer class="bg-white border-t border-gray-200 mt-auto">
+        <x-container class="block max-w-7xl mx-auto px-6 py-4">
+            <p class="text-center text-sm text-gray-600">Vector Database API © 2024</p>
+        </x-container>
+    </footer>
+
+    <script>
+        // Get library info from URL params
+        const urlParams = new URLSearchParams(window.location.search);
+        const libraryId = urlParams.get('library_id');
+        const libraryName = urlParams.get('library_name');
+
+        if (!libraryId) {
+            document.getElementById('answer-container').innerHTML = '<x-error-state class="block text-center py-8 text-red-600"><p>Error: No library selected</p></x-error-state>';
+        } else {
+            // Update header with library name
+            document.getElementById('library-name-header').textContent = `Ask: ${libraryName || 'Library'}`;
+            document.getElementById('library-subtitle').textContent = libraryName || 'Library';
+
+            // Set navigation links
+            document.getElementById('back-to-documents').href = `/web/static/documents.html?library_id=${libraryId}&library_name=${encodeURIComponent(libraryName || '')}`;
+            document.getElementById('search-link').href = `/web/static/search.html?library_id=${libraryId}&library_name=${encodeURIComponent(libraryName || '')}`;
+        }
+
+        // Form elements
+        const questionForm = document.getElementById('question-form');
+        const askButton = document.getElementById('ask-button');
+        const clearButton = document.getElementById('clear-question');
+        const answerContainer = document.getElementById('answer-container');
+        const progressSection = document.getElementById('progress-section');
+
+        // Example question buttons
+        document.querySelectorAll('.example-question').forEach(button => {
+            button.addEventListener('click', () => {
+                document.getElementById('question-input').value = button.textContent.trim();
+            });
+        });
+
+        // Progress tracking
+        const progressSteps = {
+            'generating_embedding': { step: 'step-embed', text: 'Analyzing Question', progress: 25 },
+            'vector_search': { step: 'step-search', text: 'Searching Documents', progress: 50 },
+            'reranking': { step: 'step-rerank', text: 'Re-ranking Results', progress: 70 },
+            'generating_answer': { step: 'step-answer', text: 'Generating Answer', progress: 90 }
+        };
+
+        function updateProgress(currentStep, progress) {
+            document.getElementById('progress-step').textContent = progressSteps[currentStep]?.text || 'Processing...';
+            document.getElementById('progress-percentage').textContent = `${progress}%`;
+            document.getElementById('progress-bar').style.width = `${progress}%`;
+
+            // Highlight current step
+            Object.keys(progressSteps).forEach(stepKey => {
+                const stepEl = document.getElementById(progressSteps[stepKey].step);
+                if (stepKey === currentStep) {
+                    stepEl.classList.remove('opacity-50');
+                    stepEl.classList.add('opacity-100');
+                    stepEl.querySelector('div').classList.add('bg-blue-500');
+                    stepEl.querySelector('div').classList.remove('bg-gray-200');
+                } else if (progressSteps[stepKey].progress < progress) {
+                    stepEl.classList.remove('opacity-50');
+                    stepEl.classList.add('opacity-100');
+                    stepEl.querySelector('div').classList.add('bg-green-500');
+                    stepEl.querySelector('div').classList.remove('bg-gray-200', 'bg-blue-500');
+                }
+            });
+        }
+
+        // Handle form submission
+        questionForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const question = document.getElementById('question-input').value.trim();
+            const k = parseInt(document.getElementById('question-k').value);
+
+            if (!question) {
+                alert('Please enter a question');
+                return;
+            }
+
+            // Disable button and show progress
+            askButton.disabled = true;
+            askButton.textContent = '⏳ Processing...';
+            progressSection.classList.remove('hidden');
+            answerContainer.innerHTML = '<x-loading class="block text-center py-8 text-gray-500">Processing your question...</x-loading>';
+
+            // Reset progress
+            updateProgress('generating_embedding', 10);
+
+            try {
+                // Call RAG endpoint via web backend
+                const response = await fetch('/web/html/ask', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        library_id: libraryId,
+                        query_text: question,
+                        k: k
+                    })
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json().catch(() => ({}));
+                    throw new Error(errorData.detail || `Request failed: ${response.statusText}`);
+                }
+
+                const result = await response.json();
+
+                // Hide progress, show answer
+                progressSection.classList.add('hidden');
+                clearButton.classList.remove('hidden');
+
+                // Render answer
+                renderAnswer(result);
+
+            } catch (error) {
+                progressSection.classList.add('hidden');
+                answerContainer.innerHTML = `<x-error-state class="block text-center py-8 text-red-600"><p>Error: ${escapeHtml(error.message)}</p></x-error-state>`;
+            } finally {
+                askButton.disabled = false;
+                askButton.textContent = '🤔 Ask Question';
+            }
+        });
+
+        // Render answer and sources
+        function renderAnswer(result) {
+            const answer = result.answer || '';
+            const sources = result.sources || [];
+            const totalSources = result.total_sources || 0;
+            const workflowId = result.workflow_id || '';
+
+            let sourcesHtml = '';
+            if (sources.length > 0) {
+                const sourceCards = sources.map((source, index) => {
+                    const cardId = `source-${index}`;
+                    return `
+                        <div class="p-4 bg-gray-50 rounded-lg border border-gray-200 hover:border-blue-300 transition" id="${cardId}">
+                            <div class="flex items-start justify-between mb-2">
+                                <div class="flex-1">
+                                    <h5 class="text-sm font-semibold text-gray-900 mb-1">Source ${index + 1}</h5>
+                                    <div class="text-xs text-gray-500 font-mono">
+                                        Chunk: ${escapeHtml(source.chunk_id || 'N/A')}
+                                    </div>
+                                </div>
+                                <span class="inline-block px-2 py-1 bg-blue-100 text-blue-800 text-xs font-semibold rounded">
+                                    ${((source.score || 0) * 100).toFixed(1)}%
+                                </span>
+                            </div>
+                            <div class="text-sm text-gray-700 leading-relaxed">
+                                <pre class="whitespace-pre-wrap font-sans">${escapeHtml(source.content || '')}</pre>
+                            </div>
+                            ${Object.keys(source.metadata || {}).length > 0 ? `
+                                <div class="mt-2 pt-2 border-t border-gray-200">
+                                    <p class="text-xs text-gray-500 mb-1">Metadata:</p>
+                                    <div class="flex flex-wrap gap-1">
+                                        ${Object.entries(source.metadata).map(([key, value]) =>
+                                            `<span class="inline-flex items-center px-2 py-0.5 rounded text-xs bg-gray-200 text-gray-700">${escapeHtml(key)}: ${escapeHtml(String(value))}</span>`
+                                        ).join('')}
+                                    </div>
+                                </div>
+                            ` : ''}
+                        </div>
+                    `;
+                }).join('');
+
+                sourcesHtml = `
+                    <div class="mt-8 pt-8 border-t-2 border-gray-200">
+                        <h4 class="text-lg font-semibold text-gray-900 mb-4">
+                            📚 Sources (${totalSources} documents used)
+                        </h4>
+                        <div class="space-y-3">
+                            ${sourceCards}
+                        </div>
+                    </div>
+                `;
+            }
+
+            answerContainer.innerHTML = `
+                <div class="space-y-6">
+                    <!-- Answer -->
+                    <div class="bg-gradient-to-r from-blue-50 to-indigo-50 border-l-4 border-blue-500 rounded-r-lg p-6">
+                        <div class="flex items-start">
+                            <div class="flex-shrink-0">
+                                <span class="text-3xl">🤖</span>
+                            </div>
+                            <div class="ml-4 flex-1">
+                                <h4 class="text-lg font-semibold text-gray-900 mb-3">Answer</h4>
+                                <div class="prose prose-sm max-w-none">
+                                    <pre class="text-gray-800 leading-relaxed whitespace-pre-wrap font-sans">${escapeHtml(answer)}</pre>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Workflow Info -->
+                    ${workflowId ? `
+                        <div class="text-xs text-gray-500 text-center">
+                            Workflow ID: <code class="bg-gray-100 px-2 py-1 rounded">${escapeHtml(workflowId)}</code>
+                        </div>
+                    ` : ''}
+
+                    <!-- Sources -->
+                    ${sourcesHtml}
+                </div>
+            `;
+        }
+
+        // Clear button handler
+        clearButton.addEventListener('click', () => {
+            document.getElementById('question-input').value = '';
+            document.getElementById('question-k').value = '5';
+            answerContainer.innerHTML = `
+                <x-empty-state class="block text-center py-12 text-gray-500">
+                    <svg class="mx-auto h-12 w-12 text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                    <p class="text-lg">Ask a question above to get an AI-generated answer</p>
+                </x-empty-state>
+            `;
+            clearButton.classList.add('hidden');
+            progressSection.classList.add('hidden');
+            document.getElementById('question-input').focus();
+        });
+
+        // Helper function to escape HTML
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+    </script>
+</body>
+</html>

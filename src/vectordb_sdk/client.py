@@ -909,3 +909,58 @@ class VectorDBClient:
             self._handle_error(e.response)
         except httpx.RequestError as e:
             raise VectorDBConnectionError(f"Connection error: {e}")
+
+    async def rag_query(
+        self,
+        library_id: str,
+        query_text: str,
+        k: int = 5,
+        filters: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Perform RAG (Retrieval-Augmented Generation) query using Temporal workflow.
+
+        This method executes a durable RAG pipeline that:
+        1. Generates embedding from query text (Cohere API)
+        2. Performs vector search to retrieve relevant chunks
+        3. Re-ranks chunks for better relevance (Cohere Rerank API)
+        4. Generates answer using LLM (AWS Bedrock)
+
+        The workflow is durable and survives API failures and server crashes,
+        with automatic retry and observable progress via Temporal UI.
+
+        Args:
+            library_id: Library ID to query
+            query_text: Natural language question
+            k: Number of source documents to retrieve (default: 5, max: 20)
+            filters: Optional metadata filters
+
+        Returns:
+            RAG response with generated answer, sources, and workflow tracking
+
+        Example:
+            result = await client.rag_query(
+                library_id="019383e4-a7f2-7000-8000-123456789abc",
+                query_text="What are the principles of quantum mechanics?",
+                k=5,
+                filters={"category": "physics"}
+            )
+
+            print(f"Answer: {result['answer']}")
+            for source in result['sources']:
+                print(f"Source: {source['content']} (score: {source['score']})")
+        """
+        payload = {
+            "query_text": query_text,
+            "k": k,
+            "filters": filters or {},
+        }
+
+        try:
+            response = await self.client.post(f"/api/v1/libraries/{library_id}/rag", json=payload)
+            response.raise_for_status()
+            result: dict[str, Any] = response.json()
+            return result
+        except httpx.HTTPStatusError as e:
+            self._handle_error(e.response)
+        except httpx.RequestError as e:
+            raise VectorDBConnectionError(f"Connection error: {e}")
