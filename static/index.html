@@ -51,6 +51,25 @@
                 </div>
             </x-dashboard-stats>
 
+            <!-- Cluster Status -->
+            <x-cluster-status class="block mb-8">
+                <div class="bg-white rounded-lg shadow p-6">
+                    <h3 class="text-lg font-semibold text-gray-900 mb-4">Cluster Status</h3>
+                    <div id="cluster-status-content"
+                         hx-get="/web/html/dashboard/cluster-status"
+                         hx-trigger="load"
+                         hx-swap="innerHTML">
+                        <div class="flex items-center justify-center py-4">
+                            <svg class="animate-spin h-6 w-6 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            <span class="ml-3 text-gray-600 text-sm">Loading cluster status...</span>
+                        </div>
+                    </div>
+                </div>
+            </x-cluster-status>
+
             <!-- Quick Actions -->
             <x-quick-actions class="block bg-white rounded-lg shadow p-8">
                 <h3 class="text-xl font-semibold text-gray-900 mb-6">Quick Actions</h3>
@@ -101,6 +120,8 @@
             const target = event.detail.target;
             if (target.id === 'dashboard-stats') {
                 target.innerHTML = '<x-error class="block text-center py-8 text-red-600"><p class="font-semibold">Failed to load dashboard statistics</p><p class="text-sm mt-2">Please refresh the page or check your connection.</p></x-error>';
+            } else if (target.id === 'cluster-status-content') {
+                target.innerHTML = '<div class="text-center py-4"><span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-red-100 text-red-800">⚠️ Connection Error</span><p class="text-xs text-gray-500 mt-2">Unable to reach cluster API</p></div>';
             }
         });
 
@@ -108,6 +129,11 @@
         setInterval(function() {
             htmx.trigger('#dashboard-stats', 'load');
         }, 30000);
+
+        // Auto-refresh cluster status every 10 seconds
+        setInterval(function() {
+            htmx.trigger('#cluster-status-content', 'load');
+        }, 10000);
     </script>
 </body>
 </html>
