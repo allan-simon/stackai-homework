@@ -191,16 +191,36 @@ async def endpoint(service: Annotated[Service, Depends(get_service)]):
 - Use `asyncio.gather()` for concurrent operations
 - Avoid blocking calls in async functions
 
+**CRITICAL: Use asyncio primitives, not threading primitives**
+
 ```python
-# Good
+# Good - asyncio.Lock yields control to event loop
+async def good():
+    lock = asyncio.Lock()
+    async with lock:
+        await do_work()
+
+# Bad - threading.Lock blocks the entire event loop
+async def bad():
+    lock = threading.Lock()  # ❌ Blocks event loop!
+    with lock:
+        await do_work()
+
+# Good - async operations
 async def fetch_data():
     async with session.get(url) as resp:
         return await resp.json()
 
 # Bad - blocking in async
 async def bad():
-    time.sleep(1)  # Blocks event loop!
+    time.sleep(1)  # ❌ Blocks event loop!
 ```
+
+**Why this matters in FastAPI:**
+- FastAPI runs async code on a single-threaded event loop
+- `threading.Lock` blocks the OS thread, freezing the entire application
+- `asyncio.Lock` yields control back to the event loop when waiting
+- All concurrent requests share the same thread - don't block it!
 
 ---
 
