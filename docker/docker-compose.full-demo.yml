@@ -178,6 +178,43 @@ services:
       start_period: 10s
 
   # ==========================================
+  # Web Service - Backend for Dashboard
+  # ==========================================
+
+  web:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: vectordb-web-service
+    command: uv run uvicorn src.web.main:app --host 0.0.0.0 --port 9090
+    ports:
+      - "${WEB_PORT:-9090}:9090"
+    environment:
+      - ENVIRONMENT=development
+      - DEBUG=true
+      - LOG_LEVEL=INFO
+      # Point to all 3 VectorDB nodes for cluster support
+      - VECTORDB_URL=http://node-1:8000,http://node-2:8000,http://node-3:8000
+      - INGESTION_API_URL=http://node-1:8000/ingest/api/v1
+      - TEMPORAL_HOST=temporal:7233
+    volumes:
+      - ../static:/app/static:ro
+      - shared-uploads:/tmp/web_uploads
+    networks:
+      - demo-network
+    depends_on:
+      - node-1
+      - node-2
+      - node-3
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9090/html/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  # ==========================================
   # Frontend - UI for Vector DB
   # ==========================================
 
@@ -195,6 +232,7 @@ services:
       - node-1
       - node-2
       - node-3
+      - web
     restart: unless-stopped
 
   # ==========================================
