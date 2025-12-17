@@ -34,13 +34,16 @@ async def dashboard_stats_html(request: Request) -> str:
         total_libraries = len(libraries)
         total_documents = sum(lib.get("document_count", 0) for lib in libraries)
 
-        # Fetch cluster status
+        # Fetch cluster status via web API
         try:
             async with httpx.AsyncClient() as http_client:
-                # Use the app's base URL to call the raft status endpoint
+                # Call the web service's cluster status API
                 base_url = str(request.base_url).rstrip("/")
-                raft_response = await http_client.get(f"{base_url}/raft/status", timeout=5.0)
-                raft_status = raft_response.json()
+                cluster_response = await http_client.get(
+                    f"{base_url}/web/api/cluster/status", timeout=5.0
+                )
+                cluster_response.raise_for_status()
+                raft_status = cluster_response.json()
                 cluster_state = raft_status.get("state", "unknown")
                 node_id = raft_status.get("node_id", "unknown")
                 term = raft_status.get("term", 0)

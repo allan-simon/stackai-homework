@@ -149,18 +149,20 @@ class SearchService:
             chunk = chunk_map[chunk_id]
             score = score_map[chunk_id]
 
-            # Apply metadata filters if provided (check document metadata, not chunk metadata)
+            # Apply metadata filters if provided (check both chunk and document metadata)
             if search_request.filters:
-                document = document_map.get(chunk.document_id)
-                if document is None:
-                    logger.warning(f"Document {chunk.document_id} not found for chunk {chunk_id}")
-                    continue
+                # Combine chunk metadata with document metadata
+                # Chunk metadata takes precedence over document metadata
+                filter_metadata = {}
 
-                # Combine document metadata with document-level fields (created_at)
-                filter_metadata = {
-                    **document.metadata,  # User-defined metadata
-                    "created_at": document.created_at.isoformat(),  # ISO format for comparison
-                }
+                # First, add document metadata (if document exists)
+                document = document_map.get(chunk.document_id)
+                if document:
+                    filter_metadata.update(document.metadata)
+                    filter_metadata["created_at"] = document.created_at.isoformat()
+
+                # Then, add chunk metadata (overrides document metadata)
+                filter_metadata.update(chunk.metadata)
 
                 if not self.filter_service.matches_filters(filter_metadata, search_request.filters):
                     continue

@@ -15,6 +15,7 @@ from .html.libraries import router as libraries_router
 from .html.upload import router as upload_router
 from .html.documents import router as documents_router
 from .html.dashboard import router as dashboard_router
+from .api.cluster import router as cluster_router
 
 
 def create_web_app() -> FastAPI:
@@ -45,6 +46,9 @@ def create_web_app() -> FastAPI:
     _app.include_router(upload_router, prefix="/html")
     _app.include_router(documents_router, prefix="/html")
     _app.include_router(dashboard_router, prefix="/html")
+
+    # Include API endpoints (JSON)
+    _app.include_router(cluster_router, prefix="/api")
 
     # Mount static files
     project_root = Path(__file__).parent.parent.parent
