@@ -48,8 +48,8 @@ spec:
 
       containers:
       - name: vectordb
-        image: 730100657422.dkr.ecr.eu-west-1.amazonaws.com/vectordb-staging:staging-latest
-        imagePullPolicy: Always
+        image: vectordb:latest
+        imagePullPolicy: IfNotPresent
 
         ports:
         - name: http
