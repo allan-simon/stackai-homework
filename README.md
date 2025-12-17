@@ -20,7 +20,7 @@ A Vector Database implementing distributed consensus, multiple indexing algorith
 - Temporal workflows (durable RAG pipelines)
 
 **Additional:**
-- React web UI for library management and search
+- HTMX web UI for library management and search
 - Terraform infrastructure (AWS EKS, ECR, RDS for Temporal)
 
 ---
@@ -36,6 +36,86 @@ docker-compose up --build
 docker-compose -f docker/docker-compose.full-demo.yml up --build
 # → http://localhost:3000
 ```
+
+### Full Demo Architecture
+
+The `docker-compose.full-demo.yml` demonstrates all features in a complete distributed system:
+
+```mermaid
+graph TB
+    subgraph "User Access"
+        Browser[Browser :3000]
+    end
+
+    subgraph "Frontend Layer"
+        Frontend[Nginx Frontend<br/>HTMX UI]
+        Web[Web Service :9090<br/>FastAPI Backend]
+    end
+
+    subgraph "Raft Cluster"
+        N1[Node 1<br/>:8001]
+        N2[Node 2<br/>:8002]
+        N3[Node 3<br/>:8003]
+        N1 -.Replication.-> N2
+        N1 -.Replication.-> N3
+    end
+
+    subgraph "Temporal Platform"
+        TUI[Temporal UI :8080]
+        Temporal[Temporal Server :7233]
+        PG[(PostgreSQL)]
+        TWorker[Temporal Worker<br/>RAG Workflows]
+        IWorker[Ingestion Worker<br/>Document Processing]
+    end
+
+    subgraph "Resilience Testing"
+        Chaos[Chaos Monkey<br/>Random Disruptions]
+    end
+
+    Browser -->|HTTP| Frontend
+    Frontend -->|Proxy| Web
+    Web -->|SDK| N1
+    Web -->|SDK| N2
+    Web -->|SDK| N3
+
+    TWorker -->|Execute Workflows| Temporal
+    IWorker -->|Execute Workflows| Temporal
+    Temporal --> PG
+    TUI --> Temporal
+
+    TWorker -.Vector Operations.-> N1
+    TWorker -.Vector Operations.-> N2
+    TWorker -.Vector Operations.-> N3
+
+    IWorker -.Vector Operations.-> N1
+    IWorker -.Vector Operations.-> N2
+    IWorker -.Vector Operations.-> N3
+
+    Chaos -.Stops/Starts.-> N1
+    Chaos -.Stops/Starts.-> N2
+    Chaos -.Stops/Starts.-> N3
+
+    style N1 fill:#90EE90
+    style N2 fill:#87CEEB
+    style N3 fill:#87CEEB
+    style Chaos fill:#FFB6C6
+    style Frontend fill:#FFE4B5
+    style Web fill:#FFE4B5
+```
+
+**Components:**
+- **Frontend**: Nginx serving static HTMX UI (port 3000)
+- **Web Service**: FastAPI backend coordinating with cluster (port 9090)
+- **Raft Cluster**: 3 vectordb nodes with distributed consensus (ports 8001-8003)
+- **Temporal**: Durable execution platform with UI (ports 7233, 8080)
+- **Workers**: Execute long-running RAG and ingestion workflows
+- **Chaos Monkey**: Randomly disrupts nodes every 30-120s to demonstrate resilience
+
+**Access Points:**
+- Frontend: http://localhost:3000
+- Temporal UI: http://localhost:8080
+- Node APIs: http://localhost:8001-8003
+- Raft Status: http://localhost:8001/raft/status
 
 ---
 
@@ -274,7 +354,7 @@ src/
 │   ├── storage/         # Database layer
 │   └── workflows/       # Temporal workflows
 ├── vectordb_sdk/        # Python client
-└── web/                 # React UI
+└── web/                 # HTMX web UI
 
 tests/
 ├── unit/
