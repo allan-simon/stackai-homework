@@ -379,11 +379,18 @@ class RaftNode:
         # Step 1: Prepare ALL requests in one lock acquisition
         async with self._lock:
             if self.state != NodeState.LEADER or self.leader is None:
+                logger.info(
+                    f"Node {self.node_id}: _send_heartbeats early return (state={self.state}, leader={'None' if self.leader is None else 'exists'})"
+                )
                 return
 
             current_term = self.persistent.current_term
             leader_commit = self.volatile.commit_index
             peers = self.config.get_peer_nodes()
+
+            logger.info(
+                f"Node {self.node_id}: _send_heartbeats preparing to send to {len(peers)} peers"
+            )
 
             # Prepare request data for each peer
             peer_data = []
@@ -441,7 +448,11 @@ class RaftNode:
         try:
             # Send all requests in parallel
             tasks = [send_to_peer(pd) for pd in peer_data]
+            logger.info(
+                f"Node {self.node_id}: _send_heartbeats calling asyncio.gather with {len(tasks)} tasks"
+            )
             responses: list[Any] = await asyncio.gather(*tasks, return_exceptions=True)
+            logger.info(f"Node {self.node_id}: _send_heartbeats got {len(responses)} responses")
 
             # Step 3: Process ALL responses
             for result in responses:
