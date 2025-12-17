@@ -183,7 +183,7 @@ class TestCreateClusterConfigFromEnv(unittest.TestCase):
             self.assertIn("not found", str(context.exception))
 
     def test_raises_on_invalid_format_missing_at(self):
-        """Should raise ValueError if node spec missing @ separator."""
+        """Should raise ValueError if node spec missing @ or = separator."""
         with patch.dict(
             os.environ,
             {"RAFT_NODE_ID": "node-1", "RAFT_NODES": "node-1:localhost:9001"},
@@ -192,7 +192,7 @@ class TestCreateClusterConfigFromEnv(unittest.TestCase):
             with self.assertRaises(ValueError) as context:
                 create_cluster_config_from_env()
 
-            self.assertIn("Invalid RAFT_NODES format", str(context.exception))
+            self.assertIn("Invalid node format", str(context.exception))
 
     def test_raises_on_invalid_format_missing_colon(self):
         """Should raise ValueError if node spec missing : separator."""
@@ -204,7 +204,7 @@ class TestCreateClusterConfigFromEnv(unittest.TestCase):
             with self.assertRaises(ValueError) as context:
                 create_cluster_config_from_env()
 
-            self.assertIn("Invalid RAFT_NODES format", str(context.exception))
+            self.assertIn("Invalid node format", str(context.exception))
 
     def test_raises_on_invalid_port(self):
         """Should raise ValueError if port is not a valid integer."""
@@ -216,7 +216,7 @@ class TestCreateClusterConfigFromEnv(unittest.TestCase):
             with self.assertRaises(ValueError) as context:
                 create_cluster_config_from_env()
 
-            self.assertIn("Invalid RAFT_NODES format", str(context.exception))
+            self.assertIn("Invalid node format", str(context.exception))
 
     def test_raises_on_empty_raft_nodes(self):
         """Should raise ValueError if RAFT_NODES is empty or only whitespace."""
@@ -245,6 +245,68 @@ class TestCreateClusterConfigFromEnv(unittest.TestCase):
             self.assertEqual(config.election_timeout_min_ms, 200)
             self.assertEqual(config.election_timeout_max_ms, 400)
             self.assertEqual(config.heartbeat_interval_ms, 75)
+
+    def test_parses_raft_peers_format(self):
+        """Should parse RAFT_PEERS with = separator (Kubernetes format)."""
+        with patch.dict(
+            os.environ,
+            {
+                "RAFT_NODE_ID": "vectordb-raft-0",
+                "RAFT_PEERS": "vectordb-raft-0=vectordb-raft-0.headless:7000,vectordb-raft-1=vectordb-raft-1.headless:7000,vectordb-raft-2=vectordb-raft-2.headless:7000",
+            },
+            clear=True,
+        ):
+            config = create_cluster_config_from_env()
+
+            self.assertEqual(config.node_id, "vectordb-raft-0")
+            self.assertEqual(len(config.nodes), 3)
+
+            node_map = {node.node_id: node for node in config.nodes}
+            self.assertEqual(node_map["vectordb-raft-0"].host, "vectordb-raft-0.headless")
+            self.assertEqual(node_map["vectordb-raft-0"].port, 7000)
+            self.assertEqual(node_map["vectordb-raft-1"].host, "vectordb-raft-1.headless")
+            self.assertEqual(node_map["vectordb-raft-1"].port, 7000)
+            self.assertEqual(node_map["vectordb-raft-2"].host, "vectordb-raft-2.headless")
+            self.assertEqual(node_map["vectordb-raft-2"].port, 7000)
+
+    def test_raft_peers_takes_precedence_over_raft_nodes(self):
+        """RAFT_PEERS should be used if both RAFT_PEERS and RAFT_NODES are set."""
+        with patch.dict(
+            os.environ,
+            {
+                "RAFT_NODE_ID": "new-node-1",
+                "RAFT_PEERS": "new-node-1=host1:8000,new-node-2=host2:8000",
+                "RAFT_NODES": "old-node-1@host1:9001,old-node-2@host2:9002",
+            },
+            clear=True,
+        ):
+            config = create_cluster_config_from_env()
+
+            # Should use RAFT_PEERS, not RAFT_NODES
+            self.assertEqual(len(config.nodes), 2)
+            node_map = {node.node_id: node for node in config.nodes}
+            self.assertIn("new-node-1", node_map)
+            self.assertIn("new-node-2", node_map)
+            self.assertNotIn("old-node-1", node_map)
+            self.assertNotIn("old-node-2", node_map)
+            self.assertEqual(node_map["new-node-1"].port, 8000)
+
+    def test_supports_mixed_separators_in_different_specs(self):
+        """Should support both = and @ separators in same RAFT_PEERS string."""
+        with patch.dict(
+            os.environ,
+            {
+                "RAFT_NODE_ID": "node-1",
+                "RAFT_PEERS": "node-1=host1:8000,node-2@host2:9000",
+            },
+            clear=True,
+        ):
+            config = create_cluster_config_from_env()
+
+            self.assertEqual(len(config.nodes), 2)
+            node_map = {node.node_id: node for node in config.nodes}
+            self.assertEqual(node_map["node-1"].port, 8000)
+            self.assertEqual(node_map["node-2"].port, 9000)
 
 
 if __name__ == "__main__":

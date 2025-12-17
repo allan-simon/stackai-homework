@@ -5,11 +5,12 @@ Supports N-node clusters with static membership (configured at startup).
 
 Design Decision - Fixed Cluster Membership:
     This implementation uses STATIC cluster membership (typically 3-5 nodes).
-    Nodes are configured at startup via RAFT_NODES environment variable and
+    Nodes are configured at startup via RAFT_PEERS (or legacy RAFT_NODES) and
     cannot be added or removed dynamically during runtime.
 
     Configuration Format:
-        RAFT_NODES="node-1@localhost:9001,node-2@localhost:9002,node-3@localhost:9003"
+        RAFT_PEERS="node-1=localhost:9001,node-2=localhost:9002,node-3=localhost:9003"
+        (Legacy: RAFT_NODES="node-1@localhost:9001,node-2@localhost:9002,node-3@localhost:9003")
 
     Supports N nodes (odd numbers recommended: 3, 5, 7 for optimal fault tolerance).
 
@@ -93,8 +94,10 @@ def create_cluster_config_from_env() -> RaftClusterConfig:
     """Create cluster configuration from environment variables.
 
     Environment Variables:
-        RAFT_NODE_ID: This node's ID (required, must match one node in RAFT_NODES)
-        RAFT_NODES: Comma-separated list of nodes in format "node-id@host:port"
+        RAFT_NODE_ID: This node's ID (required, must match one node in RAFT_NODES/RAFT_PEERS)
+        RAFT_PEERS: Comma-separated list of nodes in format "node-id=host:port" (preferred)
+                    Example: "node-1=localhost:9001,node-2=localhost:9002,node-3=localhost:9003"
+        RAFT_NODES: Legacy format "node-id@host:port" (deprecated, use RAFT_PEERS)
                     Example: "node-1@localhost:9001,node-2@localhost:9002,node-3@localhost:9003"
                     Default: 3-node localhost cluster (ports 9001, 9002, 9003)
         RAFT_ELECTION_TIMEOUT_MIN_MS: Min election timeout (default: 150)
@@ -105,15 +108,15 @@ def create_cluster_config_from_env() -> RaftClusterConfig:
         RaftClusterConfig with all nodes configured
 
     Raises:
-        ValueError: If RAFT_NODE_ID is not set or not found in RAFT_NODES
-        ValueError: If RAFT_NODES format is invalid
+        ValueError: If RAFT_NODE_ID is not set or not found in RAFT_NODES/RAFT_PEERS
+        ValueError: If RAFT_NODES/RAFT_PEERS format is invalid
     """
     node_id = os.getenv("RAFT_NODE_ID")
     if not node_id:
         raise ValueError("RAFT_NODE_ID environment variable is required")
 
-    # Parse RAFT_NODES or use default 3-node cluster
-    nodes_str = os.getenv(
+    # Parse RAFT_PEERS (preferred) or RAFT_NODES (legacy) or use default
+    nodes_str = os.getenv("RAFT_PEERS") or os.getenv(
         "RAFT_NODES",
         "node-1@localhost:9001,node-2@localhost:9002,node-3@localhost:9003",
     )
@@ -126,16 +129,26 @@ def create_cluster_config_from_env() -> RaftClusterConfig:
             continue
 
         try:
-            # Format: node-id@host:port
-            node_part, address_part = node_spec.split("@")
+            # Support both formats:
+            # - RAFT_PEERS: node-id=host:port
+            # - RAFT_NODES: node-id@host:port (legacy)
+            if "=" in node_spec:
+                # RAFT_PEERS format
+                node_part, address_part = node_spec.split("=", 1)
+            elif "@" in node_spec:
+                # RAFT_NODES format (legacy)
+                node_part, address_part = node_spec.split("@", 1)
+            else:
+                raise ValueError("Missing separator (= or @)")
+
             host, port_str = address_part.rsplit(":", 1)
             port = int(port_str)
 
             nodes.append(RaftNodeConfig(node_id=node_part, host=host, port=port))
         except (ValueError, AttributeError) as e:
             raise ValueError(
-                f"Invalid RAFT_NODES format: '{node_spec}'. "
-                f"Expected format: 'node-id@host:port'. Error: {e}"
+                f"Invalid node format: '{node_spec}'. "
+                f"Expected format: 'node-id=host:port' or 'node-id@host:port'. Error: {e}"
             ) from e
 
     if not nodes:
