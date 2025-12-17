@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Query, status
+from fastapi import APIRouter, Depends, Query, status
 
 from ...domain.schemas.chunk import ChunkCreate, ChunkResponse, ChunkUpdate
 from ...domain.schemas.common import PaginatedResponse
@@ -18,21 +18,14 @@ router = APIRouter(tags=["chunks"])
     response_model=ChunkResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create a new chunk",
-    description="Create a new chunk within a document. Supports idempotency via Idempotency-Key header.",
+    description="Create a new chunk within a document",
 )
 async def create_chunk(
     document_id: str,
     chunk_data: ChunkCreate,
     service: Annotated[ChunkService, Depends(get_chunk_service)],
-    idempotency_key: Annotated[
-        str | None,
-        Header(
-            alias="Idempotency-Key",
-            description="Optional idempotency key to prevent duplicate operations on retry",
-        ),
-    ] = None,
 ) -> ChunkResponse:
-    return await service.create_chunk(document_id, chunk_data, idempotency_key=idempotency_key)
+    return await service.create_chunk(document_id, chunk_data)
 
 
 @router.get(

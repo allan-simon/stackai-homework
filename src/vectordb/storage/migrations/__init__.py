@@ -13,6 +13,16 @@ import aiosqlite
 
 logger = logging.getLogger(__name__)
 
+# Import migration functions for external use (e.g., in tests)
+# Cannot use regular import syntax because module names start with digits
+_mod1 = importlib.import_module(".2025_01_15_10_00_00_initial_schema", package=__package__)
+migrate_2025_01_15_10_00_00_initial_schema = _mod1.migrate_2025_01_15_10_00_00_initial_schema
+
+_mod2 = importlib.import_module(".2025_01_20_14_00_00_remove_count_columns", package=__package__)
+migrate_2025_01_20_14_00_00_remove_count_columns = (
+    _mod2.migrate_2025_01_20_14_00_00_remove_count_columns
+)
+
 
 def _discover_migrations() -> dict[str, Callable[[aiosqlite.Connection], Awaitable[None]]]:
     """Auto-discover migration files and register them by timestamp.

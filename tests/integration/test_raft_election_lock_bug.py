@@ -300,8 +300,8 @@ class TestElectionLockReentrancy:
                     "This likely indicates the lock re-entrancy bug is present."
                 )
 
-                # Wait a bit for heartbeats to stabilize the cluster
-                # (leader sends heartbeats, candidates step down to followers)
+                # Wait for heartbeats to stabilize the cluster
+                # (leader sends heartbeats, followers learn who the leader is)
                 await asyncio.sleep(0.1)
 
                 # Assert: Exactly one leader

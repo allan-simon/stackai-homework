@@ -1,7 +1,7 @@
 """Database schema version helpers for SQLite.
 
 The current schema version is tracked as a timestamp (YYYY-MM-DD-HH-MM-SS).
-See migrations/ directory for the actual schema creation logic.
+See migrations.py for the actual schema creation logic.
 """
 
 

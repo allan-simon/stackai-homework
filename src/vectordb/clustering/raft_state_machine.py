@@ -16,7 +16,6 @@ from vectordb.domain.models.library import Library
 from vectordb.domain.types import DocumentId
 from vectordb.repositories.chunk import ChunkRepository
 from vectordb.repositories.document import DocumentRepository
-from vectordb.repositories.idempotency import IdempotencyRepository
 from vectordb.repositories.library import LibraryRepository
 
 if TYPE_CHECKING:
@@ -60,7 +59,6 @@ class RaftStateMachine:
         chunk_repo: ChunkRepository,
         document_repo: DocumentRepository,
         library_repo: LibraryRepository,
-        idempotency_repo: IdempotencyRepository,
         index_manager: Optional["IndexManager"] = None,
     ):
         """Initialize the state machine with repository dependencies.
@@ -69,13 +67,11 @@ class RaftStateMachine:
             chunk_repo: Repository for chunk operations
             document_repo: Repository for document operations
             library_repo: Repository for library operations
-            idempotency_repo: Repository for idempotency key operations
             index_manager: Optional index manager for vector index operations
         """
         self.chunk_repo = chunk_repo
         self.document_repo = document_repo
         self.library_repo = library_repo
-        self.idempotency_repo = idempotency_repo
         self.index_manager = index_manager
 
     async def apply_log_entry(self, entry: LogEntry) -> None:
@@ -128,30 +124,10 @@ class RaftStateMachine:
         """Apply create_chunk operation to database and index.
 
         Args:
-            command: Dict containing chunk data (with optional idempotency_key)
+            command: Dict containing chunk data (chunk_id, document_id, content, vector, library_id, etc.)
         """
-        chunk_id = command["chunk_id"]
-        idempotency_key = command.get("idempotency_key")
-
-        # Check idempotency key first (if provided)
-        if idempotency_key:
-            existing_key = await self.idempotency_repo.get_by_id(idempotency_key)
-            if existing_key is not None:
-                logger.info(
-                    f"Duplicate create_chunk operation detected (key={idempotency_key}). "
-                    f"Returning existing resource: {existing_key.resource_id}"
-                )
-                return
-
-        # Check if chunk already exists by ID (existing idempotency)
-        existing_chunk = await self.chunk_repo.get_by_id(chunk_id)
-        if existing_chunk is not None:
-            logger.debug(f"Chunk {chunk_id} already exists, skipping create (idempotent)")
-            return
-
-        # Create chunk
         chunk = Chunk(
-            chunk_id=chunk_id,
+            chunk_id=command["chunk_id"],
             document_id=command["document_id"],
             start_offset=command.get("start_offset", 0),
             end_offset=command.get("end_offset", 0),
@@ -161,38 +137,31 @@ class RaftStateMachine:
             created_at=_parse_datetime(command.get("created_at")),
         )
 
+        # Check if chunk already exists (idempotency)
+        existing = await self.chunk_repo.get_by_id(chunk.chunk_id)
+        if existing is not None:
+            logger.debug(f"Chunk {chunk.chunk_id} already exists, skipping create (idempotent)")
+            return
+
         # Create chunk in database
         await self.chunk_repo.create(chunk)
 
         # Add chunk_id to document's chunk list
-        await self.document_repo.add_chunk_id(DocumentId(chunk.document_id), chunk_id)
+        await self.document_repo.add_chunk_id(DocumentId(chunk.document_id), chunk.chunk_id)
 
         # Add to vector index if IndexManager is available
         if self.index_manager and "library_id" in command:
             try:
                 index = await self.index_manager.get_index(command["library_id"])
-                index.insert(chunk_id, chunk.vector)
+                index.insert(chunk.chunk_id, chunk.vector)
                 logger.info(
-                    f"Created chunk {chunk_id} and added to index for library {command['library_id']}"
+                    f"Created chunk {chunk.chunk_id} and added to index for library {command['library_id']}"
                 )
             except Exception as e:
-                logger.error(f"Failed to add chunk {chunk_id} to index: {e}")
+                logger.error(f"Failed to add chunk {chunk.chunk_id} to index: {e}")
                 # Don't fail the entire operation if index update fails
         else:
-            logger.info(f"Created chunk {chunk_id} (no index update)")
-
-        # Store idempotency key (if provided)
-        if idempotency_key:
-            try:
-                await self.idempotency_repo.store(
-                    key=idempotency_key,
-                    operation="create_chunk",
-                    resource_id=chunk_id,
-                    ttl_hours=24,
-                )
-                logger.debug(f"Stored idempotency key: {idempotency_key}")
-            except Exception as e:
-                logger.warning(f"Failed to store idempotency key {idempotency_key}: {e}")
+            logger.info(f"Created chunk {chunk.chunk_id} (no index update)")
 
     async def _apply_update_chunk(self, command: dict[str, Any]) -> None:
         """Apply update_chunk operation to database.
@@ -244,30 +213,10 @@ class RaftStateMachine:
         """Apply create_document operation to database.
 
         Args:
-            command: Dict containing document data (with optional idempotency_key)
+            command: Dict containing document data
         """
-        document_id = command["document_id"]
-        idempotency_key = command.get("idempotency_key")
-
-        # Check idempotency key first (if provided)
-        if idempotency_key:
-            existing_key = await self.idempotency_repo.get_by_id(idempotency_key)
-            if existing_key is not None:
-                logger.info(
-                    f"Duplicate create_document operation detected (key={idempotency_key}). "
-                    f"Returning existing resource: {existing_key.resource_id}"
-                )
-                return
-
-        # Check if document already exists by ID (existing idempotency)
-        existing_doc = await self.document_repo.get_by_id(document_id)
-        if existing_doc is not None:
-            logger.debug(f"Document {document_id} already exists, skipping create (idempotent)")
-            return
-
-        # Create document
         document = Document(
-            document_id=document_id,
+            document_id=command["document_id"],
             library_id=command["library_id"],
             title=command.get("title", ""),
             content=command.get("content", ""),
@@ -276,23 +225,16 @@ class RaftStateMachine:
             created_at=_parse_datetime(command.get("created_at")),
         )
 
-        await self.document_repo.create(document)
-        logger.info(f"Created document {document_id}")
+        # Check if document already exists (idempotency)
+        existing = await self.document_repo.get_by_id(document.document_id)
+        if existing is not None:
+            logger.debug(
+                f"Document {document.document_id} already exists, " f"skipping create (idempotent)"
+            )
+            return
 
-        # Store idempotency key (if provided)
-        if idempotency_key:
-            try:
-                await self.idempotency_repo.store(
-                    key=idempotency_key,
-                    operation="create_document",
-                    resource_id=document_id,
-                    ttl_hours=24,
-                )
-                logger.debug(f"Stored idempotency key: {idempotency_key}")
-            except Exception as e:
-                # Don't fail the operation if idempotency key storage fails
-                # (the document is already created, which is what matters)
-                logger.warning(f"Failed to store idempotency key {idempotency_key}: {e}")
+        await self.document_repo.create(document)
+        logger.info(f"Created document {document.document_id}")
 
     async def _apply_update_document(self, command: dict[str, Any]) -> None:
         """Apply update_document operation to database.
@@ -342,30 +284,10 @@ class RaftStateMachine:
         """Apply create_library operation to database.
 
         Args:
-            command: Dict containing library data (with optional idempotency_key)
+            command: Dict containing library data
         """
-        library_id = command["library_id"]
-        idempotency_key = command.get("idempotency_key")
-
-        # Check idempotency key first (if provided)
-        if idempotency_key:
-            existing_key = await self.idempotency_repo.get_by_id(idempotency_key)
-            if existing_key is not None:
-                logger.info(
-                    f"Duplicate create_library operation detected (key={idempotency_key}). "
-                    f"Returning existing resource: {existing_key.resource_id}"
-                )
-                return
-
-        # Check if library already exists by ID (existing idempotency)
-        existing_lib = await self.library_repo.get_by_id(library_id)
-        if existing_lib is not None:
-            logger.debug(f"Library {library_id} already exists, skipping create (idempotent)")
-            return
-
-        # Create library
         library = Library(
-            library_id=library_id,
+            library_id=command["library_id"],
             name=command["name"],
             description=command.get("description", ""),
             vector_dimension=command.get("vector_dimension", 384),
@@ -375,21 +297,16 @@ class RaftStateMachine:
             created_at=_parse_datetime(command.get("created_at")),
         )
 
-        await self.library_repo.create(library)
-        logger.info(f"Created library {library_id}")
+        # Check if library already exists (idempotency)
+        existing = await self.library_repo.get_by_id(library.library_id)
+        if existing is not None:
+            logger.debug(
+                f"Library {library.library_id} already exists, " f"skipping create (idempotent)"
+            )
+            return
 
-        # Store idempotency key (if provided)
-        if idempotency_key:
-            try:
-                await self.idempotency_repo.store(
-                    key=idempotency_key,
-                    operation="create_library",
-                    resource_id=library_id,
-                    ttl_hours=24,
-                )
-                logger.debug(f"Stored idempotency key: {idempotency_key}")
-            except Exception as e:
-                logger.warning(f"Failed to store idempotency key {idempotency_key}: {e}")
+        await self.library_repo.create(library)
+        logger.info(f"Created library {library.library_id}")
 
     async def _apply_update_library(self, command: dict[str, Any]) -> None:
         """Apply update_library operation to database.

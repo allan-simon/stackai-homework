@@ -306,12 +306,6 @@ docker/                  # Docker configs
 
 ---
 
-## Known Limitations
-
-**Orphaned Documents:** If document ingestion fails after creating a document but before adding chunks, the empty document remains in the database. A background cleanup service could detect and remove documents with no chunks after a grace period (e.g., 1 hour), but this is not currently implemented. Manual cleanup via DELETE `/api/v1/documents/{id}` is required.
-
----
-
 ## Summary
 
 - 87% coverage, 96 tests including 33 chaos tests

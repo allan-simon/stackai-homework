@@ -144,7 +144,7 @@ class TestSchemaMigrations:
                 "SELECT value FROM _schema_metadata WHERE key = 'schema_version'"
             )
             row = await cursor.fetchone()
-            assert row[0] == "2025-12-17-02-00-00"  # Latest migration timestamp
+            assert row[0] == "2025-01-20-14-00-00"  # Latest migration timestamp
 
             # Verify count columns are gone
             cursor = await conn.execute("PRAGMA table_info(libraries)")
@@ -167,7 +167,7 @@ class TestSchemaMigrations:
                 "SELECT value FROM _schema_metadata WHERE key = 'schema_version'"
             )
             row = await cursor.fetchone()
-            assert row[0] == "2025-12-17-02-00-00"  # Latest migration timestamp
+            assert row[0] == "2025-01-20-14-00-00"  # Latest migration timestamp
 
             # Verify count columns don't exist (fresh v2 schema)
             cursor = await conn.execute("PRAGMA table_info(libraries)")

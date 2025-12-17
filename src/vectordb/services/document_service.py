@@ -43,14 +43,13 @@ class DocumentService:
         self.write_coordinator = write_coordinator
 
     async def create_document(
-        self, library_id: str, create_data: DocumentCreate, idempotency_key: str | None = None
+        self, library_id: str, create_data: DocumentCreate
     ) -> DocumentResponse:
         """Create a new document with validation.
 
         Args:
             library_id: Library ID from URL path
             create_data: Document creation data
-            idempotency_key: Optional idempotency key to prevent duplicate operations on retry
 
         Returns:
             Created document response
@@ -98,7 +97,6 @@ class DocumentService:
                 "content": document.content,
                 "metadata": document.metadata,
                 "created_at": document.created_at.isoformat(),
-                "idempotency_key": idempotency_key,
             }
 
             # Replicate through Raft consensus
