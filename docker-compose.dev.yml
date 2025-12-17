@@ -30,7 +30,7 @@ services:
       - LOG_LEVEL=DEBUG
       - PYTHONA SYNCIODEBUG=1
       - CORS_ORIGINS=*
-      - COHERE_API_KEY=${COHERE_API_KEY:-***REMOVED***}
+      - COHERE_API_KEY=${COHERE_API_KEY}
       # Raft Configuration
       - RAFT_NODE_ID=node-1
       - RAFT_NODES=node-1@node-1:8000,node-2@node-2:8000,node-3@node-3:8000
@@ -72,7 +72,7 @@ services:
       - DATABASE_WAL_MODE=true
       - LOG_LEVEL=INFO
       - CORS_ORIGINS=*
-      - COHERE_API_KEY=${COHERE_API_KEY:-***REMOVED***}
+      - COHERE_API_KEY=${COHERE_API_KEY}
       # Raft Configuration
       - PYTHONASYNCIODEBUG=1
       - RAFT_NODE_ID=node-2
@@ -115,7 +115,7 @@ services:
       - DATABASE_WAL_MODE=true
       - LOG_LEVEL=INFO
       - CORS_ORIGINS=*
-      - COHERE_API_KEY=${COHERE_API_KEY:-***REMOVED***}
+      - COHERE_API_KEY=${COHERE_API_KEY}
       # Raft Configuration
       - PYTHONASYNCIODEBUG=1
       - RAFT_NODE_ID=node-3
