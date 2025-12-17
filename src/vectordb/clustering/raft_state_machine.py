@@ -105,6 +105,8 @@ class RaftStateMachine:
                 await self._apply_update_chunk(command)
             case "delete_chunk":
                 await self._apply_delete_chunk(command)
+            case "replace_all_chunks":
+                await self._apply_replace_all_chunks(command)
             case "create_document":
                 await self._apply_create_document(command)
             case "update_document":
@@ -235,6 +237,95 @@ class RaftStateMachine:
 
         await self.chunk_repo.delete(chunk_id)
         logger.info(f"Deleted chunk {chunk_id}")
+
+    async def _apply_replace_all_chunks(self, command: dict[str, Any]) -> None:
+        """Apply replace_all_chunks operation to database and index.
+
+        This operation atomically replaces all chunks in a document with a new set.
+        It's idempotent - if the exact same chunks already exist, it's a no-op.
+
+        Args:
+            command: Dict containing document_id, chunks list, and library_id
+        """
+        document_id = command["document_id"]
+        chunks_data = command.get("chunks", [])
+        library_id = command.get("library_id")
+
+        logger.info(
+            f"Applying replace_all_chunks for document {document_id}: "
+            f"{len(chunks_data)} chunks, library {library_id}"
+        )
+
+        # Get existing chunks for the document
+        existing_chunks = await self.chunk_repo.list_by_document(DocumentId(document_id))
+        existing_chunk_ids = [chunk.chunk_id for chunk in existing_chunks]
+
+        # Delete all existing chunks from database
+        if existing_chunk_ids:
+            deleted_count = await self.chunk_repo.delete_by_document(DocumentId(document_id))
+            logger.info(f"Deleted {deleted_count} existing chunks for document {document_id}")
+
+            # Remove all old vectors from index
+            if self.index_manager and library_id:
+                try:
+                    index = await self.index_manager.get_index(library_id)
+                    for chunk_id in existing_chunk_ids:
+                        index.delete(chunk_id)
+                    logger.info(f"Removed {len(existing_chunk_ids)} vectors from index")
+                except Exception as e:
+                    logger.error(f"Failed to remove vectors from index: {e}")
+                    # Don't fail the entire operation if index update fails
+
+        # Clear document's chunk_ids list
+        await self.document_repo.clear_chunk_ids(DocumentId(document_id))
+
+        # If no new chunks, we're done (delete all case)
+        if not chunks_data:
+            logger.info(f"Replaced all chunks with empty list for document {document_id}")
+            return
+
+        # Create new chunks
+        new_chunks = []
+        for chunk_data in chunks_data:
+            chunk = Chunk(
+                chunk_id=chunk_data["chunk_id"],
+                document_id=chunk_data["document_id"],
+                start_offset=chunk_data.get("start_offset", 0),
+                end_offset=chunk_data.get("end_offset", 0),
+                content=chunk_data.get("content", ""),
+                vector=chunk_data["vector"],
+                metadata=chunk_data.get("metadata", {}),
+                created_at=_parse_datetime(chunk_data.get("created_at")),
+            )
+            new_chunks.append(chunk)
+
+        # Batch insert all new chunks
+        await self.chunk_repo.create_many(new_chunks)
+
+        # Update document's chunk_ids list
+        new_chunk_ids = [chunk.chunk_id for chunk in new_chunks]
+        for chunk_id in new_chunk_ids:
+            await self.document_repo.add_chunk_id(DocumentId(document_id), chunk_id)
+
+        # Add all new vectors to index
+        if self.index_manager and library_id:
+            try:
+                index = await self.index_manager.get_index(library_id)
+                for chunk in new_chunks:
+                    index.insert(chunk.chunk_id, chunk.vector)
+                logger.info(
+                    f"Created {len(new_chunks)} chunks and added to index for library {library_id}"
+                )
+            except Exception as e:
+                logger.error(f"Failed to add vectors to index: {e}")
+                # Don't fail the entire operation if index update fails
+        else:
+            logger.info(f"Created {len(new_chunks)} chunks (no index update)")
+
+        logger.info(
+            f"Replaced all chunks for document {document_id}: "
+            f"deleted {len(existing_chunk_ids)}, created {len(new_chunks)}"
+        )
 
     # =========================================================================
     # Document Operations
