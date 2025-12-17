@@ -54,11 +54,15 @@
             <!-- Cluster Status -->
             <x-cluster-status class="block mb-8">
                 <div class="bg-white rounded-lg shadow p-6">
-                    <h3 class="text-lg font-semibold text-gray-900 mb-4">Cluster Status</h3>
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-lg font-semibold text-gray-900">Cluster Status</h3>
+                        <span id="cluster-last-update" class="text-xs text-gray-400"></span>
+                    </div>
                     <div id="cluster-status-content"
                          hx-get="/web/html/dashboard/cluster-status"
                          hx-trigger="load"
-                         hx-swap="innerHTML">
+                         hx-swap="innerHTML transition:true"
+                         class="transition-opacity duration-200">
                         <div class="flex items-center justify-center py-4">
                             <svg class="animate-spin h-6 w-6 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
@@ -115,6 +119,13 @@
 
     <!-- HTMX Error Handler -->
     <script>
+        // Update timestamp helper
+        function updateTimestamp() {
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString();
+            document.getElementById('cluster-last-update').textContent = 'Updated: ' + timeStr;
+        }
+
         // Handle HTMX errors for dashboard stats
         document.body.addEventListener('htmx:responseError', function(event) {
             const target = event.detail.target;
@@ -122,6 +133,27 @@
                 target.innerHTML = '<x-error class="block text-center py-8 text-red-600"><p class="font-semibold">Failed to load dashboard statistics</p><p class="text-sm mt-2">Please refresh the page or check your connection.</p></x-error>';
             } else if (target.id === 'cluster-status-content') {
                 target.innerHTML = '<div class="text-center py-4"><span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-red-100 text-red-800">⚠️ Connection Error</span><p class="text-xs text-gray-500 mt-2">Unable to reach cluster API</p></div>';
+            }
+        });
+
+        // Update timestamp when cluster status loads
+        document.body.addEventListener('htmx:afterSwap', function(event) {
+            if (event.detail.target.id === 'cluster-status-content') {
+                updateTimestamp();
+            }
+        });
+
+        // Add visual feedback before cluster status refresh
+        document.body.addEventListener('htmx:beforeRequest', function(event) {
+            if (event.detail.target.id === 'cluster-status-content') {
+                event.detail.target.style.opacity = '0.6';
+            }
+        });
+
+        // Restore opacity after content loaded
+        document.body.addEventListener('htmx:afterSettle', function(event) {
+            if (event.detail.target.id === 'cluster-status-content') {
+                event.detail.target.style.opacity = '1';
             }
         });
 
