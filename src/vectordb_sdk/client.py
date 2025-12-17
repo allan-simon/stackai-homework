@@ -676,6 +676,71 @@ class VectorDBClient:
 
         return await self._retry_on_leader_change(_with_retry)
 
+    async def replace_all_chunks(
+        self,
+        document_id: str,
+        chunks: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        """Replace all chunks in a document with a new set of chunks.
+
+        This is an atomic operation that validates all chunks first, then deletes
+        all existing chunks and creates the new ones. If validation fails for any
+        chunk, no changes are made.
+
+        Args:
+            document_id: Document ID
+            chunks: List of chunk dicts, each containing:
+                - start_offset: Start character position in document
+                - end_offset: End character position in document
+                - vector: Embedding vector
+                - metadata: Optional additional metadata
+
+        Returns:
+            List of created chunk responses with chunk_ids and timestamps
+
+        Example:
+            >>> chunks = [
+            ...     {
+            ...         "start_offset": 0,
+            ...         "end_offset": 100,
+            ...         "vector": [0.1, 0.2, 0.3],
+            ...         "metadata": {"chunk_index": 0}
+            ...     },
+            ...     {
+            ...         "start_offset": 101,
+            ...         "end_offset": 200,
+            ...         "vector": [0.4, 0.5, 0.6],
+            ...         "metadata": {"chunk_index": 1}
+            ...     }
+            ... ]
+            >>> await client.replace_all_chunks(document_id, chunks)
+        """
+        if not self._client:
+            raise VectorDBConnectionError("Client not initialized. Use async context manager.")
+
+        payload = {"chunks": chunks}
+
+        async def _operation() -> list[dict[str, Any]]:
+            try:
+                response = await self.client.put(
+                    f"/api/v1/documents/{document_id}/chunks",
+                    json=payload,
+                )
+                response.raise_for_status()
+                result: list[dict[str, Any]] = response.json()
+                return result
+            except httpx.HTTPStatusError as e:
+                self._handle_error(e.response)
+            except httpx.RequestError as e:
+                raise VectorDBConnectionError(f"Connection error: {e}")
+
+        # Wrap with retry logic, then leader failover
+        # No idempotency key needed for PUT (naturally idempotent)
+        async def _with_retry() -> list[dict[str, Any]]:
+            return await retry_with_backoff(_operation, self.retry_config, idempotency_key=None)
+
+        return await self._retry_on_leader_change(_with_retry)
+
     async def get_chunk(self, chunk_id: str) -> dict[str, Any]:
         """Get chunk by ID.
 

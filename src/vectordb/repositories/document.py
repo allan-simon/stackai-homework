@@ -218,6 +218,21 @@ class DocumentRepository(BaseRepository[Document]):
             document.chunk_ids.remove(chunk_id)
             await self.update(document)
 
+    async def clear_chunk_ids(self, document_id: DocumentId) -> None:
+        """Clear all chunk IDs from a document's chunk list.
+
+        Args:
+            document_id: ID of the document
+        """
+        # Get current document
+        document = await self.get_by_id(document_id)
+        if document is None:
+            raise ValueError(f"Document {document_id} not found")
+
+        # Clear chunk_ids list
+        document.chunk_ids = []
+        await self.update(document)
+
     async def count_by_library(self, library_id: LibraryId) -> int:
         """Count documents in a library.
 

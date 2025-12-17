@@ -62,6 +62,40 @@ class ChunkCreate(ChunkBase):
     )
 
 
+class ChunkBatchReplace(BaseModel):
+    """Schema for replacing all chunks in a document.
+
+    Used for PUT /documents/{document_id}/chunks endpoint.
+    Replaces all existing chunks with the provided list.
+    Empty list will delete all chunks.
+    """
+
+    chunks: list[ChunkCreate] = Field(
+        ..., description="List of chunks to replace existing chunks with"
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "chunks": [
+                    {
+                        "start_offset": 0,
+                        "end_offset": 58,
+                        "vector": [0.1, 0.2, 0.3],
+                        "metadata": {"chunk_index": 0, "section_title": "Introduction"},
+                    },
+                    {
+                        "start_offset": 58,
+                        "end_offset": 120,
+                        "vector": [0.4, 0.5, 0.6],
+                        "metadata": {"chunk_index": 1, "section_title": "Getting Started"},
+                    },
+                ]
+            }
+        }
+    )
+
+
 class ChunkUpdate(BaseModel):
     """Schema for updating an existing chunk.
 

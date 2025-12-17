@@ -6,7 +6,7 @@ from typing import Optional
 from ..clustering.raft_write_coordinator import RaftWriteCoordinator
 from ..domain.exceptions import ResourceNotFoundError, ValidationError
 from ..domain.models.chunk import Chunk
-from ..domain.schemas.chunk import ChunkCreate, ChunkResponse, ChunkUpdate
+from ..domain.schemas.chunk import ChunkBatchReplace, ChunkCreate, ChunkResponse, ChunkUpdate
 from ..domain.schemas.common import PaginatedResponse, PaginationMetadata
 from ..domain.types import DocumentId
 from ..repositories.chunk import ChunkRepository
@@ -147,6 +147,160 @@ class ChunkService:
             )
 
         return await self._to_response(created)
+
+    async def replace_all_chunks(
+        self, document_id: str, batch_data: ChunkBatchReplace
+    ) -> list[ChunkResponse]:
+        """Replace all chunks in a document with new chunks.
+
+        This is an atomic operation: all chunks are validated first, then
+        all old chunks are deleted, then all new chunks are created.
+        If any validation fails, no changes are made.
+
+        Args:
+            document_id: Document ID from URL path
+            batch_data: Batch of chunks to replace existing chunks with
+
+        Returns:
+            List of created chunk responses (empty if batch_data.chunks is empty)
+
+        Raises:
+            ResourceNotFoundError: If document does not exist
+            ValidationError: If any chunk validation fails
+            NotLeaderError: If Raft is enabled and this node is not the leader
+        """
+        # Validate document exists
+        document = await self.document_repo.get_by_id(document_id)
+        if document is None:
+            raise ResourceNotFoundError("Document", document_id)
+
+        # Get library to validate vector dimension
+        library = await self.library_repo.get_by_id(document.library_id)
+        if library is None:
+            raise ResourceNotFoundError("Library", document.library_id)
+
+        # Validate ALL chunks first (fail fast before any writes)
+        for i, chunk_data in enumerate(batch_data.chunks):
+            # Validate vector dimension
+            if len(chunk_data.vector) != library.vector_dimension:
+                raise ValidationError(
+                    f"Chunk {i}: Vector dimension {len(chunk_data.vector)} does not match library dimension {library.vector_dimension}",
+                    field=f"chunks[{i}].vector",
+                )
+
+            # Validate offsets
+            if chunk_data.start_offset < 0 or chunk_data.end_offset <= chunk_data.start_offset:
+                raise ValidationError(
+                    f"Chunk {i}: Invalid offsets, end_offset must be greater than start_offset",
+                    field=f"chunks[{i}].offsets",
+                )
+
+        # Create new chunk domain models for Raft or direct creation
+        new_chunks = []
+        for chunk_data in batch_data.chunks:
+            chunk = Chunk.create(
+                document_id=DocumentId(document_id),
+                start_offset=chunk_data.start_offset,
+                end_offset=chunk_data.end_offset,
+                vector=chunk_data.vector,
+                metadata=chunk_data.metadata,
+            )
+            new_chunks.append(chunk)
+
+        # Route through Raft if coordinator is available
+        if self.write_coordinator:
+            logger.info(
+                f"Routing replace_all_chunks through Raft: {document_id}, {len(new_chunks)} chunks"
+            )
+
+            # Prepare command for Raft log entry
+            chunks_data = []
+            for chunk in new_chunks:
+                chunks_data.append(
+                    {
+                        "chunk_id": chunk.chunk_id,
+                        "document_id": chunk.document_id,
+                        "start_offset": chunk.start_offset,
+                        "end_offset": chunk.end_offset,
+                        "content": chunk.content,
+                        "vector": chunk.vector,
+                        "metadata": chunk.metadata,
+                        "created_at": chunk.created_at.isoformat(),
+                    }
+                )
+
+            command = {
+                "document_id": document_id,
+                "chunks": chunks_data,
+                "library_id": document.library_id,
+            }
+
+            # Replicate through Raft consensus
+            await self.write_coordinator.write(
+                command_type="replace_all_chunks",
+                command=command,
+            )
+
+            # After commit, fetch created chunks from repository
+            created_chunks = await self.chunk_repo.list_by_document(DocumentId(document_id))
+
+            logger.info(
+                f"Replaced all chunks for document {document_id} via Raft: "
+                f"created {len(created_chunks)} chunks"
+            )
+        else:
+            # Single-node mode: Direct database write
+            logger.debug(
+                f"Replacing all chunks directly (no Raft): {document_id}, {len(new_chunks)} chunks"
+            )
+
+            # Get existing chunks for index removal
+            existing_chunks = await self.chunk_repo.list_by_document(DocumentId(document_id))
+            existing_chunk_ids = [chunk.chunk_id for chunk in existing_chunks]
+
+            # Delete all existing chunks from database
+            deleted_count = await self.chunk_repo.delete_by_document(DocumentId(document_id))
+            logger.info(f"Deleted {deleted_count} existing chunks for document {document_id}")
+
+            # Remove all old vectors from index
+            if existing_chunk_ids:
+                index = await self.index_manager.get_index(document.library_id)
+                for chunk_id in existing_chunk_ids:
+                    index.delete(chunk_id)
+                logger.info(f"Removed {len(existing_chunk_ids)} vectors from index")
+
+            # Clear document's chunk_ids list
+            await self.document_repo.clear_chunk_ids(DocumentId(document_id))
+
+            # If empty list, we're done (delete all chunks case)
+            if not new_chunks:
+                logger.info(f"Replaced all chunks with empty list for document {document_id}")
+                return []
+
+            # Batch insert all new chunks
+            created_chunks = await self.chunk_repo.create_many(new_chunks)
+
+            # Update document's chunk_ids list
+            new_chunk_ids = [chunk.chunk_id for chunk in created_chunks]
+            for chunk_id in new_chunk_ids:
+                await self.document_repo.add_chunk_id(DocumentId(document_id), chunk_id)
+
+            # Add all new vectors to index
+            index = await self.index_manager.get_index(document.library_id)
+            for chunk in created_chunks:
+                index.insert(chunk.chunk_id, chunk.vector)
+
+            logger.info(
+                f"Replaced all chunks for document {document_id}: "
+                f"deleted {deleted_count}, created {len(created_chunks)}"
+            )
+
+        # Convert to responses
+        responses = []
+        for chunk in created_chunks:
+            responses.append(await self._to_response(chunk))
+
+        return responses
 
     async def get_chunk(self, chunk_id: str) -> ChunkResponse:
         # Use optimized query that extracts content via SQL JOIN + SUBSTR

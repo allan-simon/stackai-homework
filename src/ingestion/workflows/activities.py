@@ -898,18 +898,25 @@ async def index_chunks(embedded_chunks: List[dict[str, Any]], library_id: str) -
                     }
                 )
 
-                # Create chunks with offsets only (NO content)
+                # Batch replace all chunks for this document (faster than individual creates)
+                chunks_payload = []
                 for chunk_dict in doc_chunks:
-                    await client.create_chunk(
-                        document_id=document_id,
-                        start_offset=chunk_dict["start_offset"],
-                        end_offset=chunk_dict["end_offset"],
-                        vector=chunk_dict["embedding"],
-                        metadata=chunk_dict["metadata"],
+                    chunks_payload.append(
+                        {
+                            "start_offset": chunk_dict["start_offset"],
+                            "end_offset": chunk_dict["end_offset"],
+                            "vector": chunk_dict["embedding"],
+                            "metadata": chunk_dict["metadata"],
+                        }
                     )
 
+                # Use batch endpoint to create all chunks in one request
+                await client.replace_all_chunks(document_id=document_id, chunks=chunks_payload)
+
                 indexed_count += len(doc_chunks)
-                activity.logger.info(f"Indexed {len(doc_chunks)} chunks for document {document_id}")
+                activity.logger.info(
+                    f"Indexed {len(doc_chunks)} chunks for document {document_id} (batch)"
+                )
 
             except Exception as e:
                 activity.logger.error(f"Failed to index chunks for document {document_id}: {e}")
