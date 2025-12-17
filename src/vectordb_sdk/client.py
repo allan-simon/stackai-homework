@@ -182,15 +182,11 @@ class VectorDBClient:
             error_detail = response.text
 
         # Check for Raft "not the leader" error
-        if isinstance(error_detail, str) and "not the leader" in error_detail.lower():
-            # Extract leader_id if present in error message
-            leader_id = None
-            if "current leader:" in error_detail.lower():
-                try:
-                    leader_id = error_detail.split("Current leader:")[-1].strip()
-                except Exception:
-                    pass
-            raise VectorDBNotLeaderError(error_detail, leader_id=leader_id)
+        if isinstance(error_detail, dict) and error_detail.get("error") == "not_leader":
+            # Structured error from API: {'error': 'not_leader', 'message': '...', 'current_leader': 'node-X'}
+            message = error_detail.get("message", "Not the leader")
+            leader_id = error_detail.get("current_leader")  # Direct field from API
+            raise VectorDBNotLeaderError(message, leader_id=leader_id)
 
         if response.status_code == 404:
             raise VectorDBNotFoundError(error_detail)

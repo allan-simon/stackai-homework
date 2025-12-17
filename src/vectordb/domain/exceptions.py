@@ -78,3 +78,19 @@ class ConcurrencyError(VectorDBException):
 
     def __init__(self, message: str):
         super().__init__(f"Concurrency error: {message}")
+
+
+class NotLeaderError(VectorDBException):
+    """Raised when a write operation is attempted on a non-leader node in a Raft cluster.
+
+    The client should retry the operation on the current leader node.
+    """
+
+    def __init__(self, current_leader: str | None = None, message: str | None = None):
+        self.current_leader = current_leader
+        if message:
+            super().__init__(message)
+        elif current_leader:
+            super().__init__(f"This node is not the leader. Current leader: {current_leader}")
+        else:
+            super().__init__("This node is not the leader. Leader unknown.")
