@@ -64,6 +64,9 @@ resource "kubectl_manifest" "vectordb_config_s3" {
       # Comma-separated list of VectorDB nodes for leader discovery and failover
       VECTORDB_URL = "http://vectordb-raft-0.vectordb-raft-headless:8000,http://vectordb-raft-1.vectordb-raft-headless:8000,http://vectordb-raft-2.vectordb-raft-headless:8000"
 
+      # VectorDB API URL for ingestion worker (same as VECTORDB_URL but used by activities.py)
+      VECTORDB_API_URL = "http://vectordb-raft-0.vectordb-raft-headless:8000,http://vectordb-raft-1.vectordb-raft-headless:8000,http://vectordb-raft-2.vectordb-raft-headless:8000"
+
       # S3 Configuration - automatically set by Terraform
       AWS_S3_BUCKET = aws_s3_bucket.ingestion_uploads.bucket
       AWS_S3_PREFIX = "uploads/"
@@ -117,7 +120,7 @@ resource "kubectl_manifest" "temporal_worker_deployment" {
               name            = "worker"
               image           = "730100657422.dkr.ecr.eu-west-1.amazonaws.com/vectordb-staging:staging-latest"
               imagePullPolicy = "Always"
-              command         = ["uv", "run", "python", "-m", "vectordb.workflows.worker"]
+              command         = ["uv", "run", "python", "-m", "ingestion.workflows.worker"]
 
               envFrom = [
                 {
@@ -132,8 +135,9 @@ resource "kubectl_manifest" "temporal_worker_deployment" {
                   name = "COHERE_API_KEY"
                   valueFrom = {
                     secretKeyRef = {
-                      name = "vectordb-secrets"
-                      key  = "cohere-api-key"
+                      name     = "vectordb-secrets"
+                      key      = "cohere-api-key"
+                      optional = true
                     }
                   }
                 },
