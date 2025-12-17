@@ -641,6 +641,16 @@ async def generate_embeddings(chunked_files: List[dict[str, Any]]) -> EmbeddingR
 
     activity.logger.info(f"Generating embeddings for chunks from {len(chunked_files)} files")
 
+    # Check if Cohere API key is available
+    if not settings.cohere_api_key:
+        activity.logger.warning("COHERE_API_KEY not set, skipping embedding generation")
+        return EmbeddingResult(
+            embedded_chunks=[],
+            total_embeddings=0,
+            failed_chunks=[],
+            chunks_processed=0,
+        )
+
     # Initialize Cohere client
     co = cohere.Client(settings.cohere_api_key)
 
