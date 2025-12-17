@@ -148,15 +148,6 @@ Prometheus metrics to track:
 
 ---
 
-## Rollout Plan
-
-1. **Week 1:** Idempotency keys (backward compatible)
-2. **Week 2:** SDK with auto-generated keys
-3. **Week 3:** Extended retry scope
-4. **Week 4:** Orphaned document cleanup (dry-run first)
-
----
-
 ## FAQ
 
 **Q: Why 24h TTL for idempotency keys?**
