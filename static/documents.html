@@ -34,55 +34,16 @@
                     <h2 class="text-3xl font-bold text-gray-900 mb-2" id="library-name-header">Library Documents</h2>
                     <p class="text-gray-600">Browse and search documents in this library</p>
                 </div>
-                <a href="/web/static/libraries.html" class="text-blue-600 hover:text-blue-800 font-medium">
-                    ← Back to Libraries
-                </a>
+                <div class="flex gap-4">
+                    <a href="#" id="search-page-link" class="bg-blue-600 hover:bg-blue-700 text-white font-medium px-4 py-2 rounded-md transition">
+                        🔍 Search Library
+                    </a>
+                    <a href="/web/static/libraries.html" class="text-blue-600 hover:text-blue-800 font-medium">
+                        ← Back to Libraries
+                    </a>
+                </div>
             </div>
         </x-page-header>
-
-        <!-- Search Section -->
-        <x-search-section class="block bg-white rounded-lg shadow p-6 mb-8">
-            <h3 class="text-xl font-semibold text-gray-900 mb-4">Search Documents</h3>
-            <form id="search-form" class="space-y-4">
-                <div class="flex gap-4">
-                    <input
-                        type="text"
-                        id="search-query"
-                        name="query"
-                        placeholder="Enter your search query (semantic search with embeddings)..."
-                        class="flex-1 px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                    />
-                    <button
-                        type="submit"
-                        class="bg-blue-600 hover:bg-blue-700 text-white font-medium px-6 py-2 rounded-md transition disabled:bg-gray-400 disabled:cursor-not-allowed"
-                        id="search-button"
-                    >
-                        Search
-                    </button>
-                    <button
-                        type="button"
-                        id="clear-search"
-                        class="bg-gray-500 hover:bg-gray-600 text-white font-medium px-6 py-2 rounded-md transition hidden"
-                    >
-                        Clear
-                    </button>
-                </div>
-                <div class="flex items-center gap-4">
-                    <label class="flex items-center text-sm text-gray-600">
-                        <span class="mr-2">Results:</span>
-                        <input
-                            type="number"
-                            id="search-k"
-                            name="k"
-                            value="10"
-                            min="1"
-                            max="100"
-                            class="w-20 px-2 py-1 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500"
-                        />
-                    </label>
-                </div>
-            </form>
-        </x-search-section>
 
         <!-- Upload Documents Section -->
         <x-upload-section class="block bg-white rounded-lg shadow p-6 mb-8">
@@ -202,95 +163,14 @@
         document.getElementById('library-name-header').textContent = libraryName;
         document.getElementById('library-subtitle').textContent = libraryName;
 
+        // Set search page link
+        document.getElementById('search-page-link').href = `/web/static/search.html?library_id=${libraryId}&library_name=${encodeURIComponent(libraryName)}`;
+
         // Add library_id to HTMX request
         document.body.addEventListener('htmx:configRequest', (event) => {
             if (event.detail.path === '/web/html/documents') {
                 event.detail.parameters.library_id = libraryId;
             }
-        });
-
-        // Handle search form submission
-        document.getElementById('search-form').addEventListener('submit', async (e) => {
-            e.preventDefault();
-
-            const query = document.getElementById('search-query').value.trim();
-            if (!query) return;
-
-            const k = parseInt(document.getElementById('search-k').value);
-            const searchButton = document.getElementById('search-button');
-            const contentContainer = document.getElementById('content-container');
-            const contentTitle = document.getElementById('content-title');
-            const clearButton = document.getElementById('clear-search');
-
-            // Show loading state
-            searchButton.disabled = true;
-            searchButton.textContent = 'Searching...';
-            contentContainer.innerHTML = '<x-loading class="block text-center py-8 text-gray-500">Searching documents...</x-loading>';
-
-            try {
-                // Call search API
-                const response = await fetch(`/api/v1/libraries/${libraryId}/search/text`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify({
-                        query: query,
-                        k: k
-                    })
-                });
-
-                if (!response.ok) {
-                    throw new Error(`Search failed: ${response.statusText}`);
-                }
-
-                const searchResults = await response.json();
-
-                // Update UI
-                contentTitle.textContent = 'Search Results';
-                clearButton.classList.remove('hidden');
-
-                // Render search results via HTMX endpoint
-                const renderResponse = await fetch('/web/html/search-results', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify({
-                        results: searchResults.results,
-                        query: query
-                    })
-                });
-
-                if (renderResponse.ok) {
-                    contentContainer.innerHTML = await renderResponse.text();
-                    document.getElementById('content-count').textContent = `${searchResults.results.length} results`;
-                } else {
-                    throw new Error('Failed to render search results');
-                }
-
-            } catch (error) {
-                contentContainer.innerHTML = `
-                    <x-error-state class="block text-center py-8 text-red-600">
-                        <p class="font-semibold">Search Failed</p>
-                        <p class="text-sm mt-2">${error.message}</p>
-                    </x-error-state>
-                `;
-            } finally {
-                searchButton.disabled = false;
-                searchButton.textContent = 'Search';
-            }
-        });
-
-        // Handle clear search button
-        document.getElementById('clear-search').addEventListener('click', () => {
-            document.getElementById('search-query').value = '';
-            document.getElementById('content-title').textContent = 'All Documents';
-            document.getElementById('content-count').textContent = '';
-            document.getElementById('clear-search').classList.add('hidden');
-
-            // Reload documents list
-            htmx.trigger('#content-container', 'load');
         });
 
         // Handle HTMX errors
