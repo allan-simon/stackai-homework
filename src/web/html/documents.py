@@ -286,7 +286,7 @@ async def render_search_results(request: SearchResultsRequest) -> str:
                 try:
                     dt = datetime.fromtimestamp(value)
                     escaped_value = dt.strftime("%Y-%m-%d")
-                except:
+                except (ValueError, TypeError, OSError):
                     escaped_value = html.escape(str(value))
             else:
                 escaped_value = html.escape(str(value))

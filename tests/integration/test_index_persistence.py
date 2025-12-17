@@ -147,7 +147,9 @@ async def test_recovery_service_recovers_all_libraries(
 
 
 @pytest.mark.asyncio
-async def test_search_works_after_recovery(db, library_repo, chunk_repo, document_repo, populated_library):
+async def test_search_works_after_recovery(
+    db, library_repo, chunk_repo, document_repo, populated_library
+):
     """Test that search works after index recovery from SQLite."""
     library, chunks, _ = populated_library
 
