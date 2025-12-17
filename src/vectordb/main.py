@@ -54,6 +54,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """
     # Configure asyncio debug mode with lower threshold for slow callbacks
     import asyncio
+
     loop = asyncio.get_running_loop()
     loop.set_debug(True)
     loop.slow_callback_duration = 0.01  # 10ms threshold to catch more slow operations

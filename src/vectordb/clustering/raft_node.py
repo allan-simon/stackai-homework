@@ -333,7 +333,9 @@ class RaftNode:
         # Start new timer task
         self._heartbeat_timer = asyncio.create_task(self._heartbeat_timer_task(timeout_seconds))
 
-        logger.info(f"Node {self.node_id}: Heartbeat timer reset to {self.config.heartbeat_interval_ms}ms")
+        logger.info(
+            f"Node {self.node_id}: Heartbeat timer reset to {self.config.heartbeat_interval_ms}ms"
+        )
 
     async def _heartbeat_timer_task(self, timeout_seconds: float) -> None:
         """Async task that waits for heartbeat timeout."""
@@ -358,11 +360,13 @@ class RaftNode:
                 f"(term={self.persistent.current_term})"
             )
 
-            # Reset timer for next heartbeat
-            self._reset_heartbeat_timer()
-
         # Send heartbeats outside the lock to avoid blocking
         await self._send_heartbeats()
+
+        # Reset timer for next heartbeat AFTER sending completes
+        # Bug fix: was calling this before _send_heartbeats(), which cancelled
+        # the current task since self._heartbeat_timer IS this running task!
+        self._reset_heartbeat_timer()
 
     async def _send_heartbeats(self) -> None:
         """Send AppendEntries (heartbeat or log replication) to all followers IN PARALLEL.
@@ -428,9 +432,13 @@ class RaftNode:
         ) -> tuple["RaftNodeConfig", Any]:
             """Send AppendEntries RPC to a single peer and return (peer, response)."""
             try:
-                logger.info(f"Node {self.node_id}: [START] Sending AppendEntries to {peer.node_id} at {peer.get_url()}")
+                logger.info(
+                    f"Node {self.node_id}: [START] Sending AppendEntries to {peer.node_id} at {peer.get_url()}"
+                )
                 response = await rpc_client.send_append_entries(peer.get_url(), request)
-                logger.info(f"Node {self.node_id}: [SUCCESS] Got AppendEntries response from {peer.node_id}: {response}")
+                logger.info(
+                    f"Node {self.node_id}: [SUCCESS] Got AppendEntries response from {peer.node_id}: {response}"
+                )
                 return (peer, response)
             except Exception as e:
                 logger.warning(
@@ -438,10 +446,14 @@ class RaftNode:
                 )
                 return (peer, None)
             finally:
-                logger.info(f"Node {self.node_id}: [FINALLY] send_append_entries_to_peer({peer.node_id}) returning")
+                logger.info(
+                    f"Node {self.node_id}: [FINALLY] send_append_entries_to_peer({peer.node_id}) returning"
+                )
 
         # Send all AppendEntries RPCs in parallel - use gather() since we fixed lock issues
-        logger.info(f"Node {self.node_id}: Sending AppendEntries to {len(requests_to_send)} peers in parallel")
+        logger.info(
+            f"Node {self.node_id}: Sending AppendEntries to {len(requests_to_send)} peers in parallel"
+        )
 
         # DEBUG: Inspect current tasks before gather
         all_tasks = asyncio.all_tasks()
@@ -458,7 +470,9 @@ class RaftNode:
                 logger.info(f"Node {self.node_id}: [LOOP {i}] About to await RPC to {peer.node_id}")
                 try:
                     result = await send_append_entries_to_peer(peer, request)
-                    logger.info(f"Node {self.node_id}: [LOOP {i}] RPC to {peer.node_id} returned: {result}")
+                    logger.info(
+                        f"Node {self.node_id}: [LOOP {i}] RPC to {peer.node_id} returned: {result}"
+                    )
                     responses.append(result)
                     logger.info(f"Node {self.node_id}: [LOOP {i}] Appended result, continuing loop")
                 except Exception as e:
@@ -469,7 +483,9 @@ class RaftNode:
 
             # DEBUG: Inspect tasks after gather
             all_tasks_after = asyncio.all_tasks()
-            logger.info(f"Node {self.node_id}: Currently {len(all_tasks_after)} tasks running after gather")
+            logger.info(
+                f"Node {self.node_id}: Currently {len(all_tasks_after)} tasks running after gather"
+            )
 
             # Process responses
             for result in responses:
@@ -521,7 +537,9 @@ class RaftNode:
                         )
 
                         # Try to advance commit_index
-                        logger.info(f"Node {self.node_id}: Calling _update_commit_index() after successful replication to {peer.node_id}")
+                        logger.info(
+                            f"Node {self.node_id}: Calling _update_commit_index() after successful replication to {peer.node_id}"
+                        )
                         await self._update_commit_index()
                     else:
                         # Failure: decrement next_index and retry
