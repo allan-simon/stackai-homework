@@ -333,14 +333,18 @@ class RaftNode:
         # Start new timer task
         self._heartbeat_timer = asyncio.create_task(self._heartbeat_timer_task(timeout_seconds))
 
-        logger.debug(f"Node {self.node_id}: Heartbeat timer reset")
+        logger.info(
+            f"Node {self.node_id}: Heartbeat timer created (will fire in {timeout_seconds}s)"
+        )
 
     async def _heartbeat_timer_task(self, timeout_seconds: float) -> None:
         """Async task that waits for heartbeat timeout."""
         try:
             await asyncio.sleep(timeout_seconds)
+            logger.info(f"Node {self.node_id}: Heartbeat timer fired!")
             await self._on_heartbeat_timeout()
         except asyncio.CancelledError:
+            logger.info(f"Node {self.node_id}: Heartbeat timer cancelled")
             pass  # Timer was cancelled, this is normal
 
     async def _on_heartbeat_timeout(self) -> None:
