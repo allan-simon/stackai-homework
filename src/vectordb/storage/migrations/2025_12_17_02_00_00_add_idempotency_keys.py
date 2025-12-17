@@ -2,17 +2,8 @@
 
 Timestamp: 2025-12-17-02-00-00
 
-Adds idempotency_keys table to track operation idempotency keys with TTL support.
-This enables clients to safely retry failed requests without creating duplicate resources.
-
-The table stores:
-- idempotency_key: Unique key provided by client (or auto-generated)
-- operation_type: Type of operation (create_document, create_chunk, create_library)
-- resource_id: ID of the created resource
-- created_at: When the key was stored
-- expires_at: When the key expires (default TTL: 24 hours)
-
-This is part of the ingestion fault tolerance improvement series.
+Enables clients to safely retry failed requests without creating duplicate resources.
+Keys expire after 24 hours (configurable TTL).
 """
 
 import logging
@@ -23,13 +14,7 @@ logger = logging.getLogger(__name__)
 
 
 async def migrate_2025_12_17_02_00_00_add_idempotency_keys(conn: aiosqlite.Connection) -> None:
-    """Add idempotency_keys table for preventing duplicate operations on retry.
-
-    Creates a new table to store idempotency keys with the following structure:
-    - Primary key on idempotency_key
-    - Indexes on expires_at (for cleanup) and (operation_type, resource_id) (for lookups)
-    - CHECK constraint on operation_type to ensure valid values
-    """
+    """Add idempotency_keys table with indexes for cleanup and lookups."""
     logger.info("Applying migration: 2025-12-17-02-00-00 (add idempotency_keys table)")
 
     # Create idempotency_keys table
