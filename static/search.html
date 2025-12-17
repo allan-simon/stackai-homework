@@ -36,6 +36,9 @@
                     <p class="text-gray-600" id="library-description">Semantic search powered by embeddings</p>
                 </div>
                 <div class="flex gap-4">
+                    <a href="#" id="ask-page-link" class="bg-purple-600 hover:bg-purple-700 text-white font-medium px-4 py-2 rounded-md transition">
+                        🤔 Ask Questions
+                    </a>
                     <a href="#" id="back-to-documents" class="text-blue-600 hover:text-blue-800 font-medium">
                         ← Back to Documents
                     </a>
@@ -225,8 +228,9 @@
             document.getElementById('library-name-header').textContent = `Search: ${libraryName || 'Library'}`;
             document.getElementById('library-subtitle').textContent = libraryName || 'Library';
 
-            // Set back to documents link
+            // Set navigation links
             document.getElementById('back-to-documents').href = `/web/static/documents.html?library_id=${libraryId}&library_name=${encodeURIComponent(libraryName || '')}`;
+            document.getElementById('ask-page-link').href = `/web/static/ask.html?library_id=${libraryId}&library_name=${encodeURIComponent(libraryName || '')}`;
         }
 
         // Handle advanced search toggle

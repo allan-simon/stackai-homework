@@ -6,6 +6,9 @@ The worker is responsible for:
 3. Polling for tasks on the specified task queue
 4. Executing workflows and activities when triggered
 
+Activities use the VectorDB SDK to interact with the cluster via API,
+not direct database access.
+
 Run this worker as a separate process:
     python -m vectordb.workflows.worker
 """
@@ -47,6 +50,8 @@ async def run_worker() -> None:
 
     The worker runs continuously, polling the Temporal server for tasks
     and executing them when available.
+
+    Activities use the VectorDB SDK to communicate with the cluster via API.
     """
     # Connect to Temporal server
     # Configuration comes from settings (loaded from environment variables)
