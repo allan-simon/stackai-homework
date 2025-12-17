@@ -61,7 +61,7 @@ class TestIndexManager:
         assert isinstance(index, LibraryIndex)  # Now returns LibraryIndex wrapper
         assert isinstance(index._index, FlatIndex)  # Check underlying index type
         assert index.dimension() == 384
-        assert index.size() == 0
+        assert await index.size() == 0
 
     @pytest.mark.asyncio
     async def test_get_index_returns_cached(self, index_manager, mock_library_repo, sample_library):
@@ -129,7 +129,8 @@ class TestIndexManager:
         assert isinstance(index._index, HNSWIndex)  # Check underlying index type
         assert index.dimension() == 1536
 
-    def test_remove_index(self, index_manager, sample_library):
+    @pytest.mark.asyncio
+    async def test_remove_index(self, index_manager, sample_library):
         """Test removing an index from cache."""
         # Create index in cache (now needs to be wrapped in LibraryIndex)
         flat_index = FlatIndex(384)
@@ -138,14 +139,15 @@ class TestIndexManager:
         )
 
         # Remove it
-        removed = index_manager.remove_index(sample_library.library_id)
+        removed = await index_manager.remove_index(sample_library.library_id)
 
         assert removed is True
         assert sample_library.library_id not in index_manager._indexes
 
-    def test_remove_index_not_cached(self, index_manager):
+    @pytest.mark.asyncio
+    async def test_remove_index_not_cached(self, index_manager):
         """Test removing an index that doesn't exist."""
-        removed = index_manager.remove_index("non-existent-id")
+        removed = await index_manager.remove_index("non-existent-id")
         assert removed is False
 
     @pytest.mark.asyncio
@@ -190,7 +192,7 @@ class TestIndexManager:
         await index_manager.get_index(lib2.library_id)
 
         # Check cached
-        cached = index_manager.get_cached_libraries()
+        cached = await index_manager.get_cached_libraries()
 
         assert len(cached) == 2
         assert lib1.library_id in cached
@@ -203,13 +205,13 @@ class TestIndexManager:
 
         # Create an index
         await index_manager.get_index(sample_library.library_id)
-        assert len(index_manager.get_cached_libraries()) == 1
+        assert len(await index_manager.get_cached_libraries()) == 1
 
         # Clear cache
-        count = index_manager.clear_cache()
+        count = await index_manager.clear_cache()
 
         assert count == 1
-        assert len(index_manager.get_cached_libraries()) == 0
+        assert len(await index_manager.get_cached_libraries()) == 0
 
     @pytest.mark.asyncio
     async def test_get_index_info_cached(self, index_manager, mock_library_repo, sample_library):
@@ -220,7 +222,7 @@ class TestIndexManager:
         await index_manager.get_index(sample_library.library_id)
 
         # Get info
-        info = index_manager.get_index_info(sample_library.library_id)
+        info = await index_manager.get_index_info(sample_library.library_id)
 
         assert info is not None
         assert info["library_id"] == sample_library.library_id
@@ -228,9 +230,10 @@ class TestIndexManager:
         assert info["dimension"] == 384
         assert info["cached"] is True
 
-    def test_get_index_info_not_cached(self, index_manager):
+    @pytest.mark.asyncio
+    async def test_get_index_info_not_cached(self, index_manager):
         """Test getting index info for non-cached index."""
-        info = index_manager.get_index_info("non-existent-id")
+        info = await index_manager.get_index_info("non-existent-id")
         assert info is None
 
     @pytest.mark.asyncio
@@ -247,4 +250,4 @@ class TestIndexManager:
         index2 = await index_manager.get_index(sample_library.library_id)
 
         assert index1 is index2
-        assert len(index_manager.get_cached_libraries()) == 1
+        assert len(await index_manager.get_cached_libraries()) == 1
