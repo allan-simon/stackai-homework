@@ -5,8 +5,8 @@ Returns formatted HTML for HTMX consumption
 
 from typing import Any
 
-from fastapi import APIRouter, Query
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
 from ..client import get_vectordb_client
@@ -19,6 +19,16 @@ class SearchResultsRequest(BaseModel):
 
     results: list[dict[str, Any]]
     query: str
+
+
+class TextSearchRequest(BaseModel):
+    """Request body for text search."""
+
+    library_id: str
+    query_text: str
+    k: int = 10
+    filters: dict[str, Any] | None = None
+    include_vectors: bool = False
 
 
 @router.get("/documents", response_class=HTMLResponse)
@@ -130,6 +140,36 @@ async def list_documents_html(library_id: str = Query(...)) -> str:
             <p class="text-sm mt-2">{str(e)}</p>
         </x-error-state>
         """
+
+
+@router.post("/search", response_class=JSONResponse)
+async def search_library(request: TextSearchRequest) -> dict[str, Any]:
+    """
+    Perform text-based search using the SDK.
+
+    Args:
+        request: Text search request with library_id, query_text, k, filters
+
+    Returns:
+        JSON response with search results
+    """
+    client = get_vectordb_client()
+
+    try:
+        async with client:
+            results = await client.search_text(
+                library_id=request.library_id,
+                query_text=request.query_text,
+                k=request.k,
+                filters=request.filters or {},
+                include_vectors=request.include_vectors,
+            )
+        return results
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Search failed: {str(e)}",
+        )
 
 
 @router.post("/search-results", response_class=HTMLResponse)
