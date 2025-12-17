@@ -186,8 +186,11 @@ class RaftNode:
         )
 
         self.state = NodeState.FOLLOWER
+        # Only reset voted_for when moving to a NEW term (Raft requirement)
+        # When restarting in the same term, preserve voted_for from disk
+        if term > self.persistent.current_term:
+            self.persistent.voted_for = None
         self.persistent.current_term = term
-        self.persistent.voted_for = None
         self.leader = None
         self.current_leader_id = None
 

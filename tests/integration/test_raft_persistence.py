@@ -77,8 +77,7 @@ class TestRaftPersistence:
 
         # Save 5 entries
         entries = [
-            LogEntry(term=1, index=i, command_type="test", command={"n": i})
-            for i in range(1, 6)
+            LogEntry(term=1, index=i, command_type="test", command={"n": i}) for i in range(1, 6)
         ]
         await repo.append_log_entries(entries)
 
