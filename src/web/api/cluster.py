@@ -4,9 +4,10 @@ Cluster status API endpoints for web service.
 Provides cluster information by querying the VectorDB backend via SDK.
 """
 
+from typing import Any, cast
+
 import httpx
 from fastapi import APIRouter, HTTPException
-from typing import Any
 
 from ..config import settings
 
@@ -37,7 +38,7 @@ async def get_cluster_status() -> dict[str, Any]:
             async with httpx.AsyncClient(timeout=5.0) as client:
                 response = await client.get(f"{node_url}/raft/status")
                 response.raise_for_status()
-                return response.json()
+                return cast(dict[str, Any], response.json())
         except Exception as e:
             last_error = e
             continue
