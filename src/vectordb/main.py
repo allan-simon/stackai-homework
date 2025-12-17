@@ -224,7 +224,7 @@ def create_vectordb_app() -> FastAPI:
     _app.add_exception_handler(InvalidIndexTypeError, handle_invalid_index_type)  # type: ignore[arg-type]
 
     # Raft-specific exception handlers
-    from .clustering.raft_write_coordinator import NotLeaderError
+    from .domain.exceptions import NotLeaderError
 
     _app.add_exception_handler(NotLeaderError, handle_not_leader_error)  # type: ignore[arg-type]
 

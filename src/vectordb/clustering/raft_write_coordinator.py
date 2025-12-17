@@ -9,6 +9,7 @@ import logging
 from typing import Any
 
 from vectordb.clustering.raft_node import RaftNode
+from vectordb.domain.exceptions import NotLeaderError
 
 logger = logging.getLogger(__name__)
 
@@ -67,10 +68,7 @@ class RaftWriteCoordinator:
         # Check if this node is the leader
         if not await self.raft_node.is_leader():
             leader_id = await self.raft_node.get_leader_id()
-            raise NotLeaderError(
-                f"This node is not the leader. "
-                f"Current leader: {leader_id or 'unknown (no leader elected yet)'}"
-            )
+            raise NotLeaderError(current_leader=leader_id)
 
         # Get current commit index before appending
         initial_commit_index = self.raft_node.volatile.commit_index
@@ -105,9 +103,3 @@ class RaftWriteCoordinator:
             "index": log_index,
             "term": current_term,
         }
-
-
-class NotLeaderError(Exception):
-    """Raised when a write is attempted on a non-leader node."""
-
-    pass
