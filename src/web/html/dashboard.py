@@ -39,7 +39,9 @@ async def dashboard_stats_html(request: Request) -> str:
             async with httpx.AsyncClient() as http_client:
                 # Call the web service's cluster status API
                 base_url = str(request.base_url).rstrip("/")
-                cluster_response = await http_client.get(f"{base_url}/web/api/cluster/status", timeout=5.0)
+                cluster_response = await http_client.get(
+                    f"{base_url}/web/api/cluster/status", timeout=5.0
+                )
                 cluster_response.raise_for_status()
                 raft_status = cluster_response.json()
                 cluster_state = raft_status.get("state", "unknown")

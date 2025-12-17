@@ -43,7 +43,4 @@ async def get_cluster_status() -> dict[str, Any]:
             continue
 
     # All nodes failed
-    raise HTTPException(
-        status_code=503,
-        detail=f"Unable to query cluster status: {last_error}"
-    )
+    raise HTTPException(status_code=503, detail=f"Unable to query cluster status: {last_error}")
