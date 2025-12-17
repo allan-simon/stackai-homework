@@ -56,6 +56,8 @@ class ChunkRepository(BaseRepository[Chunk]):
     async def create_many(self, chunks: list[Chunk]) -> list[Chunk]:
         """Create multiple chunks in a single transaction.
 
+        Uses SQLite's executemany() for efficient batch insertion.
+
         Args:
             chunks: List of chunk entities to create
 
@@ -75,20 +77,23 @@ class ChunkRepository(BaseRepository[Chunk]):
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """
 
-        async with self.db.connection() as conn:
-            for chunk in chunks:
-                params = (
-                    chunk.chunk_id,
-                    chunk.document_id,
-                    chunk.start_offset,
-                    chunk.end_offset,
-                    chunk.content if chunk.content else None,
-                    self._pack_vector(chunk.vector),
-                    json.dumps(chunk.metadata),
-                    chunk.created_at.isoformat(),
-                )
-                await conn.execute(sql, params)
+        # Prepare all parameters for executemany
+        params_list = [
+            (
+                chunk.chunk_id,
+                chunk.document_id,
+                chunk.start_offset,
+                chunk.end_offset,
+                chunk.content if chunk.content else None,
+                self._pack_vector(chunk.vector),
+                json.dumps(chunk.metadata),
+                chunk.created_at.isoformat(),
+            )
+            for chunk in chunks
+        ]
 
+        async with self.db.connection() as conn:
+            await conn.executemany(sql, params_list)
             await conn.commit()
 
         return chunks
