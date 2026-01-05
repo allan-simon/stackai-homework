@@ -24,9 +24,9 @@ resource "aws_s3_bucket" "terraform_state" {
     Environment = "shared"
   }
 
-  lifecycle {
-    prevent_destroy = true
-  }
+  # lifecycle {
+  #   prevent_destroy = true
+  # }
 }
 
 # Enable versioning for state bucket
